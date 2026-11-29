@@ -1,0 +1,23 @@
+{
+  "fetchedAt": 1795963907756,
+  "version": 0,
+  "config": {
+    "segments": [
+      {
+        "id": "tp",
+        "name": "TP团队",
+        "start": 2
+      },
+      {
+        "id": "moore",
+        "name": "Moore团队",
+        "start": 102
+      },
+      {
+        "id": "company",
+        "name": "公司账号",
+        "start": 210
+      }
+    ]
+  }
+}

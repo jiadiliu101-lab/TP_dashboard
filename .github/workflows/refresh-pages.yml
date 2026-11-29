@@ -1,0 +1,112 @@
+# Refresh the live TP dashboard from public BSC reads.
+# GitHub's shortest schedule is 5 minutes. Do not set this below */5.
+name: Refresh TP dashboard
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      force_deploy:
+        description: Deploy even when the on-chain cut is unchanged
+        required: false
+        default: false
+        type: boolean
+
+# One run at a time. A newer tick waits; it does not cancel the run that is
+# indexing or deploying, and it does not pile up a burst of deploys.
+concurrency:
+  group: tp-dashboard-pages-refresh
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: "7561b56d30e5676bcb41c4ac059bcd55"
+      BSC_RPC: "https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org,https://1rpc.io/bnb"
+      CI: "true"
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Restore index cache
+        id: index-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: index-state
+          key: tp-index-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            tp-index-
+
+      - name: Restore index artifact when the cache misses
+        if: steps.index-cache.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/index-state.sh fetch
+
+      - name: Install restored index into data/
+        run: bash scripts/index-state.sh restore
+
+      - name: Check Pages token
+        run: |
+          if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
+            echo "CLOUDFLARE_API_TOKEN is unset. Indexing still runs. Deploy fails until that Actions secret is added."
+          else
+            echo "CLOUDFLARE_API_TOKEN is set."
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Index, build, and deploy when the cut changed
+        timeout-minutes: 26
+        env:
+          NODE_OPTIONS: "--max-old-space-size=4096"
+        run: |
+          set -euo pipefail
+          args=()
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.force_deploy }}" = "true" ]; then
+            args+=(--force)
+          fi
+          node publish.mjs "${args[@]}"
+
+      - name: Stage index state
+        id: state
+        if: always()
+        run: bash scripts/index-state.sh stage
+
+      - name: Save index cache
+        if: always() && steps.state.outputs.ready == 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: index-state
+          key: ${{ steps.index-cache.outputs.cache-primary-key }}
+
+      - name: Upload index artifact
+        if: always() && steps.state.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tp-index-state
+          path: index-state
+          retention-days: 2
+          if-no-files-found: error
+          include-hidden-files: false
+
+      - name: Prune old index artifacts
+        if: always() && steps.state.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/index-state.sh prune

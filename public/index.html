@@ -1,0 +1,867 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f4f5f7">
+<title>TP 链上业绩看板</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+(function(){
+  var KEY='tp-theme';
+  var t=null;
+  var q=(location.search||'').match(/[?&]theme=(light|dark)\b/);
+  if(q) t=q[1];
+  if(!t){ try{ t=localStorage.getItem(KEY); }catch(e){} }
+  if(t!=='light' && t!=='dark'){
+    var tw=window.Telegram && window.Telegram.WebApp;
+    var inTg=tw && tw.platform && tw.platform!=='unknown';
+    if(inTg) t=(tw.colorScheme==='dark')?'dark':'light';
+    else if(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) t='dark';
+    else t='light';
+  }
+  document.documentElement.setAttribute('data-theme', t);
+  document.documentElement.style.colorScheme=t;
+})();
+</script>
+<style>
+/* Default is a complete light palette so the first visit on a light desktop stays readable.
+   The Telegram WebApp script defaults colorScheme to "light" even in a normal browser; the old
+   light-mode class changed the page to a white background but left many hardcoded dark-theme
+   colors (buttons, tags, table chrome), so type disappeared. */
+:root,[data-theme="light"]{
+  --bg:#f4f5f7;--card:#ffffff;--line:#d0d5dd;--fg:#1a1d26;--mut:#4a5160;
+  --acc:#b8860b;--g:#1a7f46;--b:#0b63c7;--danger:#c0392b;
+  --btn:#e8ebf2;--input:#ffffff;--th:#e8ebf0;--hover:#eceef3;
+  --warn-bg:#fdeaea;--warn-fg:#8a1f1f;--ok-bg:#e8f6ee;--ok-fg:#14532d;
+  --tag:#e8ebf2;--seg:#e8ebf2;
+  --seg-tp-bg:#e5f3dc;--seg-tp-fg:#216120;
+  --seg-moore-bg:#e4e6fb;--seg-moore-fg:#2a2d80;
+  --seg-company-bg:#fff3d1;--seg-company-fg:#8a6400;
+  --chart-mut:#4a5160;--chart-line:#1a7f46;--chart-bar1:#d4a017;--chart-bar2:#2b7de9;
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px);
+  color-scheme:light
+}
+[data-theme="dark"]{
+  --bg:#0f1420;--card:#171e2e;--line:#273047;--fg:#e6ebf5;--mut:#8b96ad;
+  --acc:#f0b90b;--g:#2ecc71;--b:#4aa3ff;--danger:#e74c3c;
+  --btn:#243049;--input:#0b0f18;--th:#1c2436;--hover:#1a2234;
+  --warn-bg:#3a1d1d;--warn-fg:#f5c6c6;--ok-bg:#163023;--ok-fg:#d8f3e0;
+  --tag:#243049;--seg:#2a3350;
+  --seg-tp-bg:#2a3a20;--seg-tp-fg:#b7e3a1;
+  --seg-moore-bg:#2a2a48;--seg-moore-fg:#c5c8ff;
+  --seg-company-bg:#3a2e16;--seg-company-fg:#f0b90b;
+  --chart-mut:#8b96ad;--chart-line:#2ecc71;--chart-bar1:#f0b90b;--chart-bar2:#4aa3ff;
+  color-scheme:dark
+}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--fg);
+  font:14px/1.5 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{padding-top:var(--safe-t);padding-bottom:var(--safe-b);min-height:100vh;min-height:100dvh}
+header{position:sticky;top:0;z-index:20;background:var(--bg);padding:12px 16px 10px;border-bottom:1px solid var(--line)}
+.hrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:18px}h1 span{color:var(--acc)}
+.mut{color:var(--mut);font-size:12px}
+nav{display:flex;gap:6px;flex-wrap:wrap}
+nav .btn.active{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
+.search{flex:1;min-width:180px;max-width:520px}
+.search input{width:100%}
+main{padding:14px 16px 40px;max-width:1500px;margin:auto}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.card .v{font-size:20px;font-weight:700;margin-top:2px}.card .s{color:var(--mut);font-size:11px;margin-top:2px}
+.card.today{border-color:var(--acc)}
+section{margin-top:18px}h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.btn{background:var(--btn);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-block}
+.btn:hover{border-color:var(--acc)}.btn[disabled]{opacity:.45;cursor:default}
+input,select{background:var(--input);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 8px;font-size:13px}
+.tw{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px;-webkit-overflow-scrolling:touch}
+table{border-collapse:collapse;width:100%;font-size:12px}th,td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
+th{position:sticky;top:0;background:var(--th);color:var(--fg);cursor:pointer;user-select:none}th:first-child,td:first-child{text-align:left}
+td.a,td.note{font-family:ui-monospace,Menlo,monospace;text-align:left}td.note{max-width:180px;overflow:hidden;text-overflow:ellipsis;font-family:inherit}
+a{color:var(--b)}tr:hover td{background:var(--hover)}
+.pager{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+#chart{width:100%;height:240px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin:10px 0}
+.kv{background:var(--bg);border-radius:6px;padding:8px}.kv b{display:block;font-size:16px}
+.tag{display:inline-block;padding:1px 6px;border-radius:4px;background:var(--tag);color:var(--fg);font-size:11px}
+.note{color:var(--mut);font-size:12px;line-height:1.7}
+.view{display:none}.view.on{display:block}
+.edit{color:var(--acc);cursor:pointer;font-size:12px}
+.warnbox{background:var(--warn-bg);border:1px solid var(--danger);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--warn-fg);font-size:12px}
+.okbox{background:var(--ok-bg);border:1px solid var(--g);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--ok-fg);font-size:12px}
+.seg{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--seg);color:var(--fg)}
+.seg-tp{background:var(--seg-tp-bg);color:var(--seg-tp-fg)}
+.seg-moore{background:var(--seg-moore-bg);color:var(--seg-moore-fg)}
+.seg-company{background:var(--seg-company-bg);color:var(--seg-company-fg)}
+#themeToggle{min-width:64px}
+@media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="hrow">
+    <div>
+      <h1><span>TP</span> 链上业绩看板 · BSC</h1>
+      <div class="mut" id="cut"></div>
+    </div>
+    <nav>
+      <button class="btn active" id="nav-home" onclick="showView('home')">实时数据</button>
+      <button class="btn" id="nav-regions" onclick="showView('regions')">大区</button>
+      <button class="btn" id="nav-tracked" onclick="showView('tracked')">重点地址</button>
+      <button class="btn" id="nav-snap" onclick="showView('snap')">定格数据</button>
+      <button class="btn" id="themeToggle" type="button" onclick="toggleTheme()" title="切换浅色 / 深色外观" aria-label="切换浅色或深色">深色</button>
+    </nav>
+  </div>
+  <div class="hrow" style="margin-top:8px">
+    <div class="search"><input id="gq" placeholder="搜索地址 / 上级 / 备注" oninput="onGlobalSearch()"></div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class="btn" onclick="exportX('all')">导出全部 Excel</button>
+      <a class="btn" href="exports/tp_dashboard.xlsx">预生成 Excel</a>
+    </div>
+  </div>
+</header>
+<main>
+<div id="announce" class="box note" style="display:none;margin-bottom:12px;white-space:pre-wrap"></div>
+<div id="view-home" class="view on">
+  <div class="cards" id="cards" data-sec="cards"></div>
+  <section class="card today" id="todayBox" data-sec="today"></section>
+  <section data-sec="chart"><h2>业绩走势 <select id="gran" onchange="drawChart()"><option value="hourly">按小时（曼谷 UTC+7）</option><option value="dailyBeijing">按天（北京 UTC+8）</option><option value="daily">按天（曼谷 UTC+7）</option></select><span class="mut">柱：认购 USDT（黄）+ 绑定合约入金（蓝）；线：累计</span></h2><svg id="chart"></svg></section>
+  <section class="box" data-sec="lookup"><h2>地址查询（伞下统计）<input id="qa" placeholder="输入 0x 地址" size="42"><button class="btn" onclick="lookup()">查询</button></h2><div id="addrOut" class="note">输入或点击表格中的地址，查看上级链、直推、伞下人数/业绩/提现/待领取/TP 到账。可为此地址添加备注（全站共享，需编辑密码）。</div></section>
+  <section data-sec="addresses"><h2>地址伞下分类表 <span class="mut" id="acount"></span><button class="btn" onclick="exportCsv('addresses')">CSV</button><button class="btn" onclick="exportX('addresses')">Excel</button></h2><div class="tw"><table id="ta"></table></div><div class="pager" id="pa"></div></section>
+  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">绑定合约入金(1000U)</option><option value="bind">绑定注册</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
+  <section data-sec="daily"><h2>每日统计（曼谷日期 UTC+7）<button class="btn" onclick="exportCsv('daily')">CSV</button></h2><div class="tw"><table id="td"></table></div></section>
+  <section class="box note" id="notes" data-sec="notes"></section>
+</div>
+<div id="view-snap" class="view">
+  <section class="box">
+    <h2>定格数据（北京时间 UTC+8）
+      <select id="snapDate" onchange="loadSnap()"></select>
+      <button class="btn" id="snapCsvBtn" disabled>当日 CSV</button>
+      <button class="btn" id="snapXlsxBtn" disabled>当日 Excel</button>
+    </h2>
+    <div class="note" id="snapIntro">每个自然日在北京时间 00:00（= 曼谷时间前一日 23:00）精确按区块时间切日，一旦生成即冻结不再改写。覆盖前一个 24 小时（00:00–24:00 北京时间），并给出切日时刻的累计值。可从项目起始日 2026-11-27 起回看。</div>
+  </section>
+  <div class="cards" id="snapCards"></div>
+  <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
+  <section><h2>当日有活动的地址 <span class="mut" id="scount"></span></h2><div class="tw"><table id="st"></table></div><div class="pager" id="ps"></div></section>
+  <section><h2>切日累计地址表 <span class="mut" id="sccount"></span></h2><div class="tw"><table id="sct"></table></div><div class="pager" id="psc"></div></section>
+  <section><h2>当日交易</h2><div class="tw"><table id="stx"></table></div></section>
+</div>
+
+<div id="view-regions" class="view">
+  <section class="box">
+    <h2>大区业绩（去重）
+      <select id="regionMode" onchange="onRegionMode()">
+        <option value="live">实时累计</option>
+        <option value="today">今日（北京 00:00 起）</option>
+        <option value="snap">定格日</option>
+      </select>
+      <select id="regionSnapDate" onchange="loadRegionSnap()" style="display:none"></select>
+      <select id="regionSnapKind" onchange="renderRegions()" style="display:none">
+        <option value="day">当日增量</option>
+        <option value="cum">切日累计</option>
+      </select>
+      <button class="btn" onclick="exportRegionCsv()">CSV</button>
+      <button class="btn" onclick="exportRegionX()">Excel</button>
+      <a class="btn" href="exports/regions.csv">预生成 CSV</a>
+    </h2>
+    <div class="note" id="regionIntro">名单自上而下是一条推荐链。每个地址的独立业绩 =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），因此嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。最后一段（公司账号）的分段业绩等于其起始地址的个人+伞下。</div>
+  </section>
+  <div class="cards" id="regionSegCards"></div>
+  <div id="regionCheck"></div>
+  <section><h2>名单地址（自上而下） <span class="mut" id="rcount"></span></h2><div class="tw"><table id="tr"></table></div><div class="pager" id="pr"></div></section>
+</div>
+
+<div id="view-tracked" class="view">
+  <section class="box">
+    <h2>📌 重点地址
+      <span class="mut" id="trackedCount"></span>
+      <button class="btn" onclick="exportTrackedCsv()">CSV</button>
+      <button class="btn" onclick="exportTrackedX()">Excel</button>
+    </h2>
+    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可）。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。新备注会在刷新本页后立刻入列。</div>
+  </section>
+  <div id="trackedList"></div>
+</div>
+</main>
+<script id="embed"></script>
+<script>
+let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
+const pg={addresses:1,tx:1,snap:1,snapCum:1,regions:1},sortA={k:'teamUsdt',d:-1},sortS={k:'personalUsdt',d:-1},sortR={k:'id',d:1};
+const PS=50;
+const f=(n,d=2)=>n==null||n===''?'':Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d});
+const TBK=ts=>ts?new Date((ts+7*3600)*1000).toISOString().replace('T',' ').slice(0,19):'';
+const TBJ=ts=>ts?new Date((ts+8*3600)*1000).toISOString().replace('T',' ').slice(0,19):'';
+const sh=a=>a?a.slice(0,6)+'…'+a.slice(-4):'';
+const AL=a=>a?`<a href="#" onclick="go('${a}');return false" title="${a}">${sh(a)}</a>`:'—';
+const BS=h=>`<a href="https://bscscan.com/tx/${h}" target="_blank">${sh(h)}</a>`;
+const noteOf=a=>NOTES[a]?.note||NOTES[a.toLowerCase?.()]?.note||'';
+const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人提现'],['teamWithdraw','伞下提现'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人1000U入金'],['bindTime','绑定时间']];
+
+// ---- Site config (/api/config?key=site), edited by the bot. Text only (textContent), never HTML. ----
+let SITECFG=null;
+async function loadSiteConfig(){
+  if(window.__DB__) return;
+  try{const r=await fetch('/api/config?key=site',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SITECFG=j.config||null;}}catch(e){SITECFG=null}
+}
+function cfgList(defs, c){ // defs: [[key,label],...]; c: {order,hidden,labels}
+  if(!c) return defs;
+  const m=new Map(defs.map(d=>[d[0],d])); const out=[];
+  for(const k of [...(c.order||[]), ...defs.map(d=>d[0])]){ if(!m.has(k)||out.some(o=>o[0]===k)||(c.hidden||[]).includes(k)) continue; const d=m.get(k); out.push([d[0], (c.labels&&c.labels[k])||d[1], ...d.slice(2)]); }
+  return out;
+}
+function acols(){ return cfgList(ACOLS, SITECFG&&SITECFG.addressColumns); }
+function applySiteConfig(){
+  const c=SITECFG; if(!c) return;
+  const h1=document.querySelector('header h1');
+  if(c.title && c.title!=='TP 链上业绩看板 · BSC'){ h1.textContent=c.title; document.title=c.title; }
+  const an=document.getElementById('announce');
+  if(c.announcement){ an.textContent=c.announcement; an.style.display=''; } else an.style.display='none';
+  const nav=document.querySelector('header nav');
+  if(c.nav){ for(const k of (c.nav.order||[])){ const b=document.getElementById('nav-'+k); if(b) nav.appendChild(b); }
+    for(const k of ['home','regions','tracked','snap']){ const b=document.getElementById('nav-'+k); if(!b) continue; b.style.display=(c.nav.hidden||[]).includes(k)?'none':''; const l=c.nav.labels&&c.nav.labels[k]; if(l) b.textContent=l; } }
+  const home=document.getElementById('view-home');
+  if(c.homeSections){ for(const k of (c.homeSections.order||[])){ const el=home.querySelector(':scope>[data-sec="'+k+'"]'); if(el) home.appendChild(el); }
+    home.querySelectorAll(':scope>[data-sec]').forEach(el=>{ el.style.display=(c.homeSections.hidden||[]).includes(el.dataset.sec)?'none':''; }); }
+  const pn=c.pageNotes||{};
+  if(pn.regions) document.getElementById('regionIntro').textContent=pn.regions;
+  if(pn.tracked) document.getElementById('trackedIntro').textContent=pn.tracked;
+  if(pn.snap) document.getElementById('snapIntro').textContent=pn.snap;
+}
+const TCOLS={
+  addresses:[['address','地址'],['referrer','上级'],['note','备注'],['bindTime','绑定时间(UTC+7)',TBK],['directCount','直推人数'],['directActive','直推有效(已入金)'],['teamCount','伞下总人数'],['personalUsdt','个人业绩(USDT)'],['personalSubUsdt','个人认购(USDT)'],['personalNodeUsdt','个人绑定合约入金(USDT)'],['teamUsdt','伞下业绩(USDT)'],['teamSubUsdt','伞下认购(USDT)'],['teamNodeUsdt','伞下绑定合约入金(USDT)'],['personalWithdraw','个人提现(USDT)'],['teamWithdraw','伞下提现(USDT)'],['personalPendingUsdt','个人待领取(USDT)'],['teamPendingUsdt','伞下待领取(USDT)'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['personalLockedTp','个人尚未释放TP'],['refRewardAccrued','推荐奖励累计(事件,USDT)']],
+  transactions:[['time','时间(UTC+7)',TBK],['typeCn','类型'],['address','地址'],['amount','数量'],['token','币种'],['from','来源合约'],['counterparty','上级/对手方'],['block','区块'],['tx','交易哈希']],
+  daily:[['period','日期(UTC+7)'],['subUsdt','认购USDT'],['subCount','认购笔数'],['nodeUsdt','绑定合约入金USDT'],['binds','新增绑定'],['tpOut','TP到账'],['usdtOut','USDT提现'],['foundationUsdt','转入基金会USDT']]
+};
+
+const THEME_KEY='tp-theme';
+function inTelegram(){
+  const tw=window.Telegram?.WebApp;
+  return !!(tw && tw.platform && tw.platform!=='unknown');
+}
+function cssVar(n){ return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+function syncThemeChrome(t){
+  const meta=document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', t==='dark'?'#0f1420':'#f4f5f7');
+  const btn=document.getElementById('themeToggle');
+  if(btn){
+    btn.textContent=t==='dark'?'浅色':'深色';
+    btn.setAttribute('aria-pressed', t==='dark'?'true':'false');
+    btn.title=t==='dark'?'切换到浅色外观':'切换到深色外观';
+  }
+  if(typeof DB!=='undefined' && DB && document.getElementById('view-home')?.classList.contains('on')){
+    try{ drawChart(); }catch(e){}
+  }
+  if(inTelegram()){
+    const tw=window.Telegram.WebApp;
+    const bg=cssVar('--bg');
+    try{ tw.setHeaderColor?.(bg); tw.setBackgroundColor?.(bg); }catch(e){}
+  }
+}
+function applyTheme(t, persist){
+  t=t==='dark'?'dark':'light';
+  document.documentElement.setAttribute('data-theme', t);
+  document.documentElement.style.colorScheme=t;
+  if(persist){ try{ localStorage.setItem(THEME_KEY, t); }catch(e){} }
+  syncThemeChrome(t);
+}
+function toggleTheme(){
+  const cur=document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light';
+  applyTheme(cur==='dark'?'light':'dark', true);
+}
+function applyTelegram(){
+  if(!inTelegram()) return;
+  const tw=window.Telegram.WebApp;
+  try{ tw.ready(); tw.expand(); tw.disableVerticalSwipes?.(); }catch(e){}
+  document.body.classList.add('tg');
+  let saved=null;
+  try{ saved=localStorage.getItem(THEME_KEY); }catch(e){}
+  if(saved==='light'||saved==='dark') applyTheme(saved, false);
+  else applyTheme(tw.colorScheme==='dark'?'dark':'light', false);
+  tw.onEvent?.('themeChanged', ()=>{
+    let s=null; try{ s=localStorage.getItem(THEME_KEY); }catch(e){}
+    if(s==='light'||s==='dark') return;
+    applyTheme(tw.colorScheme==='dark'?'dark':'light', false);
+  });
+}
+
+async function loadDB(){
+  if(window.__DB__) return window.__DB__;
+  for(const u of ['data.json','api/full','/api/full']){
+    try{const r=await fetch(u,{cache:'no-cache'}); if(r.ok) return await r.json()}catch(e){}
+  }
+  throw new Error('无法加载数据');
+}
+async function loadNotes(){
+  try{const r=await fetch('/api/notes',{cache:'no-cache'}); if(!r.ok) return; const j=await r.json(); NOTES=j.notes||j||{};}catch(e){NOTES={}}
+}
+async function init(){
+  applyTelegram();
+  syncThemeChrome(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light');
+  try{
+    DB=await loadDB();
+    window.byA=new Map(DB.rows.map(r=>[r.address,r]));
+    await loadNotes();
+    await loadSiteConfig(); applySiteConfig();
+    try{const r=await fetch('snapshots/index.json',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SNAPIDX=j.days||[]; fillSnapDates()}}catch(e){}
+    fillRegionSnapDates();
+    const hash=location.hash.replace('#','');
+    const dv=(SITECFG&&SITECFG.defaultView)||'home';
+    showView(hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':dv);
+  }catch(e){document.getElementById('cut').textContent='数据加载失败：'+e}
+}
+function showView(v){
+  view=v;
+  document.getElementById('view-home').classList.toggle('on',v==='home');
+  document.getElementById('view-snap').classList.toggle('on',v==='snap');
+  document.getElementById('view-regions').classList.toggle('on',v==='regions');
+  document.getElementById('view-tracked').classList.toggle('on',v==='tracked');
+  document.getElementById('nav-home').classList.toggle('active',v==='home');
+  document.getElementById('nav-snap').classList.toggle('active',v==='snap');
+  document.getElementById('nav-regions').classList.toggle('active',v==='regions');
+  document.getElementById('nav-tracked').classList.toggle('active',v==='tracked');
+  if(v==='home') render();
+  else if(v==='regions') renderRegions();
+  else if(v==='tracked') renderTracked();
+  else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
+  history.replaceState(null,'', v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':'#');
+}
+function onGlobalSearch(){
+  const q=document.getElementById('gq').value;
+  document.getElementById('fa') && (document.getElementById('fa').value=q);
+  pg.addresses=1; pg.snap=1; pg.snapCum=1;
+  if(view==='home'){renderAddr(); renderTx()} else if(view==='regions'){pg.regions=1;renderRegionTable()} else if(view==='tracked'){renderTracked()} else renderSnapTables();
+}
+function matchQ(addr, referrer){
+  const q=document.getElementById('gq').value.trim().toLowerCase();
+  if(!q) return true;
+  const n=(noteOf(addr)||'').toLowerCase();
+  return (addr||'').includes(q) || (referrer||'').includes(q) || n.includes(q);
+}
+
+function render(){
+  const s=DB.summary, t=DB.todayBeijing||{};
+  const host=location.hostname.endsWith('pages.dev')?'Cloudflare Pages 快照，约每10分钟自动更新':(window.__DB__?'离线嵌入版':'本地服务，约每10分钟刷新');
+  document.getElementById('cut').innerHTML=`数据更新至：北京 ${TBJ(s.dataCutTime)} · 曼谷 ${TBK(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`;
+  let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 绑定合约入金 ${f(s.nodeUsdt)}`],
+    ['sub','认购入金 (USDT)',f(s.subUsdt),`${s.subCount} 笔 · ${s.subscribers} 个地址`],
+    ['node','绑定合约入金 (USDT)',f(s.nodeUsdt),`${s.nodeCount} 笔（每笔 1000U）`],
+    ['tp','TP 已到账',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind)}`],
+    ['registered','注册(绑定)地址',f(s.registered,0),`含根地址共 ${s.addresses} 个`],
+    ['withdraw','USDT 已领取',f(s.usdtWithdrawn),`认购合约 ${f(s.usdtWithdrawnSub)} · 绑定合约 ${f(s.usdtWithdrawnBind)}`],
+    ['pendingUsdt','USDT 待领取',s.pendingUsdt==null?'—':f(s.pendingUsdt),`${f(s.pendingUsdtCount,0)} 个地址 · 认购合约 pendingUSDT`+(s.pendingUsdtDelta!=null?` · 较今日北京00:00 ${s.pendingUsdtDelta>0?'+':''}${f(s.pendingUsdtDelta)}`:'')],
+    ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
+    ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔','0x9f34… 尚无用户提现记录'],
+    ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),'0x3a2b…115b']];
+  C=cfgList(C, SITECFG&&SITECFG.homeCards);
+  document.getElementById('cards').innerHTML=C.map(c=>`<div class="card"><div class="mut">${esc(c[1])}</div><div class="v">${c[2]}</div><div class="s">${c[3]}</div></div>`).join('');
+  document.getElementById('todayBox').innerHTML=`<h2 style="margin-top:0">今日（自 ${t.date||'—'} 00:00 北京时间 UTC+8）</h2>
+    <div class="mut">截至本次刷新 ${TBJ(t.asOf)}（北京）· 区块 ${t.asOfBlock||''}</div>
+    <div class="grid2">
+      <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f(t.totalUsdt)}</b><div class="mut">认购 ${f(t.subUsdt)} + 1000U入金 ${f(t.nodeUsdt)}</div></div>
+      <div class="kv"><span class="mut">新增注册</span><b>${f(t.binds,0)}</b></div>
+      <div class="kv"><span class="mut">USDT 已领取</span><b>${f(t.usdtOut)}</b><div class="mut">${f(t.usdtOutCount,0)} 笔</div></div>
+      <div class="kv"><span class="mut">TP 到账</span><b>${f(t.tpOut,4)}</b><div class="mut">${f(t.tpOutCount,0)} 笔</div></div>
+      <div class="kv"><span class="mut">USDT 待领取（当前）</span><b>${t.pendingUsdt==null?'—':f(t.pendingUsdt)}</b><div class="mut">${t.pendingUsdtDelta==null?'较今日 00:00 变动待首次定格后显示':('较今日北京 00:00 '+(t.pendingUsdtDelta>0?'+':'')+f(t.pendingUsdtDelta))}</div></div>
+      <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
+    </div>`;
+  drawChart(); renderAddr(); renderTx(); renderDaily();
+  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 0x9f34… 目前无转出。理财/求购暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
+}
+function drawChart(){
+  const g=document.getElementById('gran').value;
+  const D=g==='dailyBeijing'?(DB.dailyBeijing||[]):DB[g]||[];
+  const svg=document.getElementById('chart'); const W=svg.clientWidth||1000,H=240,P=46;
+  if(!D.length){svg.innerHTML='';return}
+  let cum=0; const cs=D.map(d=>cum+=(d.subUsdt||0)+(d.nodeUsdt||0));
+  const mx=Math.max(...D.map(d=>(d.subUsdt||0)+(d.nodeUsdt||0)))||1, mc=cum||1, bw=(W-2*P)/D.length;
+  const cLine=cssVar('--line')||'#d0d5dd', cMut=cssVar('--chart-mut')||cssVar('--mut')||'#4a5160', cG=cssVar('--chart-line')||cssVar('--g')||'#1a7f46', cBar1=cssVar('--chart-bar1')||'#d4a017', cBar2=cssVar('--chart-bar2')||'#2b7de9';
+  let s=`<line x1="${P}" y1="${H-30}" x2="${W-P}" y2="${H-30}" stroke="${cLine}"/>`;
+  D.forEach((d,i)=>{
+    const x=P+i*bw,h1=((d.subUsdt||0)/mx)*(H-60),h2=((d.nodeUsdt||0)/mx)*(H-60);
+    s+=`<rect x="${x+1}" y="${H-30-h1}" width="${Math.max(bw-2,1)}" height="${h1}" fill="${cBar1}"><title>${d.period}\n认购 ${f(d.subUsdt)}</title></rect>`;
+    s+=`<rect x="${x+1}" y="${H-30-h1-h2}" width="${Math.max(bw-2,1)}" height="${h2}" fill="${cBar2}"><title>${d.period} 1000U ${f(d.nodeUsdt)}</title></rect>`;
+    if(D.length<40||i%Math.ceil(D.length/10)===0)s+=`<text x="${x+bw/2}" y="${H-12}" fill="${cMut}" font-size="10" text-anchor="middle">${String(d.period).slice(-11)}</text>`;
+  });
+  s+=`<polyline fill="none" stroke="${cG}" stroke-width="2" points="${cs.map((c,i)=>`${P+i*bw+bw/2},${H-30-(c/mc)*(H-60)}`).join(' ')}"/>`;
+  s+=`<text x="${P}" y="16" fill="${cMut}" font-size="11">单期峰值 ${f(mx)} U</text><text x="${W-P}" y="16" fill="${cG}" font-size="11" text-anchor="end">累计 ${f(cum)} U</text>`;
+  svg.innerHTML=s;
+}
+function pager(id,total,key,fn){const n=Math.ceil(total/PS)||1;document.getElementById(id).innerHTML=`<button class="btn" ${pg[key]<=1?'disabled':''} onclick="pg.${key}--;${fn}()">上一页</button><span class="mut">第 ${pg[key]} / ${n} 页</span><button class="btn" ${pg[key]>=n?'disabled':''} onclick="pg.${key}++;${fn}()">下一页</button>`;}
+function aRows(){
+  let r=DB.rows.filter(x=>matchQ(x.address,x.referrer));
+  const {k,d}=sortA; return [...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+}
+function renderAddr(){
+  const r=aRows(); document.getElementById('acount').textContent=`共 ${r.length} 个地址`;
+  const pr=r.slice((pg.addresses-1)*PS,pg.addresses*PS);
+  document.getElementById('ta').innerHTML=`<tr>${acols().map(([k,n])=>`<th onclick="sa('${k}')">${esc(n)}${sortA.k==k?(sortA.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
+    pr.map(x=>`<tr>${acols().map(([k])=>{
+      if(k==='address'||k==='referrer') return `<td class="a">${AL(x[k])}</td>`;
+      if(k==='note') return `<td class="note" title="${esc(noteOf(x.address))}">${esc(noteOf(x.address))||'（无）'} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
+      if(k==='bindTime') return `<td>${TBK(x[k])}</td>`;
+      return `<td>${f(x[k],4)}</td>`;
+    }).join('')}</tr>`).join('');
+  pager('pa',r.length,'addresses','renderAddr');
+}
+function sa(k){sortA={k,d:sortA.k==k?-sortA.d:-1};renderAddr()}
+function tRows(){const t=document.getElementById('ft').value,q=document.getElementById('gq').value.trim().toLowerCase();
+  return DB.tx.filter(x=>(!t||x.type==t)&&(!q||x.address.includes(q)||(x.counterparty||'').includes(q)||(noteOf(x.address)||'').toLowerCase().includes(q)));}
+function renderTx(){const r=tRows();document.getElementById('tcount').textContent=`共 ${r.length} 条`;const pr=r.slice((pg.tx-1)*PS,pg.tx*PS);
+  document.getElementById('tt').innerHTML=`<tr><th>时间(曼谷 UTC+7)</th><th>类型</th><th>地址</th><th>数量</th><th>币种</th><th>上级/来源</th><th>区块</th><th>交易</th></tr>`+
+    pr.map(x=>`<tr><td>${TBK(x.time)}</td><td><span class="tag">${x.typeCn}</span></td><td class="a">${AL(x.address)}</td><td>${x.amount?f(x.amount,4):''}</td><td>${x.token||''}</td><td class="a">${x.counterparty?AL(x.counterparty):(x.from||'')}</td><td>${x.block}</td><td class="a">${BS(x.tx)}</td></tr>`).join('');
+  pager('pt',r.length,'tx','renderTx');
+}
+function renderDaily(){const c=TCOLS.daily;document.getElementById('td').innerHTML=`<tr>${c.map(x=>`<th>${x[1]}</th>`).join('')}</tr>`+[...DB.daily].reverse().map(d=>`<tr>${c.map(([k])=>`<td>${typeof d[k]=='number'?f(d[k],4):d[k]}</td>`).join('')}</tr>`).join('');}
+function go(a){showView('home');document.getElementById('qa').value=a;lookup();document.getElementById('qa').scrollIntoView({behavior:'smooth',block:'start'});}
+function lookup(){
+  const a=document.getElementById('qa').value.trim().toLowerCase(),o=document.getElementById('addrOut'),r=byA.get(a);
+  if(!r){o.innerHTML='未找到该地址（未在绑定/认购记录中出现）。';return;}
+  const up=[]; let x=r.referrer; while(x&&up.length<30){up.push(x);x=byA.get(x)?.referrer}
+  const dl=(DB.children[a]||[]).map(c=>byA.get(c)).sort((p,q)=>q.teamUsdt+q.personalUsdt-p.teamUsdt-p.personalUsdt);
+  const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 1000U入金',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人提现 USDT',f(r.personalWithdraw)],['伞下提现 USDT',f(r.teamWithdraw)],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人 TP 到账',f(r.tpReceived,4)],['伞下 TP 到账',f(r.teamTpReceived,4)],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
+  const my=DB.tx.filter(t=>t.address===a);
+  o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBK(r.bindTime)||'—'}（曼谷）</div>
+    <div>备注：${esc(noteOf(a))||'（无）'} <span class="edit" onclick="editNote('${a}')">编辑✎</span></div>
+    <div class="mut">上级链（近→远，共 ${up.length} 层）：${up.slice(0,10).map(AL).join(' → ')}${up.length>10?' …':''}</div>
+    <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b></div>`).join('')}</div>
+    <div><b>直推列表（${dl.length}）</b></div>
+    <div class="tw" style="max-height:300px"><table><tr><th>地址</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>个人提现</th><th>伞下提现</th><th>待领取USDT</th><th>TP到账</th><th>待领取TP</th></tr>${dl.map(d=>`<tr><td class="a">${AL(d.address)}</td><td class="note">${esc(noteOf(d.address))}</td><td>${d.directCount}</td><td>${d.teamCount}</td><td>${f(d.personalUsdt)}</td><td>${f(d.teamUsdt)}</td><td>${f(d.personalWithdraw)}</td><td>${f(d.teamWithdraw)}</td><td>${f(d.personalPendingUsdt)}</td><td>${f(d.tpReceived,4)}</td><td>${f(d.personalPendingTp,4)}</td></tr>`).join('')}</table></div>
+    <div style="margin-top:8px"><b>该地址交易（${my.length}）</b></div>
+    <div class="tw" style="max-height:220px"><table><tr><th>时间(曼谷)</th><th>类型</th><th>数量</th><th>币种</th><th>交易</th></tr>${my.map(t=>`<tr><td>${TBK(t.time)}</td><td>${t.typeCn}</td><td>${t.amount?f(t.amount,4):''}</td><td>${t.token||''}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')}</table></div>`;
+}
+
+function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function getToken(){
+  let t=sessionStorage.getItem('tp_notes_token')||'';
+  if(!t){ t=prompt('请输入备注编辑密码（NOTES_EDIT_TOKEN）')||''; if(t) sessionStorage.setItem('tp_notes_token',t); }
+  return t;
+}
+async function editNote(addr){
+  const cur=noteOf(addr);
+  const next=prompt(`为 ${addr} 填写备注（留空则删除）`, cur);
+  if(next===null) return;
+  const token=getToken(); if(!token) return;
+  const r=await fetch('/api/notes',{method:'PUT',headers:{'content-type':'application/json','X-Edit-Token':token},body:JSON.stringify({address:addr,note:next})});
+  if(r.status===401){ sessionStorage.removeItem('tp_notes_token'); alert('密码错误'); return; }
+  if(!r.ok){ alert('保存失败：'+(await r.text())); return; }
+  const j=await r.json();
+  if(j.item) NOTES[addr]=j.item; else delete NOTES[addr];
+  renderAddr(); if(document.getElementById('qa').value.trim().toLowerCase()===addr) lookup();
+  if(view==='snap') renderSnapTables();
+  if(view==='regions') renderRegionTable();
+  if(view==='tracked') renderTracked();
+}
+
+function fillSnapDates(){
+  const sel=document.getElementById('snapDate');
+  sel.innerHTML=SNAPIDX.slice().reverse().map(d=>`<option value="${d.date}">${d.date}　当日业绩 ${f(d.totalUsdt)} U　注册 ${d.binds}</option>`).join('')||'<option>暂无已定格日期</option>';
+}
+async function loadSnap(){
+  const date=document.getElementById('snapDate').value; if(!date) return;
+  const r=await fetch('snapshots/'+date+'.json',{cache:'default'});
+  if(!r.ok){alert('无法加载 '+date);return;}
+  SNAP=await r.json(); pg.snap=1; pg.snapCum=1;
+  const csv=document.getElementById('snapCsvBtn'), x=document.getElementById('snapXlsxBtn');
+  csv.disabled=false; x.disabled=false;
+  csv.onclick=()=>dl(`tp_snapshot_${date}.csv`, snapCsvText(SNAP),'text/csv;charset=utf-8');
+  x.onclick=()=>window.open('snapshots/'+date+'.xlsx','_blank');
+  renderSnap();
+}
+function renderSnap(){
+  if(!SNAP){document.getElementById('snapCards').innerHTML='<div class="mut">暂无定格数据。每个北京时间自然日结束后自动生成。</div>';return;}
+  const d=SNAP.day,c=SNAP.cumulative;
+  const cells=[
+    ['当日总业绩 USDT',f(d.totalUsdt),`认购 ${f(d.subUsdt)} + 1000U入金 ${f(d.nodeUsdt)}`],
+    ['当日认购 USDT',f(d.subUsdt),`${d.subCount} 笔`],
+    ['当日绑定合约入金',f(d.nodeUsdt),`${d.nodeCount} 笔`],
+    ['当日新增注册',f(d.binds,0),''],
+    ['当日 USDT 已领取',f(d.usdtOut),`${d.usdtOutCount} 笔`],
+    ['当日 TP 到账',f(d.tpOut,4),`${d.tpOutCount} 笔`],
+    ['切日 USDT 待领取',c.pendingUsdt==null?'—':f(c.pendingUsdt),c.pendingUsdt==null?'该日定格时尚无待领取存量':('当日变动 '+(d.pendingUsdtDelta==null?'—':((d.pendingUsdtDelta>0?'+':'')+f(d.pendingUsdtDelta))))],
+    ['切日 TP 待领取',c.pendingTp==null?'—':f(c.pendingTp,4),c.pendingTp==null?'该日定格时尚无待领取存量':((c.lockedTpGift?('尚未释放 '+f(c.lockedTpGift,4)+' · '):'')+'当日变动 '+(d.pendingTpDelta==null?'—':((d.pendingTpDelta>0?'+':'')+f(d.pendingTpDelta,4))))],
+    ['切日累计业绩 USDT',f(c.totalUsdt),`认购 ${f(c.subUsdt)} + 1000U ${f(c.nodeUsdt)}`],
+    ['切日累计注册',f(c.binds,0),`累计提现 ${f(c.usdtOut)} · 累计 TP ${f(c.tpOut,4)}`],
+  ];
+  document.getElementById('snapCards').innerHTML=`<div class="card today" style="grid-column:1/-1"><div class="mut">${SNAP.cutLabel}</div><div class="s">最后区块 ${SNAP.lastBlock||'—'} · 最后时间（北京） ${TBJ(SNAP.lastTime)} · 冻结于（北京） ${TBJ(SNAP.frozenAt)}</div></div>`+
+    cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+  renderSnapTables();
+  renderSnapRegions();
+  const dayTx=SNAP.tx||[];
+  document.getElementById('stx').innerHTML=`<tr><th>时间(北京 UTC+8)</th><th>类型</th><th>地址</th><th>数量</th><th>币种</th><th>区块</th><th>交易</th></tr>`+
+    dayTx.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.typeCn}</td><td class="a">${AL(t.address)}</td><td>${t.amount?f(t.amount,4):''}</td><td>${t.token||''}</td><td>${t.block}</td><td class="a">${BS(t.tx)}</td></tr>`).join('');
+}
+function renderSnapTables(){
+  if(!SNAP) return;
+  let dr=(SNAP.dayRows||[]).filter(x=>matchQ(x.address,x.referrer));
+  const {k,d}=sortS; dr=[...dr].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  document.getElementById('scount').textContent=`共 ${dr.length} 个`;
+  const pr=dr.slice((pg.snap-1)*PS,pg.snap*PS);
+  const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日1000U'],['personalWithdraw','当日提现'],['tpReceived','当日TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计提现'],['cumTpReceived','累计TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)']];
+  document.getElementById('st').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortS={k:'${k}',d:sortS.k==='${k}'?-sortS.d:-1};renderSnapTables()">${n}</th>`).join('')}</tr>`+
+    pr.map(x=>`<tr>${cols.map(([k])=>k==='address'||k==='referrer'?`<td class="a">${AL(x[k])}</td>`:k==='note'?`<td class="note">${esc(noteOf(x.address))} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`:k==='bind'?`<td>${x.bind?'是':''}</td>`:`<td>${f(x[k],4)}</td>`).join('')}</tr>`).join('');
+  pager('ps',dr.length,'snap','renderSnapTables');
+  let cr=(SNAP.rows||[]).filter(x=>matchQ(x.address,x.referrer));
+  document.getElementById('sccount').textContent=`共 ${cr.length} 个`;
+  const pc=cr.slice((pg.snapCum-1)*PS,pg.snapCum*PS);
+  document.getElementById('sct').innerHTML=`<tr><th>地址</th><th>上级</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>个人提现</th><th>伞下提现</th><th>待领取USDT</th><th>TP到账</th><th>待领取TP</th></tr>`+
+    pc.map(x=>`<tr><td class="a">${AL(x.address)}</td><td class="a">${AL(x.referrer)}</td><td class="note">${esc(noteOf(x.address))}</td><td>${x.directCount}</td><td>${x.teamCount}</td><td>${f(x.personalUsdt)}</td><td>${f(x.teamUsdt)}</td><td>${f(x.personalWithdraw)}</td><td>${f(x.teamWithdraw)}</td><td>${x.personalPendingUsdt==null?'':f(x.personalPendingUsdt)}</td><td>${f(x.tpReceived,4)}</td><td>${x.personalPendingTp==null?'':f(x.personalPendingTp,4)}</td></tr>`).join('');
+  pager('psc',cr.length,'snapCum','renderSnapTables');
+}
+function snapCsvText(snap){
+  const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日1000U'],['personalWithdraw','当日提现'],['tpReceived','当日TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计提现'],['cumTpReceived','累计TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)']];
+  const rows=snap.dayRows.map(r=>({...r,note:noteOf(r.address),bind:r.bind?'是':''}));
+  return toCsv(cols,rows);
+}
+
+function toCsv(cols,rows){return '\ufeff'+[cols.map(c=>c[1]).join(','),...rows.map(r=>cols.map(([k,,fn])=>{let v=k==='note'?noteOf(r.address):(fn?fn(r[k]):(r[k]??''));v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(','))].join('\n')}
+function dl(name,data,type){const b=new Blob([data],{type});const u=URL.createObjectURL(b);const l=document.createElement('a');l.href=u;l.download=name;l.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+function rowsOf(kind){return kind=='addresses'?aRows():kind=='transactions'?tRows():DB.daily}
+function exportCsv(kind){dl(`tp_${kind}_${DB.summary.dataCutBlock}.csv`,toCsv(TCOLS[kind],rowsOf(kind)),'text/csv;charset=utf-8')}
+async function exportX(kind){
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV 或预生成文件'));document.head.appendChild(s)})}
+  const wb=XLSX.utils.book_new();
+  const aoa=(k,r)=>[TCOLS[k].map(c=>c[1]),...r.map(x=>TCOLS[k].map(([c,,fn])=>c==='note'?noteOf(x.address):(fn?fn(x[c]):(x[c]??''))))];
+  const s=DB.summary;
+  const ks=kind=='all'?['addresses','transactions','daily']:[kind];
+  const nm={addresses:'地址伞下统计',transactions:'交易明细',daily:'每日统计'};
+  if(kind=='all') XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['指标','数值'],['数据截止区块',s.dataCutBlock],['截止(北京)',TBJ(s.dataCutTime)],['总业绩USDT',s.totalUsdt],['认购USDT',s.subUsdt],['绑定合约入金USDT',s.nodeUsdt],['注册地址数',s.registered],['TP已到账',s.tpDelivered],['USDT提现合计',s.usdtWithdrawn],['USDT待领取',s.pendingUsdt],['TP待领取',s.pendingTp]]),'汇总');
+  for(const k of ks) XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa(k,kind=='all'?(k=='addresses'?DB.rows:k=='transactions'?DB.tx:DB.daily):rowsOf(k))),nm[k]);
+  XLSX.writeFile(wb,`tp_${kind}_${s.dataCutBlock}.xlsx`);
+}
+function fillRegionSnapDates(){
+  const sel=document.getElementById('regionSnapDate');
+  if(!sel) return;
+  sel.innerHTML=SNAPIDX.slice().reverse().map(d=>`<option value="${d.date}">${d.date}　当日业绩 ${f(d.totalUsdt)} U</option>`).join('')||'<option>暂无已定格日期</option>';
+}
+function onRegionMode(){
+  regionMode=document.getElementById('regionMode').value;
+  const showSnap=regionMode==='snap';
+  document.getElementById('regionSnapDate').style.display=showSnap?'':'none';
+  document.getElementById('regionSnapKind').style.display=showSnap?'':'none';
+  pg.regions=1;
+  if(showSnap) loadRegionSnap(); else { REGION_SNAP=null; renderRegions(); }
+}
+async function loadRegionSnap(){
+  const date=document.getElementById('regionSnapDate').value; if(!date) return;
+  try{
+    const r=await fetch('snapshots/'+date+'.regions.json',{cache:'default'});
+    if(!r.ok){alert('无法加载 '+date+' 的大区定格');return;}
+    REGION_SNAP=await r.json();
+    renderRegions();
+  }catch(e){alert('无法加载大区定格：'+e)}
+}
+function regionSource(){
+  if(regionMode==='snap') return REGION_SNAP;
+  return DB.regions;
+}
+function regionUsePeriod(){
+  if(regionMode==='today') return true;
+  if(regionMode==='snap') return document.getElementById('regionSnapKind').value==='day';
+  return false;
+}
+function matchRegion(r){
+  const q=document.getElementById('gq').value.trim().toLowerCase();
+  if(!q) return true;
+  const n=(noteOf(r.address)||'').toLowerCase();
+  return String(r.id).includes(q) || (r.address||'').toLowerCase().includes(q) || (r.referrer||'').toLowerCase().includes(q)
+    || (r.label||'').toLowerCase().includes(q) || (r.segmentName||'').toLowerCase().includes(q) || n.includes(q);
+}
+function regionRowView(r, period){
+  const p=period?(r.period||{}):r;
+  return {
+    ...r,
+    personalUsdt:p.personalUsdt??0,
+    teamUsdt:p.teamUsdt??0,
+    indepUsdt:p.indepUsdt??0,
+    indepRegs:p.indepRegs??0,
+    indepWithdraw:p.indepWithdraw??0,
+    indepTp:p.indepTp??0,
+    indepPendingUsdt:p.indepPendingUsdt??0,
+    indepPendingTp:p.indepPendingTp??0,
+  };
+}
+function renderRegions(){
+  const src=regionSource();
+  const cards=document.getElementById('regionSegCards');
+  const check=document.getElementById('regionCheck');
+  if(!src){cards.innerHTML='<div class="mut">大区数据尚未生成。</div>';check.innerHTML='';document.getElementById('tr').innerHTML='';document.getElementById('rcount').textContent='';return;}
+  const period=regionUsePeriod();
+  const cs=period?(src.periodChecksum||{}):(src.checksum||{});
+  const segs=src.segments||[];
+  const root=src.rootLive||{};
+  const outside=period?(src.outsidePeriod||{}):(src.outsideSum||{});
+  const outsideList=src.outside||[];
+  const rootPers=period?(root.period?.personalUsdt||0):(root.personalUsdt||0);
+  const cut = regionMode==='snap'
+    ? `${src.cutLabel||src.date||''} · ${document.getElementById('regionSnapKind').selectedOptions[0]?.text||''}`
+    : (period? (DB.todayBeijing?.label||'今日 北京 00:00 起') : '实时累计（截至本次刷新）');
+  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 210 起至名单末）的分段业绩等于 210 的个人+伞下。当前口径：${cut}。`;
+  const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
+  const segCards=segs.map(s=>{
+    const x=period?(s.period||{}):(s.live||{});
+    const extra=s.id==='company'?'= 首地址个人+伞下':'';
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div><div class="s">独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
+  }).join('');
+  const rootCard=`<div class="card"><div class="mut">根地址个人业绩</div><div class="v">${f(rootPers)}</div><div class="s">${AL(root.address||src.root)} · 当前为 ${f(rootPers)} USDT</div></div>`;
+  const outCard=`<div class="card"><div class="mut">名单外（根下其他直推）</div><div class="v">${f(outside.usdt)}</div><div class="s">${(outsideList.length||0)} 个直推不在名单内 · 注册 ${f(outside.regs,0)}</div></div>`;
+  cards.innerHTML=segCards+rootCard+outCard;
+  const ok=cs.ok;
+  const integ=src.integrity||[];
+  const mismatch=integ.filter(x=>x.issue==='referrer_mismatch');
+  const missing=integ.filter(x=>x.issue==='not_found'||x.issue==='not_bound');
+  const warn=!ok||mismatch.length;
+  let html=`<div class="${warn?'warnbox':'okbox'}">
+    校验：名单独立业绩 ${f(cs.listedIndepUsdt)} + 根地址个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}，总业绩 ${f(cs.totalUsdt)}　${ok?'通过':'未通过'}
+    <div class="mut">独立注册 ${f(cs.listedIndepRegs,0)} + 根 ${cs.rootBound||cs.rootBinds?1:0} + 名单外 ${f(cs.outsideRegs,0)} = ${f(cs.reconciledRegs,0)} / 总注册 ${f(cs.totalRegs,0)}
+    · 提现 ${f(cs.listedIndepWithdraw)} / ${f(cs.totalWithdraw)} · TP ${f(cs.listedIndepTp,4)} / ${f(cs.totalTp,4)} · 待领取USDT ${f(cs.listedIndepPendingUsdt??cs.pendingUsdt)} / ${f(cs.totalPendingUsdt??cs.pendingUsdt)} · 待领取TP ${f(cs.listedIndepPendingTp,4)} / ${f(cs.totalPendingTp??cs.pendingTp,4)}</div>`;
+  if(!cs.listedPlusRootEqualsTotal){
+    html+=`<div>名单独立 + 根个人 = ${f(cs.listedPlusRootUsdt)}，不等于总业绩 ${f(cs.totalUsdt)}，差额即名单外 ${f(cs.outsideUsdt)} USDT。`;
+    const outs=outsideList.filter(x=>(period?(x.period?.selfTeamUsdt||0):x.selfTeamUsdt)>0);
+    if(outs.length) html+=outs.map(x=>` ${AL(x.address)} ${f(period?(x.period?.selfTeamUsdt||0):x.selfTeamUsdt)} U`).join('；');
+    html+='</div>';
+  }
+  if(mismatch.length){
+    html+=`<div>链上上级与名单不一致 ${mismatch.length} 条：`+mismatch.slice(0,8).map(x=>`序号 ${x.id} ${sh(x.address)} 链上 ${sh(x.onchainReferrer||'')} / 名单 ${sh(x.listReferrer||'')}`).join('；')+(mismatch.length>8?' …':'')+'</div>';
+  } else if(!missing.length){
+    html+=`<div class="mut">名单 ${src.rows?.length||0} 个地址的链上上级均与名单一致，且均已绑定。</div>`;
+  }
+  if(missing.length){
+    html+=`<div class="mut">该口径下有 ${missing.length} 个名单地址当时尚未出现在链上或未绑定（不是上级冲突）。</div>`;
+  }
+  html+='</div>';
+  check.innerHTML=html;
+  renderRegionTable();
+}
+function rRows(){
+  const src=regionSource(); if(!src) return [];
+  const period=regionUsePeriod();
+  let r=(src.rows||[]).filter(matchRegion).map(x=>regionRowView(x,period));
+  const {k,d}=sortR;
+  return [...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+}
+function renderRegionTable(){
+  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`;
+  const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
+  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+  document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: (k==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
+    pr.map(x=>{
+      const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
+      return `<tr>${cols.map(([k])=>{
+        if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
+        if(k==='note') return `<td class="note" title="${esc(noteOf(x.address))}">${esc(noteOf(x.address))||'（无）'} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
+        if(k==='label') return `<td>${esc(x.label)||''}</td>`;
+        if(k==='segmentName') return `<td><span class="seg ${segClass}">${esc(x.segmentName)||''}</span></td>`;
+        if(k==='id'||k==='indepRegs') return `<td>${x[k]??''}</td>`;
+        return `<td>${f(x[k],4)}</td>`;
+      }).join('')}</tr>`;
+    }).join('');
+  pager('pr',r.length,'regions','renderRegionTable');
+}
+function exportRegionCsv(){
+  const src=regionSource(); if(!src) return;
+  const period=regionUsePeriod();
+  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+  const rows=rRows().map(r=>({...r,note:noteOf(r.address)}));
+  const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
+  dl(`tp_regions_${tag}.csv`,toCsv(cols,rows),'text/csv;charset=utf-8');
+}
+async function exportRegionX(){
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
+  const src=regionSource(); if(!src) return;
+  const period=regionUsePeriod();
+  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+  const wb=XLSX.utils.book_new();
+  const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩','独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
+  const rows=rRows();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...rows.map(r=>cols.map(([k])=>k==='note'?noteOf(r.address):(r[k]??'')))]),'名单');
+  const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
+  XLSX.writeFile(wb,`tp_regions_${tag}.xlsx`);
+}
+async function renderSnapRegions(){
+  const box=document.getElementById('snapRegionCards'); const note=document.getElementById('snapRegionNote');
+  if(!SNAP){box.innerHTML='';note.textContent='';return;}
+  let R=null;
+  try{const r=await fetch('snapshots/'+SNAP.date+'.regions.json',{cache:'default'}); if(r.ok) R=await r.json()}catch(e){}
+  if(!R){box.innerHTML='';note.textContent='该日大区定格尚未生成。';return;}
+  const day=true;
+  const segs=R.segments||[];
+  const cs=R.periodChecksum||{};
+  const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
+  box.innerHTML=segs.map(s=>{
+    const x=s.period||{};
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div><div class="s">当日独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
+  }).join('')+`<div class="card"><div class="mut">当日校验</div><div class="v">${cs.ok?'通过':'未通过'}</div><div class="s">名单 ${f(cs.listedIndepUsdt)} + 根个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}</div></div>`;
+  note.innerHTML=`当日增量（北京 ${SNAP.date} 00:00–24:00）。切日累计与完整名单见「大区」页，选择定格日后切换「切日累计」。`;
+}
+
+
+function notedEntries(){
+  return Object.entries(NOTES||{}).map(([a,v])=>{
+    const item=v&&typeof v==='object'?v:{note:String(v||'')};
+    const note=String(item.note||'').trim();
+    if(!note) return null;
+    const addr=(item.address||a||'').toLowerCase();
+    const created=item.createdAt||item.updatedAt||null;
+    return {address:addr, note, createdAt:created?Number(created):null, updatedAt:item.updatedAt?Number(item.updatedAt):null};
+  }).filter(Boolean);
+}
+function subtreeOf(addr){
+  const out=[]; const walk=a=>{out.push(a); (DB.children?.[a]||[]).forEach(walk)}; walk(addr); return out;
+}
+function sumTxSet(set, since, until){
+  const s={usdt:0,wd:0,tp:0,binds:0};
+  for(const t of (DB.tx||[])){
+    if(!set.has(t.address)) continue;
+    if(t.time<since || t.time>=until) continue;
+    if(t.type==='subscribe'||t.type==='node') s.usdt+=t.amount||0;
+    else if(t.type==='usdt_out') s.wd+=t.amount||0;
+    else if(t.type==='tp_out') s.tp+=t.amount||0;
+    else if(t.type==='bind') s.binds++;
+  }
+  return s;
+}
+function regionOfAddr(addr){
+  const rows=DB.regions?.rows||[];
+  const listed=new Map(rows.map(r=>[ (r.addressLc||r.address||'').toLowerCase(), r]));
+  if(listed.has(addr)){const r=listed.get(addr); return r.segmentName||'—';}
+  let x=byA.get(addr)?.referrer, g=0;
+  while(x&&g++<20000){ if(listed.has(x)) return listed.get(x).segmentName||'—'; x=byA.get(x)?.referrer; }
+  const root=(DB.regions?.root||'').toLowerCase();
+  x=byA.get(addr)?.referrer; g=0;
+  if(addr===root) return '名单外';
+  while(x&&g++<20000){ if(x===root) return '名单外'; x=byA.get(x)?.referrer; }
+  return '未在树中';
+}
+function trackedKids(){
+  const o={};
+  if(DB.children && Object.keys(DB.children).length){
+    for(const [k,v] of Object.entries(DB.children)) o[(k||'').toLowerCase()]=(v||[]).map(x=>String(x).toLowerCase());
+    return o;
+  }
+  for(const r of (DB.rows||[])){ if(r.referrer) (o[(r.referrer||'').toLowerCase()]??=[]).push((r.address||'').toLowerCase()); }
+  return o;
+}
+function maximalNotedOf(addr, notedSet, kids){
+  const out=[];
+  const walk=a=>{ for(const c of kids[a]||[]){ if(notedSet.has(c)) out.push(c); else walk(c); } };
+  walk(addr);
+  return out;
+}
+function trackedRows(){
+  const todayStart=DB.todayBeijing?.start||0;
+  const now=(DB.summary?.dataCutTime||Math.floor(Date.now()/1000))+1;
+  const q=document.getElementById('gq')?.value.trim().toLowerCase()||'';
+  const kids=trackedKids();
+  const rows=notedEntries().map(n=>{
+    const r=byA.get(n.address);
+    const selfTeam=(r?.personalUsdt||0)+(r?.teamUsdt||0);
+    const wdCum=(r?.personalWithdraw||0)+(r?.teamWithdraw||0);
+    const pendingUsdt=(r?.personalPendingUsdt||0)+(r?.teamPendingUsdt||0);
+    const pendingTp=(r?.personalPendingTp||0)+(r?.teamPendingTp||0);
+    const tpCum=(r?.tpReceived||0)+(r?.teamTpReceived||0);
+    const teamCount=r?.teamCount||0;
+    const bound=!!(r?.bindTime||r?.referrer);
+    const set=new Set(subtreeOf(n.address));
+    const day=sumTxSet(set, todayStart, now);
+    const since=n.createdAt?sumTxSet(set, n.createdAt, now):null;
+    const region=regionOfAddr(n.address);
+    return {...n, found:!!r, selfTeam, wdCum, pendingUsdt, pendingTp, tpCum, teamCount, bound, selfTeamRegs:(bound?1:0)+teamCount, day, since, region};
+  });
+  const by=new Map(rows.map(r=>[r.address,r]));
+  const notedSet=new Set(by.keys());
+  const rnd=(n,d=6)=>+(Number(n)||0).toFixed(d);
+  for(const r of rows){
+    const ch=maximalNotedOf(r.address, notedSet, kids);
+    r.notedChildren=ch.map(a=>({address:a, note:by.get(a)?.note||''}));
+    const sub=(pick,d=6)=>rnd(pick(r)-ch.reduce((s,a)=>s+pick(by.get(a)||{}),0),d);
+    r.indepUsdt=sub(x=>x.selfTeam||0);
+    r.indepRegs=(r.selfTeamRegs||0)-ch.reduce((s,a)=>s+(by.get(a)?.selfTeamRegs||0),0);
+    r.indepWithdraw=sub(x=>x.wdCum||0);
+    r.indepTp=sub(x=>x.tpCum||0);
+    r.indepPendingUsdt=sub(x=>x.pendingUsdt||0);
+    r.indepPendingTp=sub(x=>x.pendingTp||0);
+    r.indepDay={
+      usdt:sub(x=>x.day?.usdt||0),
+      wd:sub(x=>x.day?.wd||0),
+      tp:sub(x=>x.day?.tp||0),
+      binds:(r.day?.binds||0)-ch.reduce((s,a)=>s+(by.get(a)?.day?.binds||0),0)
+    };
+  }
+  const shown=rows.filter(x=>!q || x.note.toLowerCase().includes(q) || x.address.includes(q) || (x.region||'').toLowerCase().includes(q));
+  shown.sort((a,b)=>b.selfTeam-a.selfTeam || a.note.localeCompare(b.note,'zh'));
+  return shown;
+}
+function deductedNote(x){
+  const ch=x.notedChildren||[];
+  if(!ch.length) return '下层无重点地址，与个人+伞下相同';
+  return '已扣除 '+ch.map(c=>c.note||c.address.slice(0,10)).join('、');
+}
+function renderTracked(){
+  const rows=trackedRows();
+  document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`;
+  const box=document.getElementById('trackedList');
+  if(!rows.length){
+    box.innerHTML='<div class="box note">还没有备注地址。在任一地址上点 ✎ 添加备注（或通过机器人备注），保存后会自动出现在这里，并写入每日日报的「重点地址」栏。</div>';
+    return;
+  }
+  const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
+  box.innerHTML=rows.map(x=>`<section class="box" style="margin-top:12px">
+    <h2 style="margin-top:0">${esc(x.note)} <span class="a">${AL(x.address)}</span> <span class="seg ${segClass(x.region)}">${esc(x.region)}</span> <span class="edit" onclick="editNote('${x.address}')">✎</span></h2>
+    <div class="grid2">
+      <div class="kv"><span class="mut">伞下累计业绩（个人+伞下）</span><b>${f(x.selfTeam)}</b><div class="mut">伞下人数 ${f(x.teamCount,0)}</div></div>
+      <div class="kv"><span class="mut">今日新增</span><b>${f(x.day.usdt)}</b><div class="mut">注册 ${f(x.day.binds,0)} · 提现 ${f(x.day.wd)}</div></div>
+      <div class="kv"><span class="mut">累计提现</span><b>${f(x.wdCum)}</b><div class="mut">今日提现 ${f(x.day.wd)}</div></div>
+      <div class="kv"><span class="mut">待领取</span><b>${f(x.pendingUsdt)} U</b><div class="mut">TP ${f(x.pendingTp,4)}</div></div>
+      <div class="kv"><span class="mut">自备注起新增</span><b>${x.since?f(x.since.usdt):'—'}</b><div class="mut">${x.createdAt?('备注于北京 '+TBJ(x.createdAt)+(x.since?' · 注册 '+f(x.since.binds,0)+' · 提现 '+f(x.since.wd):'')):'无首次备注时间'}</div></div>
+    </div>
+    <div class="mut" style="margin:8px 0 0">团队独立数据（仅在重点地址之间去重，不是大区名单独立口径）</div>
+    <div class="grid2">
+      <div class="kv"><span class="mut">独立业绩</span><b>${f(x.indepUsdt)}</b><div class="mut">${esc(deductedNote(x))}</div></div>
+      <div class="kv"><span class="mut">独立今日新增</span><b>${f(x.indepDay.usdt)}</b><div class="mut">独立注册 ${f(x.indepDay.binds,0)} · 独立提现 ${f(x.indepDay.wd)}</div></div>
+      <div class="kv"><span class="mut">独立注册</span><b>${f(x.indepRegs,0)}</b><div class="mut">个人+伞下注册 ${f(x.selfTeamRegs,0)}</div></div>
+      <div class="kv"><span class="mut">独立提现</span><b>${f(x.indepWithdraw)}</b><div class="mut">独立今日提现 ${f(x.indepDay.wd)}</div></div>
+      <div class="kv"><span class="mut">独立TP</span><b>${f(x.indepTp,4)}</b><div class="mut">独立今日TP ${f(x.indepDay.tp,4)}</div></div>
+      <div class="kv"><span class="mut">独立待领取</span><b>${f(x.indepPendingUsdt)} U</b><div class="mut">TP ${f(x.indepPendingTp,4)}</div></div>
+    </div>
+  </section>`).join('');
+}
+function trackedExportRows(){
+  return trackedRows().map(r=>({
+    note:r.note, address:r.address, region:r.region,
+    selfTeam:r.selfTeam, indepUsdt:r.indepUsdt, indepRegs:r.indepRegs,
+    'day.usdt':r.day.usdt, 'indepDay.usdt':r.indepDay.usdt,
+    'day.binds':r.day.binds, 'indepDay.binds':r.indepDay.binds,
+    wdCum:r.wdCum, indepWithdraw:r.indepWithdraw,
+    'day.wd':r.day.wd, 'indepDay.wd':r.indepDay.wd,
+    indepTp:r.indepTp, 'indepDay.tp':r.indepDay.tp,
+    pendingUsdt:r.pendingUsdt, indepPendingUsdt:r.indepPendingUsdt,
+    pendingTp:r.pendingTp, indepPendingTp:r.indepPendingTp,
+    'since.usdt':r.since?r.since.usdt:'',
+    createdAt:r.createdAt?TBJ(r.createdAt):''
+  }));
+}
+const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['region','所属大区'],['selfTeam','伞下累计业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['day.usdt','今日新增'],['indepDay.usdt','独立今日新增'],['day.binds','今日注册'],['indepDay.binds','独立今日注册'],['wdCum','累计提现'],['indepWithdraw','独立提现'],['day.wd','今日提现'],['indepDay.wd','独立今日提现'],['indepTp','独立TP'],['indepDay.tp','独立今日TP'],['pendingUsdt','待领取USDT'],['indepPendingUsdt','独立待领取USDT'],['pendingTp','待领取TP'],['indepPendingTp','独立待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
+function exportTrackedCsv(){
+  const cols=TRACKED_EXPORT_COLS;
+  const rows=trackedExportRows();
+  dl('tp_tracked.csv', toCsv(cols.map(([k,n])=>[k,n]), rows.map(r=>{
+    const o={}; for(const [k] of cols) o[k]=r[k]??''; return o;
+  })),'text/csv;charset=utf-8');
+}
+async function exportTrackedX(){
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
+  const rows=trackedExportRows();
+  const head=TRACKED_EXPORT_COLS.map(c=>c[1]);
+  const aoa=[head, ...rows.map(r=>TRACKED_EXPORT_COLS.map(([k])=>r[k]??''))];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'重点地址');
+  XLSX.writeFile(wb,'tp_tracked.xlsx');
+}
+
+
+init();
+</script>
+</body>
+</html>

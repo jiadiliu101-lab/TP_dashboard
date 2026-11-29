@@ -1,1 +1,72 @@
-# TP_dashboard
+# TP 链上业绩看板 (BSC)
+
+公开地址：**https://tp-dashboard-aeg.pages.dev**
+
+这是 Cloudflare Pages 静态站（项目名 `tp-dashboard`），首页读 `data.json`，定格数据读 `snapshots/`。备注读写走 Pages Function + KV（`NOTES`），写入需密钥 `NOTES_EDIT_TOKEN`。
+
+## 页面
+- 实时数据（首页）：链上最新刷新，显示北京/曼谷截止时间；「今日」卡片从北京时间 00:00（UTC+8）起算。首页同时展示 **USDT 已领取 / USDT 待领取** 和 **TP 已到账 / TP 待领取**：待领取是链上当前可领但尚未转出的存量（认购合约 `pendingUSDT` / `pendingTP`，以及绑定合约已释放未领的节点赠送）；另列赠送尚未释放数量。今日变动 = 当前可领 − 当日北京 00:00 可领。
+- 定格数据：每个北京时间自然日 00:00（= 曼谷前一日 23:00）按区块时间戳切日，一旦生成即冻结。从 2026-11-27 起可回看，支持 CSV/Excel。
+- 全局搜索覆盖地址、上级、备注；备注在表格中可编辑（全站共享）。
+- 大区：按 `regions/regions.xlsx` 名单（自上而下一条推荐链）计算独立业绩，避免重复。分段由 `regions/segments.json` 按起始地址配置，当前为 **TP团队**（序号 2–101）、**Moore团队**（102–209）、**公司账号**（210 至末尾；该段合计等于 210 的个人+伞下）。独立业绩 =（个人 + 伞下）− 下一名单地址的（个人 + 伞下）。根地址个人业绩单独列出。支持实时累计、今日（北京 00:00 起）和定格日（当日增量 / 切日累计），可导出 CSV/Excel。
+- 重点地址：任何带备注的地址自动出现在「重点地址」页。页面同时给出「个人+伞下」（不去重）和「团队独立」数据。独立口径只在重点地址之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下（不是大区名单按整份名单切段的独立业绩）。独立注册、提现、TP、待领取和今日增量用同一套减法。备注首次写入时间存于 KV（createdAt），用于「自备注起新增」。
+- 也可作为 Telegram Mini App 打开（已接入 `telegram-web-app.js`，会 `ready()`/`expand()` 并跟随主题色）。
+- 每日北京 00:00:01 的 Telegram 日报见 `daily-report/README.md`（默认 dry-run）。
+
+## 自动更新
+
+GitHub Actions 在默认分支 `main` 上每 **5 分钟**刷新一次。工作流文件是 `.github/workflows/refresh-pages.yml`，cron 为 `*/5 * * * *`（UTC）。这是 GitHub Actions 允许的最短间隔。定时在该文件进入 `main` 之后才会开始，不依赖本机。
+
+每次运行：
+
+1. `npm ci`。依赖在 `package.json`：`ethers`，以及 SheetJS `xlsx` 的 tarball URL。
+2. `node publish.mjs`。只读增量索引，口径与线上一致：业绩 = 认购 + 绑定 1000U；待领取 = `pendingUSDT` / `pendingTP` / `giftAccount`；大区为 TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 起）；重点地址单独计算独立业绩；定格切在北京时间 00:00。
+3. 链上截止区块或新的定格日有变化时，用 `wrangler pages deploy` 发布构建出的 `site/` 到 Cloudflare Pages 项目 `tp-dashboard`（账号 `7561b56d30e5676bcb41c4ac059bcd55`，站点 https://tp-dashboard-aeg.pages.dev）。截止区块和定格日都没变则跳过部署。
+4. Cloudflare 返回限流 `10429` 时，按 20 秒、45 秒、90 秒退避后再试。同一时间只允许一个工作流在跑。
+5. 索引进度放在 Actions cache，并用名为 `tp-index-state` 的 artifact 做备份。包含 `data/raw_logs.json`、`data/block_times.json`、`data/state.json`、`data/pages_state.json`、`data/pending_start/`、`data/snapshots/`。这些文件留在 cache / artifact 里，不进 git。仓库没有历史索引，**第一次运行会从区块 136040000 做全量索引，可能要几分钟**。单次任务上限 30 分钟。之后每 5 分钟只补新区块。
+
+公共 RPC 依次为 `https://bsc-rpc.publicnode.com`、`https://bsc-dataseed.bnbchain.org`、`https://1rpc.io/bnb`。调用失败时按现有顺序换下一个。链上只读。
+
+### Actions secret
+
+在 GitHub 仓库 **Settings → Secrets and variables → Actions → New repository secret** 添加：
+
+| 名字 | 用途 |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token，需要对 Pages 项目 `tp-dashboard` 的写入权限（Account → Cloudflare Pages → Edit）。 |
+
+把 token 的值只放在这个 secret 里。`CLOUDFLARE_ACCOUNT_ID` 写在工作流的普通环境变量里，值为账号 `7561b56d30e5676bcb41c4ac059bcd55`。
+
+手动运行：GitHub → **Actions** → **Refresh TP dashboard** → **Run workflow** → 选择分支 `main` → **Run workflow**。需要无视“数据未变化”再部署一次时，勾选 `force_deploy`。本机已登录 GitHub CLI 时：
+
+```bash
+gh workflow run refresh-pages.yml --ref main
+```
+
+### 本机（可选）
+
+盒子上的进程仍然可以单独跑。Actions 负责无人值守发布时，保持本机的 10 分钟循环停着，避免两处同时部署。
+
+- 本地 API：`./start.sh`（默认端口 8899）
+- 本机 10 分钟刷新+部署循环：`./start-pages-updater.sh`
+- 手动刷新并部署：`node publish.mjs --force`
+- 只重建、不部署：`node publish.mjs --no-deploy --no-index`
+
+```bash
+cd /workspace/tp-dashboard
+./start.sh
+./start-pages-updater.sh
+```
+
+本地 API 与 Pages 更新共用锁，不会并行跑两遍索引。
+
+## 备注编辑密码
+- Pages / Function 环境变量名：`NOTES_EDIT_TOKEN`（已写入该 Pages 项目的 production secret）
+- 盒子上的副本（权限 600，不要提交、不要公开）：`/workspace/tp-dashboard/data/notes_edit_token`
+- 在页面上编辑备注时会提示输入该密码，并暂存在当前浏览器 sessionStorage。
+
+## 导出
+`exports/tp_dashboard.xlsx`（含大区表）、`exports/*.csv`、`exports/regions*.csv`，以及 `exports/snapshots/YYYY-MM-DD.xlsx|csv` 和 `YYYY-MM-DD-regions.xlsx|csv`。站点上也提供同样的预生成文件。机器人可读 `https://tp-dashboard-aeg.pages.dev/bot/regions.json` 与 `/regions.json`。
+
+## 链上只读
+索引与刷新只调用 eth_getLogs / 区块头，不发送交易、不接触钱包。不要把本目录的 `wrangler.toml` 用于部署任何 Worker（尤其不要动 `cf-tgagnes`）。

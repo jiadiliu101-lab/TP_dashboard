@@ -1,0 +1,6 @@
+state.json
+state.json.tmp
+daily-report.log
+daily-report.pid
+out/
+*.tmp

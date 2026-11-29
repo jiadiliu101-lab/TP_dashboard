@@ -1,0 +1,35 @@
+# Secrets and local env. Names only belong in git; values never do.
+.env
+.env.*
+*.pem
+data/notes_edit_token
+data/admin_token
+data/*token*
+data/*secret*
+
+# Dependencies
+node_modules/
+
+# Incremental chain index, generated DB, logs, locks, and pids.
+# GitHub Actions cache and the tp-index-state artifact hold these between runs.
+data/*.log
+data/*.json
+data/*.pid
+data/*.tmp
+data/pending_start/
+data/snapshots/
+data/refresh.lock
+data/refresh.lock.dir/
+index-state/
+
+# Local process files
+*.pid
+admin/*.log
+admin/*.out
+admin/*.pid
+
+# Build output
+site/
+exports/
+.wrangler/
+.dev.vars
