@@ -1,0 +1,78 @@
+{
+  "fetchedAt": 1795938231310,
+  "version": 0,
+  "config": {
+    "title": "TP 链上日报",
+    "sections": {
+      "order": [
+        "overview",
+        "tp",
+        "moore",
+        "company",
+        "tracked",
+        "analysis"
+      ],
+      "hidden": [
+        "analysis",
+        "tracked"
+      ],
+      "titles": {
+        "overview": "总览",
+        "tp": "TP团队",
+        "moore": "Moore团队",
+        "company": "公司账号",
+        "tracked": "重点地址",
+        "analysis": "简要分析"
+      }
+    },
+    "hiddenLines": {
+      "overview": [
+        "cumRegs",
+        "cumWithdraw",
+        "netCum",
+        "cumTp",
+        "dayTp"
+      ],
+      "region": [
+        "cumRegs",
+        "dayRegs",
+        "cumWithdraw",
+        "netCum",
+        "cumTp",
+        "dayTp"
+      ],
+      "tracked": [
+        "createdAt"
+      ]
+    },
+    "labels": {
+      "cumUsdt": "累计业绩",
+      "dayUsdt": "今日新增",
+      "dayRegs": "今日注册",
+      "cumRegs": "累计注册",
+      "cumWithdraw": "累计提现",
+      "dayWithdraw": "昨日提现",
+      "netDay": "净流入",
+      "netCum": "累计净流入",
+      "cumTp": "TP到账",
+      "dayTp": "昨日TP到账",
+      "pendingUsdt": "待领取USDT",
+      "pendingTp": "待领取TP",
+      "teamUsdt": "伞下累计",
+      "sinceUsdt": "自备注起",
+      "createdAt": "备注时间"
+    },
+    "options": {
+      "showScope": true,
+      "showChange": false,
+      "showShare": true,
+      "showSeqRange": false,
+      "showOutsideNote": true,
+      "showRootNote": false
+    },
+    "analysis": {
+      "sentences": 2,
+      "tone": "正式、中性的工作汇报"
+    }
+  }
+}

@@ -1,0 +1,8 @@
+# Isolated Pages project. Do not use this file to deploy any Worker (esp. cf-tgagnes).
+name = "tp-dashboard"
+compatibility_date = "2026-11-28"
+pages_build_output_dir = "site"
+
+[[kv_namespaces]]
+binding = "NOTES"
+id = "6fa9f6c3affb4e499fe6302c3d7caa6b"
