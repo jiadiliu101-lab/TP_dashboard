@@ -60,6 +60,30 @@ jobs:
       - name: Install restored index into data/
         run: bash scripts/index-state.sh restore
 
+      - name: Fill missing pending start and snapshots from seed
+        run: |
+          set -euo pipefail
+          seed_into() {
+            local kind="$1" src="$2" dest="$3" seeded=0
+            mkdir -p "$dest"
+            if [ -d "$src" ]; then
+              while IFS= read -r -d '' file; do
+                local rel target
+                rel="${file#"$src"/}"
+                target="$dest/$rel"
+                if [ -e "$target" ]; then
+                  continue
+                fi
+                mkdir -p "$(dirname "$target")"
+                cp -a "$file" "$target"
+                seeded=$((seeded + 1))
+              done < <(find "$src" -type f -name '*.json' -print0)
+            fi
+            echo "seeded ${seeded} ${kind}"
+          }
+          seed_into pending_start seed/pending_start data/pending_start
+          seed_into snapshots seed/snapshots data/snapshots
+
       - name: Check Pages token
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
