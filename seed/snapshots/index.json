@@ -1,0 +1,36 @@
+{
+  "timezone": "UTC+8",
+  "start": "2026-11-27",
+  "days": [
+    {
+      "date": "2026-11-27",
+      "cutLabel": "2026-11-27 24:00 北京时间（UTC+8）",
+      "frozenAt": 1795904650,
+      "lastBlock": null,
+      "lastTime": null,
+      "totalUsdt": 0,
+      "subUsdt": 0,
+      "nodeUsdt": 0,
+      "binds": 0,
+      "usdtOut": 0,
+      "tpOut": 0,
+      "cumTotalUsdt": 0,
+      "cumRegistered": 0
+    },
+    {
+      "date": "2026-11-28",
+      "cutLabel": "2026-11-28 24:00 北京时间（UTC+8）",
+      "frozenAt": 1795904650,
+      "lastBlock": 136258582,
+      "lastTime": 1795881532,
+      "totalUsdt": 20,
+      "subUsdt": 20,
+      "nodeUsdt": 0,
+      "binds": 310,
+      "usdtOut": 0,
+      "tpOut": 0,
+      "cumTotalUsdt": 20,
+      "cumRegistered": 310
+    }
+  ]
+}
