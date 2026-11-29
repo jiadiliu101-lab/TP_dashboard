@@ -193,11 +193,63 @@ export function deployPages(message) {
   throw new Error('wrangler pages deploy failed (exit ' + lastStatus + '): ' + lastOut.slice(-2000));
 }
 
-function tryLock(){
-  try{ fs.mkdirSync('data/refresh.lock.dir'); fs.writeFileSync('data/refresh.lock.dir/pid', String(process.pid)); return true; }
-  catch{ try{ const pid=+fs.readFileSync('data/refresh.lock.dir/pid','utf8'); process.kill(pid,0); return false; }catch{ try{ fs.rmSync('data/refresh.lock.dir',{recursive:true}); }catch{} return tryLock(); } }
+const LOCK_DIR = 'data/refresh.lock.dir';
+export const LOCK_ATTEMPTS = 5;
+
+function pidIsAlive(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch { return false; }
 }
-function unlock(){ try{ fs.rmSync('data/refresh.lock.dir',{recursive:true}); }catch{} }
+
+function lockHeldByLiveProcess(lockDir, isAlive) {
+  try {
+    const pid = Number(fs.readFileSync(path.join(lockDir, 'pid'), 'utf8'));
+    if (!Number.isInteger(pid) || pid <= 0) return false;
+    return isAlive(pid);
+  } catch {
+    return false;
+  }
+}
+
+// Directory lock so the local API and the on-box updater cannot index at once.
+// Actions sets CI=true and already serializes runs, so the directory lock is skipped there.
+// Recovery is a bounded loop: a missing data/ directory or a lock that cannot be
+// removed must not recurse.
+export function tryLock({
+  lockDir = LOCK_DIR,
+  pid = process.pid,
+  maxAttempts = LOCK_ATTEMPTS,
+  ci = process.env.CI === 'true',
+  isAlive = pidIsAlive,
+  removeLock = (dir) => fs.rmSync(dir, {recursive: true, force: true}),
+} = {}) {
+  fs.mkdirSync(path.dirname(lockDir), {recursive: true});
+  if (ci) return true;
+  if (!Number.isInteger(maxAttempts) || maxAttempts < 1) {
+    throw new Error('tryLock maxAttempts must be a positive integer');
+  }
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    let created = false;
+    try {
+      fs.mkdirSync(lockDir);
+      created = true;
+      fs.writeFileSync(path.join(lockDir, 'pid'), String(pid));
+      return true;
+    } catch {
+      if (!created && lockHeldByLiveProcess(lockDir, isAlive)) return false;
+      try {
+        removeLock(lockDir);
+      } catch {
+        if (attempt === maxAttempts) {
+          throw new Error(`could not acquire refresh lock at ${lockDir} after ${maxAttempts} attempts`);
+        }
+      }
+    }
+  }
+  throw new Error(`could not acquire refresh lock at ${lockDir} after ${maxAttempts} attempts`);
+}
+
+function unlock(){ try{ fs.rmSync(LOCK_DIR,{recursive:true,force:true}); }catch{} }
 
 export async function publish({force = false, noIndex = false, noDeploy = false} = {}) {
   if(!tryLock()){ console.log('refresh already running, skip'); const db=JSON.parse(fs.readFileSync('data/db.json')); return {db, deploy:null, changed:false, deployErr:null, skipped:true}; }
