@@ -3,6 +3,7 @@
 import fs from 'fs';
 import XLSX from 'xlsx';
 import {fetchPendingMap, findBlockAtOrBefore, summarizePending, getPending} from './pending.mjs';
+import {pendingFields} from './lib/paid-amount.mjs';
 
 export const BJ_OFFSET = 8 * 3600;
 export const SNAP_START = '2026-11-27';
@@ -165,6 +166,34 @@ function snapshotXlsx(snap) {
   return XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'});
 }
 
+
+export function snapshotAmountKey(snap) {
+  const n = snap?.cumulative || {};
+  const d = snap?.day || {};
+  return [d.nodeUsdt, d.totalUsdt, n.nodeUsdt, n.totalUsdt, n.nodeCount, d.nodeCount].join('|');
+}
+
+// Recompute USDT / row / tx figures from the current db (so a cached snapshot
+// picks up paid-in BIND amounts) while keeping the frozen cutoff and pending stock.
+export function refreshSnapshotAmounts(snap, db) {
+  if (!snap?.date || !db) return snap;
+  const rebuilt = buildDaySnapshot(db, snap.date);
+  const oldRows = new Map((snap.rows || []).map(r => [r.address, r]));
+  const oldDayRows = new Map((snap.dayRows || []).map(r => [r.address, r]));
+  rebuilt.frozenAt = snap.frozenAt;
+  rebuilt.lastBlock = snap.lastBlock ?? rebuilt.lastBlock;
+  rebuilt.lastTime = snap.lastTime ?? rebuilt.lastTime;
+  if (snap.cutLabel) rebuilt.cutLabel = snap.cutLabel;
+  if (snap.bangkokCutLabel) rebuilt.bangkokCutLabel = snap.bangkokCutLabel;
+  Object.assign(rebuilt.day, pendingFields(snap.day));
+  Object.assign(rebuilt.cumulative, pendingFields(snap.cumulative));
+  for (const r of rebuilt.rows || []) Object.assign(r, pendingFields(oldRows.get(r.address)));
+  for (const r of rebuilt.dayRows || []) Object.assign(r, pendingFields(oldDayRows.get(r.address)));
+  Object.assign(rebuilt, pendingFields(snap));
+  if (snap.buyOrderStats != null) rebuilt.buyOrderStats = snap.buyOrderStats;
+  return rebuilt;
+}
+
 export function generateSnapshots(db, {force = false} = {}) {
   fs.mkdirSync('data/snapshots', {recursive: true});
   fs.mkdirSync('exports/snapshots', {recursive: true});
@@ -178,6 +207,14 @@ export function generateSnapshots(db, {force = false} = {}) {
     let snap;
     if (fs.existsSync(jsonPath) && !force) {
       snap = JSON.parse(fs.readFileSync(jsonPath));
+      const refreshed = refreshSnapshotAmounts(snap, db);
+      if (snapshotAmountKey(refreshed) !== snapshotAmountKey(snap)) {
+        console.log(`refreshed snapshot amounts ${d}: nodeUsdt ${snap.cumulative?.nodeUsdt} -> ${refreshed.cumulative?.nodeUsdt}`);
+        snap = refreshed;
+        fs.writeFileSync(jsonPath, JSON.stringify(snap));
+        fs.writeFileSync(`exports/snapshots/${d}.csv`, snapshotCsv(snap));
+        fs.writeFileSync(`exports/snapshots/${d}.xlsx`, snapshotXlsx(snap));
+      }
     } else {
       snap = buildDaySnapshot(db, d);
       fs.writeFileSync(jsonPath, JSON.stringify(snap));
