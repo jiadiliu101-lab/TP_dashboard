@@ -1,4 +1,25 @@
-export const RPCS=(process.env.BSC_RPC||'https://bsc-rpc.publicnode.com').split(',');
+const PUBLIC_RPCS = [
+  'https://bsc-dataseed.binance.org',
+  'https://1rpc.io/bnb',
+  'https://bsc-rpc.publicnode.com',
+];
+
+function rpcList() {
+  const raw = [process.env.BSC_RPC_PRIMARY, process.env.BSC_RPC, ...PUBLIC_RPCS]
+    .filter(Boolean)
+    .join(',');
+  const seen = new Set();
+  const out = [];
+  for (const u of raw.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const k = u.toLowerCase();
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(u);
+  }
+  return out;
+}
+
+export const RPCS = rpcList();
 export const START_BLOCK=136040000; // just before earliest project log (136041634)
 export const CHUNK=9999;
 export const C={

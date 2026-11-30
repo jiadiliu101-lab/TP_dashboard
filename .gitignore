@@ -33,3 +33,10 @@ site/
 exports/
 .wrangler/
 .dev.vars
+
+# New-contract (v2/) generated index and build output. Actions cache holds v2 state in index-state/v2/.
+v2/data/
+v2/site/
+v2/exports/
+v2/published/
+v2/preview-site/

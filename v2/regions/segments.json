@@ -1,0 +1,21 @@
+{
+  "root": "0x91aF615aF7Eb28370B1e419CCE75Ab55F1094437",
+  "segments": [
+    {
+      "id": "tp",
+      "name": "TP团队",
+      "startAddress": "0xDcb6C3A85751c2Ae9b591beda577D0340d077652"
+    },
+    {
+      "id": "moore",
+      "name": "Moore团队",
+      "startAddress": "0xA4976D98Dc38f0cdD1Ab7F00E9bfcAAC3Ce62f78"
+    },
+    {
+      "id": "company",
+      "name": "公司账号",
+      "startAddress": "0x1F7fdff4bC7E0c18d7c7CB48aa190D1184cB98a1",
+      "note": "从该地址起至名单末尾；分段独立业绩合计等于该地址的个人+伞下（含其下全部名单地址及伞下）"
+    }
+  ]
+}

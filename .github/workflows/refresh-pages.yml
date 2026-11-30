@@ -26,7 +26,7 @@ permissions:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "7561b56d30e5676bcb41c4ac059bcd55"
@@ -60,6 +60,30 @@ jobs:
       - name: Install restored index into data/
         run: bash scripts/index-state.sh restore
 
+      - name: Fill missing pending start and snapshots from seed
+        run: |
+          set -euo pipefail
+          seed_into() {
+            local kind="$1" src="$2" dest="$3" seeded=0
+            mkdir -p "$dest"
+            if [ -d "$src" ]; then
+              while IFS= read -r -d '' file; do
+                local rel target
+                rel="${file#"$src"/}"
+                target="$dest/$rel"
+                if [ -e "$target" ]; then
+                  continue
+                fi
+                mkdir -p "$(dirname "$target")"
+                cp -a "$file" "$target"
+                seeded=$((seeded + 1))
+              done < <(find "$src" -type f -name '*.json' -print0)
+            fi
+            echo "seeded ${seeded} ${kind}"
+          }
+          seed_into pending_start seed/pending_start data/pending_start
+          seed_into snapshots seed/snapshots data/snapshots
+
       - name: Check Pages token
         run: |
           if [ -z "${CLOUDFLARE_API_TOKEN}" ]; then
@@ -72,7 +96,7 @@ jobs:
         run: npm ci
 
       - name: Index, build, and deploy when the cut changed
-        timeout-minutes: 26
+        timeout-minutes: 80
         env:
           NODE_OPTIONS: "--max-old-space-size=4096"
         run: |
@@ -81,7 +105,9 @@ jobs:
           if [ "${{ github.event_name == 'workflow_dispatch' && inputs.force_deploy }}" = "true" ]; then
             args+=(--force)
           fi
-          node publish.mjs "${args[@]}"
+          # Line-buffer stdout/stderr. Pending scans print with \r, which stays
+          # invisible in Actions until the buffer fills or the process exits.
+          stdbuf -oL -eL node publish.mjs "${args[@]}"
 
       - name: Stage index state
         id: state
