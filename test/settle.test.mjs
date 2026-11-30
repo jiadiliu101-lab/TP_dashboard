@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {computeDay, compactSnapshot, SETTLE_FIRST_DAY} from '../lib/settle-calc.mjs';
+
+// root R -> A(noted, seed-like) -> B -> C ; regions: A listed as tp
+const snap = (date, v) => compactSnapshot({date, rows: [
+  {address: 'R', referrer: '', personalUsdt: 0, teamUsdt: v.A + v.B + v.C},
+  {address: '0xa', referrer: 'R', personalUsdt: v.A, teamUsdt: v.B + v.C},
+  {address: '0xb', referrer: '0xa', personalUsdt: v.B, teamUsdt: v.C},
+  {address: '0xc', referrer: '0xb', personalUsdt: v.C, teamUsdt: 0},
+].map((r) => ({...r, address: r.address.toLowerCase(), referrer: r.referrer.toLowerCase()}))});
+const listed = new Map([['0xa', 'tp']]);
+const rates = {tp: 20, moore: 20, company: 0, other: 0};
+const d0 = snap('2026-12-02', {A: 100, B: 100, C: 100});
+const d1 = snap('2026-12-03', {A: 110, B: 150, C: 130});
+
+test('new noted address: before start date its volume stays with the upline', () => {
+  const notes = {'0xa': {note: 'A', createdAt: 1}, '0xb': {note: 'B', createdAt: 1}};
+  const starts = {'0xa': SETTLE_FIRST_DAY, '0xb': '2026-12-04'};
+  const r = computeDay({date: '2026-12-03', cur: d1, prev: d0, listed, notes, starts, rates});
+  assert.equal(r.rows.length, 1);
+  assert.equal(r.rows[0].indep, 90); // 10 + 50 + 30 all to A
+  assert.equal(r.rows[0].pay, 18);
+});
+test('from its start date the new address takes only its own new volume and the upline stops including it', () => {
+  const notes = {'0xa': {note: 'A', createdAt: 1}, '0xb': {note: 'B', createdAt: 1}};
+  const starts = {'0xa': SETTLE_FIRST_DAY, '0xb': '2026-12-03'};
+  const r = computeDay({date: '2026-12-03', cur: d1, prev: d0, listed, notes, starts, rates});
+  const a = r.rows.find((x) => x.address === '0xa'), b = r.rows.find((x) => x.address === '0xb');
+  assert.equal(a.indep, 10);
+  assert.equal(b.indep, 80); // own 50 + downline 30, no back-pay of earlier 200
+  assert.equal(r.totals.tp.indep, 90); // nothing counted twice
+  assert.ok(b.isNew);
+});
+test('company region is computed but not in the paying total', () => {
+  const r = computeDay({date: '2026-12-03', cur: d1, prev: d0, listed: new Map([['0xa', 'company']]), notes: {'0xa': {note: 'A'}}, starts: {'0xa': SETTLE_FIRST_DAY}, rates});
+  assert.equal(r.totals.company.indep, 90);
+  assert.equal(r.totals.paying.indep, 0);
+  assert.equal(r.totals.company.pay, 0);
+});

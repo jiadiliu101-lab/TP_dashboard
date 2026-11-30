@@ -335,6 +335,21 @@ export function tryLock({
 
 function unlock(){ try{ fs.rmSync(LOCK_DIR,{recursive:true,force:true}); }catch{} }
 
+// Lock any newly frozen settlement days (結算) right after a deploy. The API writes each day once into KV
+// (settle:day:<date>) and never overwrites; nothing settlement-related goes into static files.
+async function lockSettlements() {
+  if (process.env.TP_SETTLE_TICK === '0') return;
+  const url = (process.env.TP_SETTLE_URL || 'https://tp-dashboard-aeg.pages.dev') + '/api/settle';
+  try {
+    for (let i = 0; i < 4; i++) {
+      const r = await fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({op: 'tick'}), signal: AbortSignal.timeout(60000)});
+      const j = await r.json().catch(() => ({}));
+      console.log('settle tick', r.status, JSON.stringify(j));
+      if (!r.ok || !j.remaining) break;
+    }
+  } catch (e) { console.log('settle tick failed (will retry next run):', e.message); }
+}
+
 export async function publish({force = false, noIndex = false, noDeploy = false} = {}) {
   if(!tryLock()){ console.log('refresh already running, skip'); const db=JSON.parse(fs.readFileSync('data/db.json')); return {db, deploy:null, changed:false, deployErr:null, skipped:true}; }
   try {
@@ -412,6 +427,7 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
       };
       fs.writeFileSync(STATE, JSON.stringify(st, null, 2));
       console.log('deployed', st);
+      await lockSettlements();
     } catch (e) {
       deployErr = e;
       console.error(e);

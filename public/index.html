@@ -96,8 +96,8 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .seg-moore{background:var(--seg-moore-bg);color:var(--seg-moore-fg)}
 .seg-company{background:var(--seg-company-bg);color:var(--seg-company-fg)}
 #themeToggle{min-width:64px}
-#settleBox .tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
-#settleBox .tools .btn{padding:3px 8px;font-size:11px}#settleBox .tools input{padding:3px 6px;font-size:12px}
+#view-settle .tools{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px}
+#view-settle .tools .btn{padding:3px 8px;font-size:11px}#view-settle .tools input{padding:3px 6px;font-size:12px}
 .settle-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin-top:8px}
 #settleShot{display:inline-block;background:#ffffff;padding:0}
 .stbl{border-collapse:collapse;width:auto;background:#ffffff;color:#181b20;font:12px/1.35 Arial,"PingFang SC","Microsoft YaHei",sans-serif}
@@ -112,7 +112,12 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .stbl td.b{font-weight:700}.stbl td.addr{font-size:11px;font-family:inherit}
 .stbl td.cum{background:#faf7ff}.stbl tr.odd td{background:#f9f9ff}
 .stbl td.g1,.stbl tr.odd td.g1{background:#e7edf9}.stbl td.g2,.stbl tr.odd td.g2{background:#ececf4}
-.stbl .st-tot td{background:#ececf4;font-weight:700}
+.stbl .st-tot td{background:#ececf4;font-weight:700}.stbl .st-all td{background:#dfe6f3}
+.stbl td.mut{color:#8a8f98}
+.stbl .st-pay{cursor:pointer;padding:1px 6px;border-radius:4px;background:#fff3d1;color:#8a6400;font-size:11px}.stbl .st-pay.paid{background:#e8f6ee;color:#14532d}
+.stbl .st-tx{font-size:10px;color:#0b63c7}
+.stbl .st-new{cursor:pointer;font-size:10px;font-weight:400;padding:0 4px;border-radius:3px;background:#fff3d1;color:#8a6400}
+#settleTabs .btn.active{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
 </style>
 </head>
@@ -133,6 +138,7 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
       <button class="btn" id="nav-regions" onclick="showView('regions')">大区</button>
       <button class="btn" id="nav-tracked" onclick="showView('tracked')">重点地址</button>
       <button class="btn" id="nav-snap" onclick="showView('snap')">定格数据</button>
+      <button class="btn" id="nav-settle" onclick="showView('settle')">结算</button>
       <button class="btn" id="themeToggle" type="button" onclick="toggleTheme()" title="切换浅色 / 深色外观" aria-label="切换浅色或深色">深色</button>
     </nav>
   </div>
@@ -168,19 +174,25 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
-  <section id="settleBox" class="box" style="margin-top:18px">
-    <h2 style="margin-bottom:6px">每日结算明细表</h2>
-    <div class="tools">
-      <span class="mut">日期</span><input type="date" id="settleStart" onchange="renderSettle()"><span class="mut">至</span><input type="date" id="settleEnd" onchange="renderSettle()">
-      <button class="btn" id="settlePngBtn" onclick="exportSettlePng()" disabled>PNG</button>
-      <button class="btn" id="settleCsvBtn" onclick="exportSettleCsv()" disabled>CSV</button>
-      <span class="mut" id="settleStatus"></span>
-    </div>
-    <div class="settle-wrap"><div id="settleShot"><div class="mut">加载中…</div></div></div>
-  </section>
   <section><h2>当日有活动的地址 <span class="mut" id="scount"></span></h2><div class="tw"><table id="st"></table></div><div class="pager" id="ps"></div></section>
   <section><h2>切日累计地址表 <span class="mut" id="sccount"></span></h2><div class="tw"><table id="sct"></table></div><div class="pager" id="psc"></div></section>
   <section><h2>当日交易 <span class="mut" id="stcount"></span></h2><div class="tw"><table id="stx"></table></div><div class="pager" id="pst"></div></section>
+</div>
+
+<div id="view-settle" class="view">
+  <section class="box">
+    <h2>💰 每日结算</h2>
+    <div class="note">只结算 TP团队、Moore团队（公司账号不结算）。北京时间每日 24:00 定格后自动生成当日结算并锁定，之后刷新数据或新增备注都不会改动已锁定的日期。独立业绩按备注地址去重（个人+伞下 − 其下最近一层已起算备注地址的个人+伞下），取当日新增 × 20%。新备注地址从起算日（默认备注当天，可点「新增·起」标签修改）开始单独结算，此前的业绩留在上级、不补发；同一天起上级不再包含它。点「待发/已发」可记录发放状态和交易哈希。</div>
+    <div class="tools" style="margin-top:8px">
+      <span id="settleTabs"><button class="btn" data-k="tp" onclick="settleTabSwitch('tp')">TP团队</button> <button class="btn" data-k="moore" onclick="settleTabSwitch('moore')">Moore团队</button></span>
+      <span class="mut">日期</span><input type="date" id="settleStart" onchange="loadSettle()"><span class="mut">至</span><input type="date" id="settleEnd" onchange="loadSettle()">
+      <button class="btn" id="settleCsvBtn" onclick="exportSettleCsv()">CSV</button>
+      <button class="btn" id="settleXlsxBtn" onclick="exportSettleX()">Excel</button>
+      <button class="btn" id="settlePngBtn" onclick="exportSettlePng()">PNG</button>
+      <span class="mut" id="settleStatus"></span>
+    </div>
+  </section>
+  <div class="settle-wrap"><div id="settleShot"></div></div>
 </div>
 
 <div id="view-regions" class="view">
@@ -253,7 +265,7 @@ function applySiteConfig(){
   const an=document.getElementById('announce');
   if(c.announcement){ an.textContent=c.announcement; an.style.display=''; } else an.style.display='none';
   const nav=document.querySelector('header nav');
-  if(c.nav){ for(const k of (c.nav.order||[])){ const b=document.getElementById('nav-'+k); if(b) nav.appendChild(b); }
+  if(c.nav){ for(const k of (c.nav.order||[])){ const b=document.getElementById('nav-'+k); if(b) nav.appendChild(b); } { const b=document.getElementById('nav-settle'); if(b) nav.appendChild(b); }
     for(const k of ['home','regions','tracked','snap']){ const b=document.getElementById('nav-'+k); if(!b) continue; b.style.display=(c.nav.hidden||[]).includes(k)?'none':''; const l=c.nav.labels&&c.nav.labels[k]; if(l) b.textContent=l; } }
   const home=document.getElementById('view-home');
   if(c.homeSections){ for(const k of (c.homeSections.order||[])){ const el=home.querySelector(':scope>[data-sec="'+k+'"]'); if(el) home.appendChild(el); }
@@ -428,7 +440,7 @@ async function init(){
     await Promise.all([loadNotes(), loadSiteConfig().then(()=>applySiteConfig()), loadSnapIndex()]);
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
-    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':dv;
+    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':hash==='settle'?'settle':dv;
     showView(dest);
     await rowsReady;
     if(view==='home') renderAddr();
@@ -443,6 +455,8 @@ function showView(v){
   document.getElementById('view-snap').classList.toggle('on',v==='snap');
   document.getElementById('view-regions').classList.toggle('on',v==='regions');
   document.getElementById('view-tracked').classList.toggle('on',v==='tracked');
+  document.getElementById('view-settle').classList.toggle('on',v==='settle');
+  document.getElementById('nav-settle').classList.toggle('active',v==='settle');
   document.getElementById('nav-home').classList.toggle('active',v==='home');
   document.getElementById('nav-snap').classList.toggle('active',v==='snap');
   document.getElementById('nav-regions').classList.toggle('active',v==='regions');
@@ -457,8 +471,9 @@ function showView(v){
     if(ready) renderTracked();
     else Promise.all([loadRows(),loadTx(),loadRegions()]).then(()=>{ if(view==='tracked') renderTracked(); });
   }
+  else if(v==='settle'){ if(SETTLE) renderSettle(); loadSettle(); }
   else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
-  history.replaceState(null,'', v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':'#');
+  history.replaceState(null,'', v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':'#');
 }
 let searchTimer=null;
 function onGlobalSearch(){
@@ -602,7 +617,7 @@ async function editNote(addr){
   const j=await r.json();
   if(j.item) NOTES[addr]=j.item; else delete NOTES[addr];
   renderAddr(); if(document.getElementById('qa').value.trim().toLowerCase()===addr) lookup();
-  if(view==='snap'){ renderSnapTables(); renderSettle(); }
+  if(view==='snap') renderSnapTables();
   if(view==='regions') renderRegionTable();
   if(view==='tracked') renderTracked();
 }
@@ -653,7 +668,6 @@ function renderSnap(){
     cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   renderSnapTables();
   renderSnapRegions();
-  renderSettle();
   renderSnapTx();
 }
 function renderSnapTx(){
@@ -874,145 +888,137 @@ async function renderSnapRegions(){
   note.innerHTML=`当日增量（北京 ${SNAP.date} 00:00–24:00）。切日累计与完整名单见「大区」页，选择定格日后切换「切日累计」。`;
 }
 
-// ---- 定格数据 → 每日结算明细表（与 Google 表「每日结算模板」同版式）----
-// Always the 全部数据 frozen snapshots (root /snapshots/*), never live data.
-// 团队独立 = same algorithm as the 重点地址 page (个人+伞下 minus nearest noted descendants), on snapshot rows.
-// 每日独立业绩 = 独立累计(该日切日) − 独立累计(前一日切日)；应结算U = 独立业绩 × 比例（site.settlement）。
-// Row order follows the sheet; newly noted addresses are appended in note-creation order.
-const SETTLE_BASE='snapshots/';
-const SETTLE_SEGS={tp:'TP团队',moore:'Moore团队',company:'公司账号',other:'名单外'};
-const SETTLE_RATES={tp:20,moore:20,company:0,other:20};
-const SETTLE_ORDER=['0xdcb6c3a85751c2ae9b591beda577d0340d077652','0xd0a4fc08bc84b8e129b1a443ca87efab78177681','0x67da98ba1cf366375a2613a656c89c6d466fc1d9','0xd41e7821a464477e8ba504a6030e3ca06e6c3691','0x3071ac24b762c922caab70334e047f31adc6f2e8','0x8900edf64e3b7aa561c193094ce708660fe4d7e9','0x1e4240c57aa8da2453e5bbe314b22c6798c2471d','0x0c377d45f27bc6a9ee8b6a3f0910b8663492efe7','0xe00f27afee0b4a50db4ddb7487daaf725511d83f','0xd6eb73ea5441b7a165f8f7c6738ae78511d9571c','0xfb1a702b091e6f6e32ce0ce11e27e259f513c9c6','0xd5a4decf588e834387e2df1b426cc84da9752e13','0x1f7fdff4bc7e0c18d7c7cb48aa190d1184cb98a1'];
-const SETTLE_MAX_DAYS=31;
-const settleCache=new Map();
-let SETTLE=null, settleSeq=0, settleIdx=null;
-function settleRates(){
-  const c=(SITECFG&&SITECFG.settlement)||{};
-  return {rates:{...SETTLE_RATES,...(c.rates||{})}, addressRates:c.addressRates||{}};
-}
-const settleAddDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400e3).toISOString().slice(0,10);
-const settleBjToday=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
-async function settleIndex(){
-  if(settleIdx) return settleIdx;
-  try{ const j=await fetchJson(SETTLE_BASE+'index.json'); settleIdx={start:j.start||'2026-11-27', days:new Set((j.days||[]).map(d=>d.date))}; }
-  catch(e){ settleIdx={start:'2026-11-27', days:new Set()}; }
-  return settleIdx;
-}
-async function settleLoadDay(date){
-  if(settleCache.has(date)) return settleCache.get(date);
-  const p=(async()=>{
-    let j=null;
-    if(DS==='all'&&SNAP&&SNAP.date===date&&Array.isArray(SNAP.rows)) j=SNAP;
-    if(!j){ try{ j=await fetchJson(SETTLE_BASE+date+'.core.json'); }catch(e){ j=null; } }
-    if(!j||!Array.isArray(j.rows)){ try{ j=await fetchJson(SETTLE_BASE+date+'.json'); }catch(e){ return null; } }
-    if(!j||!Array.isArray(j.rows)) return null;
-    const st=new Map(), ref=new Map(), kids={};
-    for(const r of j.rows){
-      const a=String(r.address||'').toLowerCase(); if(!a) continue;
-      st.set(a,(Number(r.personalUsdt)||0)+(Number(r.teamUsdt)||0));
-      const p=String(r.referrer||'').toLowerCase();
-      if(p){ ref.set(a,p); (kids[p]??=[]).push(a); }
-    }
-    return {date, frozenAt:j.frozenAt, st, ref, kids};
-  })();
-  settleCache.set(date,p);
-  p.then(v=>{ if(!v) settleCache.delete(date); });
-  return p;
-}
-async function settleLoadRegions(date){
-  const k='reg:'+date;
-  if(settleCache.has(k)) return settleCache.get(k);
-  const p=fetchJson(SETTLE_BASE+date+'.regions.json').catch(()=>null).then(R=>{
-    if(!R) return null;
-    const listed=new Map();
-    for(const r of (R.rows||[])) listed.set(String(r.addressLc||r.address||'').toLowerCase(), r.segmentId||'other');
-    return {listed};
-  });
-  settleCache.set(k,p);
-  return p;
-}
-function settleIndep(day, notedSet){
-  const out=new Map(); if(!day) return out;
-  const st=a=>day.st.get(a)||0;
-  for(const a of notedSet){ const ch=maximalNotedOf(a, notedSet, day.kids); out.set(a,{selfTeam:st(a), indep:st(a)-ch.reduce((s,c)=>s+st(c),0)}); }
-  return out;
-}
-function settleRegionOf(addr, day, reg){
-  if(!reg||!day) return 'other';
-  let x=addr, g=0;
-  while(x&&g++<20000){ const s=reg.listed.get(x); if(s) return SETTLE_SEGS[s]?s:'other'; x=day.ref.get(x); }
-  return 'other';
-}
+// ---- 结算（TP团队 / Moore团队）：每日锁定记录来自 /api/settle（KV），不在静态文件或定格快照里 ----
+const SETTLE_TABS=[['tp','TP团队'],['moore','Moore团队']];
+const SETTLE_FIRST='2026-11-27';
+let SETTLE=null, settleSeq=0, settleTab='tp';
+const stAddDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400e3).toISOString().slice(0,10);
+const stBjToday=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+const stM=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const stMD=d=>`${+d.slice(5,7)}/${+d.slice(8,10)}`;
 function settleInitRange(){
   const s=document.getElementById('settleStart'), e=document.getElementById('settleEnd');
-  if(!s||s.value) return;
-  const t=settleBjToday();
-  e.value=t; s.value=settleAddDays(t,-1);
-  s.max=e.max=t;
+  if(s.value) return;
+  const t=stBjToday(); e.value=t; s.value=stAddDays(t,-1); s.min=e.min=SETTLE_FIRST; s.max=e.max=t;
 }
-async function renderSettle(){
-  const shot=document.getElementById('settleShot'); if(!shot) return;
+async function loadSettle(){
   settleInitRange();
+  const a=document.getElementById('settleStart').value, b=document.getElementById('settleEnd').value;
   const stat=document.getElementById('settleStatus');
-  const png=document.getElementById('settlePngBtn'), csv=document.getElementById('settleCsvBtn');
-  const idx=await settleIndex();
-  let a=document.getElementById('settleStart').value, b=document.getElementById('settleEnd').value;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(a)||!/^\d{4}-\d{2}-\d{2}$/.test(b)){ stat.textContent='请选择日期'; return; }
-  if(a>b){ const t=a; a=b; b=t; }
-  if(a<idx.start) a=idx.start;
-  const dates=[]; for(let d=b; d>=a && dates.length<SETTLE_MAX_DAYS; d=settleAddDays(d,-1)) dates.push(d); // newest first
-  if(!dates.length){ shot.innerHTML='<div class="mut">所选日期早于项目起始日。</div>'; return; }
   const seq=++settleSeq;
-  stat.textContent='计算中…'; png.disabled=csv.disabled=true;
-  const need=new Set(); for(const d of dates){ if(idx.days.has(d)){ need.add(d); const p=settleAddDays(d,-1); if(idx.days.has(p)) need.add(p); } }
-  const loaded=new Map(await Promise.all([...need].map(async d=>[d, await settleLoadDay(d)])));
-  const newestFrozen=dates.find(d=>loaded.get(d)) || [...idx.days].sort().pop();
-  const base=newestFrozen?(loaded.get(newestFrozen)||await settleLoadDay(newestFrozen)):null;
-  const reg=newestFrozen?await settleLoadRegions(newestFrozen):null;
-  if(seq!==settleSeq) return;
-  const noted=notedEntries();
-  const rank=a=>{const i=SETTLE_ORDER.indexOf(a); return i<0?1e6:i;};
-  noted.sort((x,y)=>rank(x.address)-rank(y.address) || (x.createdAt||0)-(y.createdAt||0) || x.address.localeCompare(y.address));
-  const notedSet=new Set(noted.map(n=>n.address));
-  const indepBy=new Map([...loaded].map(([d,v])=>[d, v?settleIndep(v, notedSet):null]));
-  const baseIndep=base?settleIndep(base, notedSet):new Map();
-  const {rates, addressRates}=settleRates();
-  const r2=n=>Math.round((Number(n)||0)*100)/100;
-  const rows=noted.map((n,i)=>{
-    const seg=settleRegionOf(n.address, base, reg);
-    const rate=n.address in addressRates?Number(addressRates[n.address]):Number(rates[seg]??SETTLE_RATES.other);
-    const days=dates.map(d=>{
-      const cur=indepBy.get(d), prev=indepBy.get(settleAddDays(d,-1));
-      const frozen=!!cur;
-      const indep=frozen?r2((cur.get(n.address)?.indep||0)-(prev?(prev.get(n.address)?.indep||0):0)):0;
-      return {date:d, frozen, indep, rate, pay:r2(indep*rate/100)};
-    });
-    return {idx:i+1, note:n.note, address:n.address, seg, segName:SETTLE_SEGS[seg], selfTeam:baseIndep.get(n.address)?.selfTeam||0, days};
-  });
-  const tot=dates.map((d,j)=>({date:d, indep:r2(rows.reduce((s,r)=>s+r.days[j].indep,0)), pay:r2(rows.reduce((s,r)=>s+r.days[j].pay,0))}));
-  SETTLE={dates, rows, tot, base:newestFrozen};
-  const m=n=>Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-  const pc=n=>Number(n).toFixed(1)+'%';
-  const dl2=d=>`${+d.slice(5,7)}月${+d.slice(8,10)}日`;
-  const g=j=>j%2?'g2':'g1';
-  shot.innerHTML=`<table class="stbl">
-    <tr><td class="st-title" colspan="4">TP每日结算明细表 - 标准模板</td><td class="st-blank" rowspan="2"></td>${dates.map(d=>`<td class="st-date" colspan="3" rowspan="2">${dl2(d)}${loaded.get(d)?'':'<div class="st-pend">未定格</div>'}</td>`).join('')}</tr>
-    <tr><td class="st-sub" colspan="4">数据按北京时间每日 24:00 定格自动生成（全部数据口径）；独立业绩为当日新增，伞下累计业绩截至 ${newestFrozen?esc(newestFrozen)+' 24:00':'—'}</td></tr>
-    <tr class="st-hd"><th>序号</th><th>备注</th><th>钱包地址</th><th>所属大区</th><th>伞下累计业绩</th>${dates.map(()=>'<th>独立业绩</th><th>结算比例</th><th>今日应结算U</th>').join('')}</tr>
-    ${rows.map((r,i)=>`<tr class="${i%2?'odd':''}"><td>${r.idx}</td><td class="b">${esc(r.note)}</td><td class="addr">${r.address}</td><td>${esc(r.segName)}</td><td class="cum">${m(r.selfTeam)}</td>${r.days.map((x,j)=>`<td class="${g(j)}">${m(x.indep)}</td><td class="${g(j)}">${pc(x.rate)}</td><td class="${g(j)} b">${m(x.pay)}</td>`).join('')}</tr>`).join('')}
-    <tr class="st-tot"><td>合计</td><td></td><td>共 ${rows.length} 个节点</td><td></td><td></td>${tot.map(t=>`<td>${m(t.indep)}</td><td>-</td><td>${m(t.pay)}</td>`).join('')}</tr>
-  </table>`;
-  stat.textContent=dates.length>=SETTLE_MAX_DAYS&&a<dates[dates.length-1]?`最多显示 ${SETTLE_MAX_DAYS} 天`:'';
-  png.disabled=csv.disabled=false;
+  stat.textContent='加载中…';
+  for(let i=0;i<8;i++){
+    let j=null;
+    try{ const r=await fetch(`/api/settle?from=${encodeURIComponent(a)}&to=${encodeURIComponent(b)}`,{cache:'no-store'}); j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); }
+    catch(e){ if(seq===settleSeq) stat.textContent='加载失败：'+e.message; return; }
+    if(seq!==settleSeq) return;
+    SETTLE=j; renderSettle();
+    if(!j.pending) break;
+    stat.textContent='正在补生成锁定记录…';
+  }
+  if(seq===settleSeq) stat.textContent=SETTLE&&SETTLE.dates.length>=62?'最多显示 62 天':'';
 }
+function settleTabRows(k){
+  const S=SETTLE, dates=S.dates, seen=new Map();
+  for(const d of dates){ const rec=S.days[d]; if(!rec) continue;
+    for(const r of rec.rows){ if(r.region!==k) continue; if(!seen.has(r.address)) seen.set(r.address,{...r, newest:d}); } }
+  const order=a=>{const i=S.seedOrder.indexOf(a); return i<0?1e6:i;};
+  return [...seen.values()].map(r=>{ const c=S.current[r.address]; return {...r, note:c?c.note:r.note, start:c?c.start:r.start, seed:c?c.seed:false}; })
+    .sort((x,y)=>order(x.address)-order(y.address) || (x.start<y.start?-1:x.start>y.start?1:0) || x.address.localeCompare(y.address));
+}
+function settleCell(d, r){
+  const rec=SETTLE.days[d];
+  if(!rec) return {state:'open'};
+  const x=rec.rows.find(z=>z.address===r.address&&z.region===settleTab);
+  if(!x) return {state:'none', before:r.start>d};
+  const p=(SETTLE.payouts[d]||{})[r.address];
+  return {state:'ok', x, pay:p};
+}
+function renderSettle(){
+  const shot=document.getElementById('settleShot'); if(!shot||!SETTLE) return;
+  document.querySelectorAll('#settleTabs .btn').forEach(b=>b.classList.toggle('active',b.dataset.k===settleTab));
+  const S=SETTLE, dates=S.dates, k=settleTab, name=SETTLE_TABS.find(t=>t[0]===k)[1];
+  const rows=settleTabRows(k);
+  const g=j=>j%2?'g2':'g1';
+  const head=dates.map(d=>{ const st=S.days[d]?'':(S.frozen.includes(d)?'<div class="st-pend">生成中</div>':'<div class="st-pend">未定格</div>'); return `<td class="st-date" colspan="4" rowspan="2">${+d.slice(5,7)}月${+d.slice(8,10)}日${st}</td>`; }).join('');
+  const cellHtml=(d,r,j)=>{
+    const c=settleCell(d,r), cl=g(j);
+    if(c.state==='open') return `<td class="${cl}">0.00</td><td class="${cl}">20.0%</td><td class="${cl} b">0.00</td><td class="${cl} mut">未定格</td>`;
+    if(c.state==='none') return `<td class="${cl} mut" colspan="4">${c.before?'未起算（归上级）':'—'}</td>`;
+    const x=c.x, p=c.pay, paid=p&&p.status==='已发';
+    const ps=`<span class="st-pay ${paid?'paid':''}" onclick="editSettlePay('${d}','${x.address}')" title="点击修改发放状态">${paid?'已发':'待发'}</span>${paid&&p.tx?` <a href="https://bscscan.com/tx/${p.tx}" target="_blank" class="st-tx">${p.tx.slice(0,8)}…</a>`:''}`;
+    return `<td class="${cl}">${stM(x.indep)}</td><td class="${cl}">${Number(x.rate).toFixed(1)}%</td><td class="${cl} b">${stM(x.pay)}</td><td class="${cl}">${ps}</td>`;
+  };
+  const totCells=(key)=>dates.map((d,j)=>{ const rec=S.days[d]; const t=rec?(key==='paying'?rec.totals.paying:rec.totals[key]):{indep:0,pay:0};
+    return `<td>${stM(t.indep)}</td><td>-</td><td>${stM(t.pay)}</td><td></td>`; }).join('');
+  const newest=dates.find(d=>S.days[d]);
+  shot.innerHTML=`<table class="stbl">
+    <tr><td class="st-title" colspan="4">TP每日结算明细表 · ${esc(name)}</td><td class="st-blank" rowspan="2"></td>${head}</tr>
+    <tr><td class="st-sub" colspan="4">北京时间每日 24:00 定格后自动生成并锁定；独立业绩为当日新增（去重），比例 20%；伞下累计截至 ${newest?esc(newest)+' 24:00':'—'}</td></tr>
+    <tr class="st-hd"><th>序号</th><th>备注</th><th>钱包地址</th><th>所属大区</th><th>伞下累计业绩</th>${dates.map(()=>'<th>独立业绩</th><th>结算比例</th><th>应结算U</th><th>发放状态</th>').join('')}</tr>
+    ${rows.map((r,i)=>`<tr class="${i%2?'odd':''}"><td>${i+1}</td><td class="b">${esc(r.note)}${r.seed?'':` <span class="st-new" onclick="editSettleStart('${r.address}')" title="点击修改起算日">新增·${stMD(r.start)}起</span>`}</td><td class="addr">${r.address}</td><td>${esc(name)}</td><td class="cum">${stM(r.selfTeam)}</td>${dates.map((d,j)=>cellHtml(d,r,j)).join('')}</tr>`).join('')||`<tr><td colspan="${5+dates.length*4}" class="mut">所选日期内没有已锁定的结算记录。</td></tr>`}
+    <tr class="st-tot"><td>合计</td><td></td><td>${esc(name)} 共 ${rows.length} 个节点</td><td></td><td></td>${totCells(k)}</tr>
+    <tr class="st-tot st-all"><td>两区合计</td><td></td><td>TP团队 + Moore团队（公司账号不结算）</td><td></td><td></td>${totCells('paying')}</tr>
+  </table>`;
+}
+function settleTabSwitch(k){ settleTab=k; renderSettle(); }
+async function settlePost(body){
+  const r=await fetch('/api/settle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){ alert('保存失败：'+(j.error||r.status)); return null; }
+  return j;
+}
+async function editSettlePay(d, addr){
+  const cur=(SETTLE.payouts[d]||{})[addr];
+  let body;
+  if(cur&&cur.status==='已发'){ if(!confirm(`${d} ${addr}\n当前：已发${cur.tx?'（'+cur.tx+'）':''}\n改回「待发」？`)) return; body={op:'pay',date:d,address:addr,status:'待发'}; }
+  else { const tx=prompt(`${d} ${addr}\n标记为「已发」。可填交易哈希（0x 开头 66 位），也可留空：`,''); if(tx===null) return; body={op:'pay',date:d,address:addr,status:'已发',tx:tx.trim()}; }
+  const j=await settlePost(body); if(!j) return;
+  (SETTLE.payouts[d]??={}); if(j.item) SETTLE.payouts[d][addr]=j.item; else delete SETTLE.payouts[d][addr];
+  renderSettle();
+}
+async function editSettleStart(addr){
+  const c=SETTLE.current[addr];
+  const v=prompt(`${c?c.note+' ':''}${addr}\n结算起算日（YYYY-MM-DD）。起算日之前的业绩归上级；只影响尚未锁定的日期。留空恢复默认（备注当天）：`, c?c.start:'');
+  if(v===null) return;
+  const j=await settlePost({op:'start',address:addr,date:v.trim()||null}); if(!j) return;
+  alert(j.note||'已保存'); loadSettle();
+}
+function settleAoa(k){
+  const S=SETTLE, dates=S.dates, name=SETTLE_TABS.find(t=>t[0]===k)[1];
+  const saved=settleTab; settleTab=k; const rows=settleTabRows(k);
+  const h1=['','','','',''], h2=['序号','备注','钱包地址','所属大区','伞下累计业绩'];
+  for(const d of dates){ h1.push(d+(S.days[d]?'':'（未定格）'),'','',''); h2.push('独立业绩','结算比例','应结算U','发放状态'); }
+  const out=[[`TP每日结算明细表 · ${name}`],h1,h2];
+  rows.forEach((r,i)=>{ const line=[i+1, r.note+(r.seed?'':`（新增·${r.start}起）`), r.address, name, r.selfTeam];
+    for(const d of dates){ const c=settleCell(d,r);
+      if(c.state==='open') line.push(0,'20%',0,'未定格');
+      else if(c.state==='none') line.push('','','',c.before?'未起算':'');
+      else line.push(c.x.indep, c.x.rate+'%', c.x.pay, (c.pay&&c.pay.status==='已发')?('已发'+(c.pay.tx?' '+c.pay.tx:'')):'待发'); }
+    out.push(line); });
+  const tl=(label,key)=>{ const l=[label,'','','','']; for(const d of dates){ const rec=S.days[d]; const t=rec?(key==='paying'?rec.totals.paying:rec.totals[key]):{indep:0,pay:0}; l.push(t.indep,'-',t.pay,''); } return l; };
+  out.push(tl('合计',k), tl('两区合计','paying'));
+  settleTab=saved;
+  return out;
+}
+function settleRangeLabel(){ const d=SETTLE.dates; return d[d.length-1]+'_'+d[0]; }
 function exportSettleCsv(){
   if(!SETTLE) return;
   const e=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
-  const h1=['','','','',''], h2=['序号','备注','钱包地址','所属大区','伞下累计业绩'];
-  for(const d of SETTLE.dates){ h1.push(d,'',''); h2.push('独立业绩','结算比例','今日应结算U'); }
-  const lines=[h1,h2,...SETTLE.rows.map(r=>[r.idx,r.note,r.address,r.segName,r.selfTeam,...r.days.flatMap(x=>[x.indep,x.rate+'%',x.pay])]),
-    ['合计','',`共 ${SETTLE.rows.length} 个节点`,'','',...SETTLE.tot.flatMap(t=>[t.indep,'-',t.pay])]];
-  dl(`TP每日结算明细_${SETTLE.dates[SETTLE.dates.length-1]}_${SETTLE.dates[0]}.csv`, '\ufeff'+lines.map(l=>l.map(e).join(',')).join('\n'), 'text/csv;charset=utf-8');
+  const name=SETTLE_TABS.find(t=>t[0]===settleTab)[1];
+  dl(`TP结算_${name}_${settleRangeLabel()}.csv`,'\ufeff'+settleAoa(settleTab).map(l=>l.map(e).join(',')).join('\n'),'text/csv;charset=utf-8');
+}
+async function exportSettleX(){
+  if(!SETTLE) return;
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
+  const wb=XLSX.utils.book_new();
+  for(const [k,name] of SETTLE_TABS){
+    const aoa=settleAoa(k); const ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:4}}, ...SETTLE.dates.map((d,j)=>({s:{r:1,c:5+j*4},e:{r:1,c:8+j*4}}))];
+    ws['!cols']=[{wch:5},{wch:14},{wch:44},{wch:10},{wch:13},...SETTLE.dates.flatMap(()=>[{wch:11},{wch:8},{wch:11},{wch:12}])];
+    XLSX.utils.book_append_sheet(wb,ws,name);
+  }
+  XLSX.writeFile(wb,`TP结算_${settleRangeLabel()}.xlsx`);
 }
 async function exportSettlePng(){
   if(!SETTLE) return;
@@ -1025,7 +1031,8 @@ async function exportSettlePng(){
   try{
     const el=document.querySelector('#settleShot .stbl');
     const canvas=await html2canvas(el,{backgroundColor:'#ffffff', scale:2, windowWidth:Math.max(1400, el.scrollWidth+80)});
-    canvas.toBlob(b=>{ if(!b) return; const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download=`TP每日结算明细_${SETTLE.dates[0]}.png`; a.click(); setTimeout(()=>URL.revokeObjectURL(u),3000); },'image/png');
+    const name=SETTLE_TABS.find(t=>t[0]===settleTab)[1];
+    canvas.toBlob(b=>{ if(!b) return; const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download=`TP结算_${name}_${settleRangeLabel()}.png`; a.click(); setTimeout(()=>URL.revokeObjectURL(u),3000); },'image/png');
   }catch(e){ alert('生成 PNG 失败：'+e); }
   finally{ btn.disabled=false; btn.textContent=old; }
 }
