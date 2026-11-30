@@ -1,12 +1,9 @@
-// Shared address notes. Reads are public; writes require NOTES_EDIT_TOKEN
-// (Pages secret). Binding: NOTES (KV).
+// Shared address notes (private). Reads need the dashboard session cookie (same-origin) or a bot token
+// (X-Edit-Token / X-Notes-Key, see lib/notes-auth.mjs); writes require NOTES_EDIT_TOKEN. Binding: NOTES (KV).
+import {authorized, deny} from '../../lib/notes-auth.mjs';
 // Each item: {note, createdAt, updatedAt}. createdAt is set once, on first save,
 // and is never overwritten so "自备注起新增" can be computed.
-const cors = {
-  'access-control-allow-origin': '*',
-  'access-control-allow-headers': 'Content-Type, X-Edit-Token',
-  'access-control-allow-methods': 'GET, PUT, DELETE, OPTIONS',
-};
+const cors = {'x-robots-tag': 'noindex'}; // same-origin only: no CORS
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -17,7 +14,9 @@ function json(data, status = 200) {
 
 function checkToken(request, env) {
   const tok = request.headers.get('X-Edit-Token') || '';
-  return !!(env.NOTES_EDIT_TOKEN && tok && tok === env.NOTES_EDIT_TOKEN);
+  if (!env.NOTES_EDIT_TOKEN || tok.length !== env.NOTES_EDIT_TOKEN.length) return false;
+  let x = 0; for (let i = 0; i < tok.length; i++) x |= tok.charCodeAt(i) ^ env.NOTES_EDIT_TOKEN.charCodeAt(i);
+  return x === 0;
 }
 
 function normalizeItem(address, item) {
@@ -35,7 +34,8 @@ export async function onRequestOptions() {
   return new Response(null, {status: 204, headers: cors});
 }
 
-export async function onRequestGet({ env }) {
+export async function onRequestGet({ request, env }) {
+  if (!(await authorized(request, env))) return deny();
   const all = (await env.NOTES.get('all', {type: 'json'})) || {};
   const notes = {};
   for (const [k, v] of Object.entries(all)) notes[k] = normalizeItem(k, v);

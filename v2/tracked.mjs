@@ -1,3 +1,4 @@
+import fs from 'fs';
 // Tracked addresses = any address with a 备注.
 // Full figures are personal+umbrella (不去重). Independent figures are exclusive
 // among the noted set only: indep(A) = full(A) minus full() of each maximal
@@ -16,11 +17,19 @@ export function noteCreatedAt(item) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 
+// /api/notes is private: send the edit token (env TP_NOTES_TOKEN or data/notes_edit_token). Never logged.
+function notesAuthHeaders() {
+  let t = process.env.TP_NOTES_TOKEN || process.env.NOTES_EDIT_TOKEN || '';
+  if (!t) { try { t = fs.readFileSync(new URL('./data/notes_edit_token', import.meta.url), 'utf8').trim(); } catch {} }
+  if (!t) { try { t = fs.readFileSync('/workspace/tp-dashboard/data/notes_edit_token', 'utf8').trim(); } catch {} }
+  return t ? {'X-Edit-Token': t} : {};
+}
+
 export async function loadNotes({url = NOTES_URL, timeout = 8000} = {}) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeout);
   try {
-    const r = await fetch(url, {cache: 'no-cache', signal: ac.signal});
+    const r = await fetch(url, {cache: 'no-cache', signal: ac.signal, headers: notesAuthHeaders()});
     if (!r.ok) return {notes: {}, error: 'http ' + r.status};
     const j = await r.json();
     const raw = j.notes || j || {};

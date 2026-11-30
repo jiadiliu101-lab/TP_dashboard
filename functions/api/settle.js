@@ -1,4 +1,4 @@
-// Daily settlement (结算) API. Records live only in KV (not in static files or snapshot JSON). Open access (owner's choice).
+// Daily settlement (结算) API. Records live only in KV (not in static files or snapshot JSON). Reads/edits need the dashboard session or a bot token (lib/notes-auth.mjs); tick stays open.
 //   POST {op:'tick'}                        -> locks any frozen-but-unlocked days (called by the refresh workflow)
 //   GET  ?from=YYYY-MM-DD&to=YYYY-MM-DD     -> locked days + payouts + starts
 //   POST {op:'pay', date, address, status, tx}   发放状态 待发/已发 (+ tx hash)
@@ -10,6 +10,7 @@
 //   settle:pay:<date>      {addr: {status, tx, at}}
 import {computeDay, compactSnapshot, regionList, isDate, addDays, bjToday, startDateOf, SETTLE_FIRST_DAY, SEED_ORDER, DEFAULT_RATES} from '../../lib/settle-calc.mjs';
 import {cfgGet} from '../../lib/kv-store.mjs';
+import {authorized, deny} from '../../lib/notes-auth.mjs';
 
 const H = {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex'};
 const json = (d, s = 200) => new Response(JSON.stringify(d), {status: s, headers: H});
@@ -66,6 +67,7 @@ async function generate(env, limit = GEN_PER_REQUEST, onlyDates = null) {
 }
 
 export async function onRequestGet({request, env}) {
+  if (!(await authorized(request, env))) return deny();
   const u = new URL(request.url);
   const today = bjToday();
   let from = u.searchParams.get('from'), to = u.searchParams.get('to');
@@ -92,7 +94,8 @@ export async function onRequestGet({request, env}) {
 
 export async function onRequestPost({request, env}) {
   let b; try { b = await request.json(); } catch { return json({error: '无效 JSON'}, 400); }
-  if (b.op === 'tick') return json(await generate(env, GEN_PER_REQUEST));
+  if (b.op === 'tick') return json(await generate(env, GEN_PER_REQUEST)); // open: only locks frozen days, returns dates/counts
+  if (!(await authorized(request, env))) return deny();
   const addr = String(b.address || '').trim().toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(addr)) return json({error: '地址无效'}, 400);
   if (b.op === 'pay') {
