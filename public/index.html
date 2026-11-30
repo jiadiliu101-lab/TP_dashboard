@@ -62,6 +62,7 @@ header{position:sticky;top:0;z-index:20;background:var(--bg);padding:12px 16px 1
 h1{margin:0;font-size:18px}h1 span{color:var(--acc)}
 .mut{color:var(--mut);font-size:12px}
 nav{display:flex;gap:6px;flex-wrap:wrap}
+header .dsw .btn.active{background:var(--acc);color:#111;font-weight:700}
 nav .btn.active{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}
 .search{flex:1;min-width:180px;max-width:520px}
 .search input{width:100%}
@@ -103,6 +104,10 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
   <div class="hrow">
     <div>
       <h1><span>TP</span> 链上业绩看板 · BSC</h1>
+      <div class="dsw" role="tablist" aria-label="合约版本" style="display:inline-flex;gap:0;margin:4px 0;border:1px solid var(--line,#888);border-radius:8px;overflow:hidden">
+        <button class="btn" id="ds-old" type="button" onclick="switchDS('old')" style="border:0;border-radius:0">旧合约</button>
+        <button class="btn" id="ds-new" type="button" onclick="switchDS('new')" style="border:0;border-radius:0">新合约</button>
+      </div>
       <div class="mut" id="cut"></div>
     </div>
     <nav>
@@ -117,11 +122,12 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
     <div class="search"><input id="gq" placeholder="搜索地址 / 上级 / 备注" oninput="onGlobalSearch()"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn" onclick="exportX('all')">导出全部 Excel</button>
-      <a class="btn" href="exports/tp_dashboard.xlsx">预生成 Excel</a>
+      <a class="btn" id="preXlsx" href="exports/tp_dashboard.xlsx">预生成 Excel</a>
     </div>
   </div>
 </header>
 <main>
+<div id="dsBanner" class="box note" style="margin-bottom:12px;white-space:pre-wrap"></div>
 <div id="announce" class="box note" style="display:none;margin-bottom:12px;white-space:pre-wrap"></div>
 <div id="view-home" class="view on">
   <div class="cards" id="cards" data-sec="cards"></div>
@@ -164,7 +170,7 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
       </select>
       <button class="btn" onclick="exportRegionCsv()">CSV</button>
       <button class="btn" onclick="exportRegionX()">Excel</button>
-      <a class="btn" href="exports/regions.csv">预生成 CSV</a>
+      <a class="btn" id="preRegCsv" href="exports/regions.csv">预生成 CSV</a>
     </h2>
     <div class="note" id="regionIntro">名单自上而下是一条推荐链。每个地址的独立业绩 =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），因此嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。最后一段（公司账号）的分段业绩等于其起始地址的个人+伞下。</div>
   </section>
@@ -286,9 +292,28 @@ function applyTelegram(){
   });
 }
 
+// ---- Contract-set switch: old (root paths, unchanged) vs new (/v2/*). Each view loads ONLY its own dataset; never summed. ----
+const DS=(()=>{const q=new URLSearchParams(location.search).get('ds');if(q==='new'||q==='old')return q;try{return localStorage.getItem('tpDS')==='new'?'new':'old'}catch(e){return 'old'}})();
+const BASE=DS==='new'?'v2/':'';
+const DS_CN=DS==='new'?'新合约':'旧合约';
+function switchDS(v){try{localStorage.setItem('tpDS',v)}catch(e){};const u=new URL(location.href);u.searchParams.set('ds',v);location.href=u.toString();}
+function applyDS(){
+  document.getElementById('ds-old').classList.toggle('active',DS==='old');
+  document.getElementById('ds-new').classList.toggle('active',DS==='new');
+  const x=document.getElementById('preXlsx');if(x)x.href=BASE+'exports/tp_dashboard.xlsx';
+  const c=document.getElementById('preRegCsv');if(c)c.href=BASE+'exports/regions.csv';
+  document.title=document.title.replace(/^(\[[^\]]*\] )?/,'['+DS_CN+'] ');
+}
+function dsBanner(s){
+  const el=document.getElementById('dsBanner');if(!el)return;
+  if(DS!=='new'){el.textContent='当前查看：旧合约数据（TP 0x4ce3…5E00 / 认购 0x35FD…6B15 等）。新合约数据请点上方「新合约」。两套数据各自独立统计，不相加。';return;}
+  const m=s.migration||{};
+  el.textContent='当前查看：新合约数据（2026-11-30 04:59 UTC+7 部署：TP 0x8530…3449 / 认购 0x287B…FA4F / 绑定 0x9234…03aF 等）。业绩、今日、待领取与表格只统计新合约上的真实新入金；'+
+    '管理员迁移导入的旧数据不计入业绩：迁移绑定 '+(m.binds??'-')+' 个、迁移认购 '+(m.subs??'-')+' 笔 '+(m.subUsdt??'-')+'U、迁移 1000U 节点 '+(m.nodes??'-')+' 个（仅用于伞下关系，单独列示）。';
+}
 async function loadDB(){
   if(window.__DB__) return window.__DB__;
-  for(const u of ['data.json','api/full','/api/full']){
+  for(const u of (DS==='new'?[BASE+'data.json']:['data.json','api/full','/api/full'])){
     try{const r=await fetch(u,{cache:'no-cache'}); if(r.ok) return await r.json()}catch(e){}
   }
   throw new Error('无法加载数据');
@@ -298,13 +323,15 @@ async function loadNotes(){
 }
 async function init(){
   applyTelegram();
+  applyDS();
   syncThemeChrome(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light');
   try{
     DB=await loadDB();
+    dsBanner(DB.summary||{});
     window.byA=new Map(DB.rows.map(r=>[r.address,r]));
     await loadNotes();
     await loadSiteConfig(); applySiteConfig();
-    try{const r=await fetch('snapshots/index.json',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SNAPIDX=j.days||[]; fillSnapDates()}}catch(e){}
+    try{const r=await fetch(BASE+'snapshots/index.json',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SNAPIDX=j.days||[]; fillSnapDates()}}catch(e){}
     fillRegionSnapDates();
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
@@ -343,7 +370,7 @@ function matchQ(addr, referrer){
 function render(){
   const s=DB.summary, t=DB.todayBeijing||{};
   const host=location.hostname.endsWith('pages.dev')?'Cloudflare Pages 快照，约每10分钟自动更新':(window.__DB__?'离线嵌入版':'本地服务，约每10分钟刷新');
-  document.getElementById('cut').innerHTML=`数据更新至：北京 ${TBJ(s.dataCutTime)} · 曼谷 ${TBK(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`;
+  document.getElementById('cut').innerHTML=`<b>${DS_CN}</b> · 数据更新至：北京 ${TBJ(s.dataCutTime)} · 曼谷 ${TBK(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`;
   let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 绑定合约入金 ${f(s.nodeUsdt)}`],
     ['sub','认购入金 (USDT)',f(s.subUsdt),`${s.subCount} 笔 · ${s.subscribers} 个地址`],
     ['node','绑定合约入金 (USDT)',f(s.nodeUsdt),`${s.nodeCount} 笔（每笔 1000U）`],
@@ -352,8 +379,8 @@ function render(){
     ['withdraw','USDT 已领取',f(s.usdtWithdrawn),`认购合约 ${f(s.usdtWithdrawnSub)} · 绑定合约 ${f(s.usdtWithdrawnBind)}`],
     ['pendingUsdt','USDT 待领取',s.pendingUsdt==null?'—':f(s.pendingUsdt),`${f(s.pendingUsdtCount,0)} 个地址 · 认购合约 pendingUSDT`+(s.pendingUsdtDelta!=null?` · 较今日北京00:00 ${s.pendingUsdtDelta>0?'+':''}${f(s.pendingUsdtDelta)}`:'')],
     ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
-    ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔','0x9f34… 尚无用户提现记录'],
-    ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),'0x3a2b…115b']];
+    ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔',(DS==='new'?'0xE2EF…3293':'0x9f34…')+' 尚无用户提现记录'],
+    ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),DS==='new'?'0xb17e…8d1b（新基金会）':'0x3a2b…115b']];
   C=cfgList(C, SITECFG&&SITECFG.homeCards);
   document.getElementById('cards').innerHTML=C.map(c=>`<div class="card"><div class="mut">${esc(c[1])}</div><div class="v">${c[2]}</div><div class="s">${c[3]}</div></div>`).join('');
   document.getElementById('todayBox').innerHTML=`<h2 style="margin-top:0">今日（自 ${t.date||'—'} 00:00 北京时间 UTC+8）</h2>
@@ -367,7 +394,7 @@ function render(){
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
     </div>`;
   drawChart(); renderAddr(); renderTx(); renderDaily();
-  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 0x9f34… 目前无转出。理财/求购暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
+  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。理财/求购暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
 }
 function drawChart(){
   const g=document.getElementById('gran').value;
@@ -460,13 +487,13 @@ function fillSnapDates(){
 }
 async function loadSnap(){
   const date=document.getElementById('snapDate').value; if(!date) return;
-  const r=await fetch('snapshots/'+date+'.json',{cache:'default'});
+  const r=await fetch(BASE+'snapshots/'+date+'.json',{cache:'default'});
   if(!r.ok){alert('无法加载 '+date);return;}
   SNAP=await r.json(); pg.snap=1; pg.snapCum=1;
   const csv=document.getElementById('snapCsvBtn'), x=document.getElementById('snapXlsxBtn');
   csv.disabled=false; x.disabled=false;
   csv.onclick=()=>dl(`tp_snapshot_${date}.csv`, snapCsvText(SNAP),'text/csv;charset=utf-8');
-  x.onclick=()=>window.open('snapshots/'+date+'.xlsx','_blank');
+  x.onclick=()=>window.open(BASE+'snapshots/'+date+'.xlsx','_blank');
   renderSnap();
 }
 function renderSnap(){
@@ -546,7 +573,7 @@ function onRegionMode(){
 async function loadRegionSnap(){
   const date=document.getElementById('regionSnapDate').value; if(!date) return;
   try{
-    const r=await fetch('snapshots/'+date+'.regions.json',{cache:'default'});
+    const r=await fetch(BASE+'snapshots/'+date+'.regions.json',{cache:'default'});
     if(!r.ok){alert('无法加载 '+date+' 的大区定格');return;}
     REGION_SNAP=await r.json();
     renderRegions();
@@ -684,7 +711,7 @@ async function renderSnapRegions(){
   const box=document.getElementById('snapRegionCards'); const note=document.getElementById('snapRegionNote');
   if(!SNAP){box.innerHTML='';note.textContent='';return;}
   let R=null;
-  try{const r=await fetch('snapshots/'+SNAP.date+'.regions.json',{cache:'default'}); if(r.ok) R=await r.json()}catch(e){}
+  try{const r=await fetch(BASE+'snapshots/'+SNAP.date+'.regions.json',{cache:'default'}); if(r.ok) R=await r.json()}catch(e){}
   if(!R){box.innerHTML='';note.textContent='该日大区定格尚未生成。';return;}
   const day=true;
   const segs=R.segments||[];

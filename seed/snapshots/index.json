@@ -31,6 +31,21 @@
       "tpOut": 0,
       "cumTotalUsdt": 20,
       "cumRegistered": 310
+    },
+    {
+      "date": "2026-11-29",
+      "cutLabel": "2026-11-29 24:00 北京时间（UTC+8）",
+      "frozenAt": 1795968759,
+      "lastBlock": 136450164,
+      "lastTime": 1795967770,
+      "totalUsdt": 94812.673267,
+      "subUsdt": 20080,
+      "nodeUsdt": 74732.673267,
+      "binds": 1794,
+      "usdtOut": 11674.3,
+      "tpOut": 37917.212761,
+      "cumTotalUsdt": 94832.673267,
+      "cumRegistered": 2104
     }
   ]
 }

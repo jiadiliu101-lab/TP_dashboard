@@ -86,6 +86,45 @@ print(f"copied {copied} json files from {src} to {dest}")
 PY
 }
 
+# New-contract (v2/) index lives in index-state/v2/ beside the old-contract index.
+stage_v2() {
+  local src=v2/data dest=index-state/v2
+  if [ ! -s "$src/state.json" ] || [ ! -s "$src/raw_logs.json" ] || [ ! -s "$src/block_times.json" ]; then
+    echo "No v2 index state to persist."
+    return 0
+  fi
+  refuse_secret_names "$src"
+  local last
+  if ! last=$(validate_core "$src"); then
+    echo "v2 index state failed validation; not persisted." >&2
+    return 0
+  fi
+  rm -rf "$dest"
+  mkdir -p "$dest"
+  cp -a "$src/raw_logs.json" "$src/block_times.json" "$src/state.json" "$dest/"
+  copy_valid_json_tree "$src/pending_start" "$dest/pending_start"
+  copy_valid_json_tree "$src/snapshots" "$dest/snapshots"
+  echo "Staged v2 index through block ${last}"
+}
+
+restore_v2() {
+  local src=index-state/v2 dest=v2/data
+  if [ ! -s "$src/state.json" ] || [ ! -s "$src/raw_logs.json" ] || [ ! -s "$src/block_times.json" ]; then
+    echo "No v2 index state to restore. v2 indexes from its start block."
+    return 0
+  fi
+  refuse_secret_names "$src"
+  if ! validate_core "$src" >/dev/null; then
+    echo "Cached v2 index state is invalid. v2 indexes from its start block."
+    return 0
+  fi
+  mkdir -p "$dest"
+  cp -a "$src/raw_logs.json" "$src/block_times.json" "$src/state.json" "$dest/"
+  if [ -d "$src/pending_start" ]; then rm -rf "$dest/pending_start"; copy_valid_json_tree "$src/pending_start" "$dest/pending_start"; fi
+  if [ -d "$src/snapshots" ]; then rm -rf "$dest/snapshots"; copy_valid_json_tree "$src/snapshots" "$dest/snapshots"; fi
+  echo "Restored v2 index through block $(validate_core "$dest")"
+}
+
 install_bundle() {
   local src=$1
   if [ ! -s "$src/state.json" ] || [ ! -s "$src/raw_logs.json" ] || [ ! -s "$src/block_times.json" ]; then
@@ -110,6 +149,7 @@ install_bundle() {
 }
 
 cmd_restore() {
+  restore_v2
   if [ ! -s index-state/state.json ] || [ ! -s index-state/raw_logs.json ] || [ ! -s index-state/block_times.json ]; then
     echo "No index state to restore. This run indexes from the start block."
     exit 0
@@ -198,6 +238,12 @@ PY
   if [ -d "$src/snapshots" ]; then
     copy_valid_json_tree "$src/snapshots" index-state/snapshots
   fi
+  if [ -s "$src/v2/state.json" ]; then
+    mkdir -p index-state/v2
+    cp -a "$src/v2/state.json" "$src/v2/raw_logs.json" "$src/v2/block_times.json" index-state/v2/ 2>/dev/null || true
+    if [ -d "$src/v2/pending_start" ]; then copy_valid_json_tree "$src/v2/pending_start" index-state/v2/pending_start; fi
+    if [ -d "$src/v2/snapshots" ]; then copy_valid_json_tree "$src/v2/snapshots" index-state/v2/snapshots; fi
+  fi
   refuse_secret_names index-state
   echo "Downloaded index artifact ${id} through block $(validate_core index-state)"
 }
@@ -221,6 +267,7 @@ cmd_stage() {
   copy_pages_state data index-state
   copy_valid_json_tree data/pending_start index-state/pending_start
   copy_valid_json_tree data/snapshots index-state/snapshots
+  stage_v2
   refuse_secret_names index-state
   write_output "ready=true"
   echo "Staged index through block ${last}"

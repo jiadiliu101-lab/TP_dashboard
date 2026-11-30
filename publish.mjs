@@ -15,6 +15,65 @@ import {writeSnapshotRegions} from './regions.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
+// New-contract dataset (isolated index in v2/) is published under /v2/ of the same site.
+// Old and new are separate files; the page's 旧合约/新合约 switch loads exactly one of them. Totals are never mixed.
+// GitHub Actions (or TP_BUILD_V2=1): publish.mjs first refreshes v2/ (index + build, never deploys) and then
+// reads v2/site. On the box the separate v2 loop hands off /workspace/tp-dashboard-v2/published/current.
+const IN_ACTIONS = process.env.GITHUB_ACTIONS === 'true';
+export const BUILD_V2 = IN_ACTIONS || process.env.TP_BUILD_V2 === '1';
+export const V2_DIR = path.join(ROOT, 'v2');
+export const V2_SITE = process.env.TP_V2_SITE || (BUILD_V2 ? path.join(V2_DIR, 'site') : '/workspace/tp-dashboard-v2/published/current');
+// Deploying without /v2 would wipe the 新合约 view from the live site, so Actions refuses to deploy without it.
+export const REQUIRE_V2 = BUILD_V2 || process.env.TP_REQUIRE_V2 === '1';
+function v2Summary(){ try{ return JSON.parse(fs.readFileSync(path.join(V2_SITE, 'summary.json'))); }catch{ return null; } }
+
+// Copies committed seed files into data/ when the restored index lacks them, so a cold Actions run
+// does not recompute frozen days or pending starts from history. Never overwrites existing files.
+export function installSeeds(seedDir = path.join(ROOT, 'seed'), dataDir = path.join(ROOT, 'data')) {
+  let n = 0;
+  // Core index (state + logs + block times) only when there is no index at all; the indexer then reads the tail.
+  const core = ['state.json', 'raw_logs.json', 'block_times.json'];
+  if (core.every(f => fs.existsSync(path.join(seedDir, f))) && !fs.existsSync(path.join(dataDir, 'state.json'))) {
+    fs.mkdirSync(dataDir, {recursive: true});
+    for (const f of core) fs.copyFileSync(path.join(seedDir, f), path.join(dataDir, f));
+    n += core.length;
+  }
+  for (const sub of ['pending_start', 'snapshots']) {
+    const src = path.join(seedDir, sub);
+    if (!fs.existsSync(src)) continue;
+    const dest = path.join(dataDir, sub);
+    fs.mkdirSync(dest, {recursive: true});
+    const files = fs.readdirSync(src).filter(f => f.endsWith('.json') && f !== 'index.json');
+    for (const f of files) {
+      if (fs.existsSync(path.join(dest, f))) continue;
+      fs.copyFileSync(path.join(src, f), path.join(dest, f)); n++;
+    }
+    // snapshots/index.json: take the seed index only when it lists at least as many days as the local one.
+    const si = path.join(src, 'index.json'), di = path.join(dest, 'index.json');
+    if (fs.existsSync(si)) {
+      let local = null; try { local = JSON.parse(fs.readFileSync(di)); } catch {}
+      const seed = JSON.parse(fs.readFileSync(si));
+      if (!local || (seed.days || []).length > (local.days || []).length) { fs.copyFileSync(si, di); n++; }
+    }
+  }
+  if (n) console.log(`installed ${n} seed file(s) from ${path.relative(ROOT, seedDir) || seedDir}`);
+  return n;
+}
+
+// Refresh the v2 dataset (index tail + process + build v2/site). v2/publish.mjs refuses to deploy.
+export function refreshV2({noIndex = false} = {}) {
+  installSeeds(path.join(ROOT, 'seed', 'v2'), path.join(V2_DIR, 'data'));
+  for (const d of ['data', 'exports/snapshots']) fs.mkdirSync(path.join(V2_DIR, d), {recursive: true});
+  const args = ['publish.mjs', '--no-deploy'];
+  if (noIndex) args.push('--no-index');
+  console.log('v2: refreshing new-contract dataset');
+  const r = spawnSync(process.execPath, args, {cwd: V2_DIR, stdio: 'inherit', env: process.env, timeout: 20 * 60 * 1000});
+  if (r.status !== 0) throw new Error(`v2 refresh failed (exit ${r.status}${r.error ? ', ' + r.error.message : ''})`);
+  if (!fs.existsSync(path.join(V2_SITE, 'data.json'))) throw new Error('v2 refresh finished but ' + V2_SITE + '/data.json is missing');
+  const s = v2Summary();
+  console.log('v2: built, cut block', s?.dataCutBlock, 'cut time', s?.dataCutTime);
+}
+
 export const PROJECT = 'tp-dashboard';
 export const ACCOUNT = '7561b56d30e5676bcb41c4ac059bcd55';
 export const DEPLOY_ATTEMPTS = 4;
@@ -65,6 +124,9 @@ const HEADERS = `/*
 /exports/*
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=60, must-revalidate
+/v2/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=60, must-revalidate
 `;
 
 export function buildSite(db, snapInfo) {
@@ -102,6 +164,11 @@ export function buildSite(db, snapInfo) {
     }
   }
   buildBotFiles(db);
+  fs.rmSync('site/v2', {recursive: true, force: true});
+  if (fs.existsSync(path.join(V2_SITE, 'data.json'))) {
+    fs.cpSync(fs.realpathSync(V2_SITE), 'site/v2', {recursive: true, dereference: true});
+    fs.writeFileSync('site/v2/index.html', '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../?ds=new"><a href="../?ds=new">新合约看板</a>');
+  } else console.error('WARN: v2 site missing at ' + V2_SITE + ' — /v2 not included');
   fs.writeFileSync('site/_headers', HEADERS);
 }
 
@@ -254,6 +321,9 @@ function unlock(){ try{ fs.rmSync(LOCK_DIR,{recursive:true,force:true}); }catch{
 export async function publish({force = false, noIndex = false, noDeploy = false} = {}) {
   if(!tryLock()){ console.log('refresh already running, skip'); const db=JSON.parse(fs.readFileSync('data/db.json')); return {db, deploy:null, changed:false, deployErr:null, skipped:true}; }
   try {
+  if (BUILD_V2) refreshV2({noIndex});
+  if (IN_ACTIONS || process.env.TP_INSTALL_SEEDS === '1') installSeeds();
+  for (const d of ['data', 'exports/snapshots']) fs.mkdirSync(d, {recursive: true});
   if (!noIndex) await runIndexer();
   const db = await processAll();
   writeAll(db);
@@ -268,9 +338,15 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   if (regionSnaps.length) console.log('region snapshots', regionSnaps.join(','));
   buildSite(db, snapInfo);
   const prev = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE)) : {};
-  const changed = force || prev.dataCutBlock !== db.summary.dataCutBlock || JSON.stringify(prev.snapshotDates||[]) !== JSON.stringify((snapInfo.index||[]).map(d=>d.date));
+  const v2cut = v2Summary()?.dataCutBlock ?? null;
+  const changed = force || prev.dataCutBlock !== db.summary.dataCutBlock || (prev.v2DataCutBlock ?? null) !== v2cut || JSON.stringify(prev.snapshotDates||[]) !== JSON.stringify((snapInfo.index||[]).map(d=>d.date));
   let deploy = null;
   let deployErr = null;
+  if (!noDeploy && changed && REQUIRE_V2 && !fs.existsSync('site/v2/data.json')) {
+    const e = new Error('refusing to deploy: site/v2 is missing and the live site would lose the 新合约 view');
+    console.error(e.message);
+    return {db, deploy: null, changed: true, deployErr: e};
+  }
   if (!noDeploy && changed) {
     const msg = `block ${db.summary.dataCutBlock} cut ${db.summary.dataCutTime}`;
     try {
@@ -278,6 +354,7 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
       const st = {
         dataCutBlock: db.summary.dataCutBlock,
         dataCutTime: db.summary.dataCutTime,
+        v2DataCutBlock: v2cut,
         generatedAt: db.generatedAt,
         deployedAt: Math.floor(Date.now() / 1000),
         urls: deploy.urls,

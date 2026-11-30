@@ -1,5 +1,19 @@
 import json,urllib.request,time
-RPCS=['https://bsc-rpc.publicnode.com','https://bsc-dataseed.bnbchain.org','https://1rpc.io/bnb']
+import os
+_PUBLIC=['https://bsc-rpc.publicnode.com','https://bsc-dataseed.bnbchain.org','https://1rpc.io/bnb']
+def _rpcs():
+    raw=[os.environ.get('BSC_RPC_PRIMARY'), os.environ.get('BSC_RPC'), *_PUBLIC]
+    seen=set(); out=[]
+    for part in raw:
+        if not part: continue
+        for u in str(part).split(','):
+            u=u.strip()
+            if not u: continue
+            k=u.lower()
+            if k in seen: continue
+            seen.add(k); out.append(u)
+    return out
+RPCS=_rpcs()
 def call(m,p,rpc=0):
     for t in range(6):
         try:
