@@ -3,6 +3,7 @@ import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from '
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
 import {FOUNDATION} from './config.mjs';
 import {buildBuyOrders} from './buy-orders.mjs';
+import {bindInflowByTx, nodePaidAmount} from '../lib/paid-amount.mjs';
 const T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const ORDER_CREATED='0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469';
 // Verified BuyOrder ABI: status changes are emitted by Traded and OrderCancelled.
@@ -20,8 +21,7 @@ const projSet=new Set(Object.entries(C).filter(([k])=>k!=='USDT').map(([,v])=>'0
 const inflowTx=new Set(raw.filter(l=>nm[l.address]==='USDT'&&l.topics[0]===T&&projSet.has(l.topics[2])).map(l=>l.transactionHash));
 const seed=fs.existsSync('data/seed_state.json')?JSON.parse(fs.readFileSync('data/seed_state.json')):null;
 // V2: USDT actually paid into BIND per tx (new NODE_A word0 is a discounted value, e.g. 970.87 for a 1000U payment).
-const bindAddrTopic='0x'+C.BIND.slice(2).toLowerCase().padStart(64,'0');const bindInByTx={};
-for(const l of raw)if(nm[l.address]==='USDT'&&l.topics[0]===T&&l.topics[2]===bindAddrTopic)bindInByTx[l.transactionHash]=(bindInByTx[l.transactionHash]||0)+U(BigInt(l.data));
+const bindInByTx=bindInflowByTx(raw,C);
 // V2: admin migration re-emitted BOUND in batches (05:00-05:03 UTC+7, last batch block 136499089). Batch txs (>=2 BOUND) or <=136499089 = migrated.
 const boundPerTx={};for(const l of raw)if(nm[l.address]==='BIND'&&l.topics[0]===EV.BOUND)boundPerTx[l.transactionHash]=(boundPerTx[l.transactionHash]||0)+1;
 const MIGRATION_LAST_BIND_BLOCK=136499089;
@@ -50,10 +50,9 @@ for(const l of raw){
     x.subUsdt+=amt;x.subCount++;tx.push({...base,type:'subscribe',typeCn:'认购入金',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});}
   else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);u(r).refRewardAccrued+=U(W(l)[1]);}
   else if(c==='SUB'&&t0===EV.QUALIFIED){u(A(l.topics[1])).qualified=true;}
-  else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const amt=U(W(l)[0]);
-    if(!inflowTx.has(l.transactionHash)){u(user).migratedNodeUsdt+=amt;MIG.nodes++;MIG.nodeUsdt+=amt;tx.push({...base,type:'node_migrated',typeCn:'迁移导入1000U节点(非新入金)',address:user,amount:amt,token:'USDT'});continue;}
-    if(bindInByTx[l.transactionHash]){const paid=bindInByTx[l.transactionHash];u(user).nodeUsdt+=paid;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:paid,token:'USDT',eventValue:amt});continue;}
-    u(user).nodeUsdt+=amt;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT'});}
+  else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const ev=U(W(l)[0]);
+    if(!inflowTx.has(l.transactionHash)){u(user).migratedNodeUsdt+=ev;MIG.nodes++;MIG.nodeUsdt+=ev;tx.push({...base,type:'node_migrated',typeCn:'迁移导入1000U节点(非新入金)',address:user,amount:ev,token:'USDT'});continue;}
+    const amt=nodePaidAmount(ev,bindInByTx[l.transactionHash]);u(user).nodeUsdt+=amt;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT',...(amt!==ev?{eventValue:ev}:{}) });}
   else if(t0===T&&(c==='TP'||c==='USDT')){
     const from=A(l.topics[1]),to=A(l.topics[2]),amt=U(BigInt(l.data));const fc=nm[from],tc=nm[to];
     if(['SUB','BIND','WD','STAKE','BUY'].includes(fc)&&!nm[to]){

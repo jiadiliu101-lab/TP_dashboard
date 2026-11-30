@@ -1,6 +1,6 @@
 // Incremental refresh + Cloudflare Pages snapshot deploy. Read-only on chain.
 // Usage: node publish.mjs [--force] [--no-index] [--no-deploy]
-// Deploys only when the cut block or frozen snapshot dates changed.
+// Deploys when the cut block, frozen snapshot dates, or published totals change.
 // Cloudflare error 10429 waits and retries; other errors do not retry.
 import fs from 'fs';
 import path from 'path';
@@ -360,7 +360,13 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   buildSite(db, snapInfo);
   const prev = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE)) : {};
   const v2cut = v2Summary()?.dataCutBlock ?? null;
-  const changed = force || prev.dataCutBlock !== db.summary.dataCutBlock || (prev.v2DataCutBlock ?? null) !== v2cut || JSON.stringify(prev.snapshotDates||[]) !== JSON.stringify((snapInfo.index||[]).map(d=>d.date));
+  const snapDates = (snapInfo.index||[]).map(d=>d.date);
+  const figures = {
+    nodeUsdt: db.summary.nodeUsdt,
+    totalUsdt: db.summary.totalUsdt,
+    snapFigures: (snapInfo.index||[]).map(d=>[d.date, d.cumTotalUsdt, d.nodeUsdt, d.totalUsdt]),
+  };
+  const changed = force || prev.dataCutBlock !== db.summary.dataCutBlock || (prev.v2DataCutBlock ?? null) !== v2cut || JSON.stringify(prev.snapshotDates||[]) !== JSON.stringify(snapDates) || JSON.stringify(prev.figures||null) !== JSON.stringify(figures);
   let deploy = null;
   let deployErr = null;
   if (!noDeploy && changed && REQUIRE_V2 && !fs.existsSync('site/v2/data.json')) {
@@ -384,7 +390,8 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
         generatedAt: db.generatedAt,
         deployedAt: Math.floor(Date.now() / 1000),
         urls: deploy.urls,
-        snapshotDates: (snapInfo.index||[]).map(d=>d.date),
+        snapshotDates: snapDates,
+        figures,
       };
       fs.writeFileSync(STATE, JSON.stringify(st, null, 2));
       console.log('deployed', st);

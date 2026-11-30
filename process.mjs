@@ -2,6 +2,7 @@
 import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from './regions.mjs';
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
 import {buildBuyOrders} from './v2/buy-orders.mjs';
+import {bindInflowByTx, nodePaidAmount} from './lib/paid-amount.mjs';
 const FOUNDATION='0x3a2bbf36955b0ef759dc3118d52958e62fe8115b';
 const T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const ORDER_CREATED='0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469';
@@ -14,6 +15,8 @@ const nm=Object.fromEntries(Object.entries(C).map(([k,v])=>[v.toLowerCase(),k]))
 const A=t=>'0x'+t.slice(26);const W=l=>(l.data.slice(2).match(/.{64}/g)||[]).map(x=>BigInt('0x'+x));const U=x=>Number(x)/1e18;
 const tx=[];const users={};const ref={};const bindIdx={};
 const u=a=>users[a]??={address:a,referrer:null,bindTime:null,subUsdt:0,subCount:0,nodeUsdt:0,refRewardAccrued:0,usdtWithdrawn:0,tpReceived:0,tpWithdrawn:0,qualified:false};
+// BIND NODE_A word0 may be 1000/1.01 (990.099); use the USDT actually paid into BIND in that tx.
+const bindInByTx=bindInflowByTx(raw,C);
 for(const l of raw){
   const ts=bt[l.blockNumber],base={block:l.blockNumber,time:ts,tx:l.transactionHash,logIndex:l.logIndex};
   const c=nm[l.address],t0=l.topics[0];
@@ -24,7 +27,7 @@ for(const l of raw){
   else if(c==='SUB'&&t0===EV.SUBSCRIBED){const user=A(l.topics[1]);const w=W(l);const amt=U(w[2]);const x=u(user);x.subUsdt+=amt;x.subCount++;tx.push({...base,type:'subscribe',typeCn:'认购入金',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});}
   else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);u(r).refRewardAccrued+=U(W(l)[1]);}
   else if(c==='SUB'&&t0===EV.QUALIFIED){u(A(l.topics[1])).qualified=true;}
-  else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const amt=U(W(l)[0]);u(user).nodeUsdt+=amt;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT'});}
+  else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const ev=U(W(l)[0]);const amt=nodePaidAmount(ev,bindInByTx[l.transactionHash]);u(user).nodeUsdt+=amt;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT',...(amt!==ev?{eventValue:ev}:{}) });}
   else if(t0===T&&(c==='TP'||c==='USDT')){
     const from=A(l.topics[1]),to=A(l.topics[2]),amt=U(BigInt(l.data));const fc=nm[from],tc=nm[to];
     if(['SUB','BIND','WD','STAKE','BUY'].includes(fc)&&!nm[to]){
