@@ -8,6 +8,7 @@ import {spawnSync} from 'child_process';
 import {fileURLToPath} from 'url';
 import {runIndexer} from './indexer.mjs';
 import {processAll} from './process.mjs';
+import {notifyNewBuyOrders} from './lib/buy-order-notifier.mjs';
 import {writeAll} from './exporter.mjs';
 import {buildStandalone} from './standalone.mjs';
 import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
@@ -327,8 +328,14 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   if (BUILD_V2) refreshV2({noIndex});
   if (IN_ACTIONS || process.env.TP_INSTALL_SEEDS === '1') installSeeds();
   for (const d of ['data', 'exports/snapshots']) fs.mkdirSync(d, {recursive: true});
+  const hadPreviousIndex = fs.existsSync('data/state.json');
+  const previousIndex = hadPreviousIndex ? JSON.parse(fs.readFileSync('data/state.json', 'utf8')) : null;
   if (!noIndex) await runIndexer();
   const db = await processAll();
+  if (!noIndex && previousIndex) {
+    const notifications = await notifyNewBuyOrders(db.tx, {fromBlock: Number(previousIndex.last), hadPreviousIndex});
+    if (notifications.candidates) console.log('buy-order notifications', notifications);
+  }
   writeAll(db);
   buildStandalone(db);
   const snapInfo = generateSnapshots(db, {force: process.argv.includes('--force-snapshots')});

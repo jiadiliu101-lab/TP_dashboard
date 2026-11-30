@@ -222,6 +222,8 @@ export function buildModel({date, snap, regions, prevSnap, prevRegions, preview 
   const day = preview ? preview.day : snap.day;
   const prevDay = prevSnap?.day || {totalUsdt: 0, binds: 0, usdtOut: 0, tpOut: 0};
   const total = fromTotal(cum, day, prevDay);
+  const buyOrderStats = preview?.sources?.summary?.buyOrderStats
+    ?? snap?.buyOrderStats ?? snap?.summary?.buyOrderStats ?? cum?.buyOrderStats ?? null;
   // Prefer checksum totals when present (same numbers, more consistent keys)
   if (regions?.checksum && !preview) {
     total.cumUsdt = regions.checksum.totalUsdt;
@@ -280,6 +282,7 @@ export function buildModel({date, snap, regions, prevSnap, prevRegions, preview 
     asOfBlock: preview?.asOfBlock || snap.lastBlock || null,
     cutLabel: preview ? preview.cutLabel : (snap.cutLabel || `${date} 24:00 北京时间`),
     total,
+    buyOrderStats,
     segs,
     outside: {
       cumUsdt: outsideCum.usdt || 0,

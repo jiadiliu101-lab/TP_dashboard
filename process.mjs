@@ -1,9 +1,12 @@
 // Decode raw logs -> data/db.json (all amounts in human units, 18 decimals)
 import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from './regions.mjs';
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
+import {buildBuyOrders} from './v2/buy-orders.mjs';
 const FOUNDATION='0x3a2bbf36955b0ef759dc3118d52958e62fe8115b';
 const T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const ORDER_CREATED='0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469';
+const ORDER_CANCELLED='0x47ae6b4ee1695c5e1188044586c3e2e462c32e2d816ad8e6071fc06c8515066d';
+const ORDER_TRADED='0x9184ad873b348144931abbf6660b4dd9f8cf0433752716440f7418abb3652616';
 const EV={BOUND:'0xffd67fa432a1405eba4318ef0cc78317dcb821e398cb160cb2e1cb7fe87bb818',SUBSCRIBED:'0x15c9204a2a5d8b8ffd3832ae027668fad513e930051fd33dd3a0c87251f184dc',REFREWARD:'0x9e049ed607614d479b674dbbbd87ad8695ec902d2f960b95e7a01c5c86b2d165',NODE_A:'0xc4830a131d89d3738e3aa382addca9444d5d01b7695f12b78e149f8099082f99',NODE_B:'0x8a4a49d97791292351731476d0b85088ff6ca41122429954681af568449169c7',GIFT:'0xd9cb1e2714d65a111c0f20f060176ad657496bd47a3de04ec7c3d4ca232112ac',QUALIFIED:'0x179fdf7e23bb3c987d127cace6e547005835db48402d79cac462d9c5121d02d8'};
 export async function processAll(){
 const raw=JSON.parse(fs.readFileSync('data/raw_logs.json'));const bt=JSON.parse(fs.readFileSync('data/block_times.json'));const st=JSON.parse(fs.readFileSync('data/state.json'));
@@ -14,7 +17,9 @@ const u=a=>users[a]??={address:a,referrer:null,bindTime:null,subUsdt:0,subCount:
 for(const l of raw){
   const ts=bt[l.blockNumber],base={block:l.blockNumber,time:ts,tx:l.transactionHash,logIndex:l.logIndex};
   const c=nm[l.address],t0=l.topics[0];
-  if(c==='BUY'&&t0===ORDER_CREATED&&l.topics.length>=3){const w=W(l);if(w.length>=4){const user=A(l.topics[1]),asset=A(l.topics[2]);tx.push({...base,type:'buy_order',typeCn:'求购订单创建',address:user,amount:U(w[1]),token:nm[asset]||asset,orderId:w[0].toString(),orderParam2:U(w[2]),from:'BUY'});}}
+  if(c==='BUY'&&t0===ORDER_CREATED&&l.topics.length>=3){const w=W(l);if(w.length>=4){const user=A(l.topics[1]),asset=A(l.topics[2]);tx.push({...base,type:'buy_order',typeCn:'求购订单创建',address:user,amount:U(w[2]),amountRaw:w[2].toString(),priceRaw:w[1].toString(),token:nm[asset]||asset,orderId:w[0].toString(),from:'BUY'});}}
+  else if(c==='BUY'&&t0===ORDER_TRADED){const w=W(l);if(w.length>=6)tx.push({...base,type:'buy_order_trade',typeCn:'求购订单成交',seller:A(l.topics[1]),orderId:w[1].toString(),amount:U(w[2]),amountRaw:w[2].toString(),usdtAmount:U(w[3]),fee:U(w[4]),from:'BUY'});}
+  else if(c==='BUY'&&t0===ORDER_CANCELLED){const w=W(l);if(w.length>=3)tx.push({...base,type:'buy_order_cancel',typeCn:'求购订单取消',orderId:w[0].toString(),refundUsdt:U(w[1]),byAdmin:w[2]!==0n,from:'BUY'});}
   else if(c==='BIND'&&t0===EV.BOUND){const user=A(l.topics[1]),r=A(l.topics[2]);const x=u(user);x.referrer=r;x.bindTime=ts;u(r);ref[user]=r;tx.push({...base,type:'bind',typeCn:'绑定注册',address:user,counterparty:r,amount:0,token:''});}
   else if(c==='SUB'&&t0===EV.SUBSCRIBED){const user=A(l.topics[1]);const w=W(l);const amt=U(w[2]);const x=u(user);x.subUsdt+=amt;x.subCount++;tx.push({...base,type:'subscribe',typeCn:'认购入金',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});}
   else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);u(r).refRewardAccrued+=U(W(l)[1]);}
@@ -77,8 +82,9 @@ rows.sort((a,b)=>b.teamUsdt-a.teamUsdt||b.personalUsdt-a.personalUsdt);
 const day=ts=>new Date((ts+7*3600)*1000).toISOString().slice(0,10);const hour=ts=>new Date((ts+7*3600)*1000).toISOString().slice(0,13).replace('T',' ')+':00';
 const daily={},hourly={};for(const t of tx){for(const [m,k] of [[daily,day(t.time)],[hourly,hour(t.time)]]){const d=m[k]??={period:k,subUsdt:0,subCount:0,nodeUsdt:0,binds:0,tpOut:0,usdtOut:0,foundationUsdt:0};
   if(t.type==='subscribe'){d.subUsdt+=t.amount;d.subCount++}if(t.type==='node')d.nodeUsdt+=t.amount;if(t.type==='bind')d.binds++;if(t.type==='tp_out')d.tpOut+=t.amount;if(t.type==='usdt_out')d.usdtOut+=t.amount;if(t.type==='foundation'&&t.token==='USDT')d.foundationUsdt+=t.amount;}}
+const {buyOrders,buyOrderStats}=buildBuyOrders(tx);
 const sum=(f,k)=>tx.filter(f).reduce((s,t)=>s+t[k],0);
-const summary={dataCutBlock:st.last,dataCutTime:st.lastTime,startBlock:136040000,
+const summary={dataCutBlock:st.last,dataCutTime:st.lastTime,startBlock:136040000,buyOrderStats,
   subUsdt:sum(t=>t.type==='subscribe','amount'),subCount:tx.filter(t=>t.type==='subscribe').length,subscribers:rows.filter(r=>r.personalSubUsdt>0).length,
   nodeUsdt:sum(t=>t.type==='node','amount'),nodeCount:tx.filter(t=>t.type==='node').length,
   registered:tx.filter(t=>t.type==='bind').length,addresses:rows.length,
@@ -135,7 +141,7 @@ if(summary.pendingUsdtStart!=null){
 for(const k in todayBeijing)if(typeof todayBeijing[k]==='number'&&!Number.isInteger(todayBeijing[k]))todayBeijing[k]=+todayBeijing[k].toFixed(6);
 const dailyBJ={};for(const t of tx){const k=bjDate(t.time);const d=dailyBJ[k]??={period:k,subUsdt:0,subCount:0,nodeUsdt:0,binds:0,tpOut:0,usdtOut:0,foundationUsdt:0};
   if(t.type==='subscribe'){d.subUsdt+=t.amount;d.subCount++}if(t.type==='node')d.nodeUsdt+=t.amount;if(t.type==='bind')d.binds++;if(t.type==='tp_out')d.tpOut+=t.amount;if(t.type==='usdt_out')d.usdtOut+=t.amount;if(t.type==='foundation'&&t.token==='USDT')d.foundationUsdt+=t.amount;}
-const out={generatedAt:Math.floor(Date.now()/1000),summary,contracts:C,rows,children,tx:tx.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),daily:Object.values(daily).sort((a,b)=>a.period<b.period?-1:1),hourly:Object.values(hourly).sort((a,b)=>a.period<b.period?-1:1),todayBeijing,dailyBeijing:Object.values(dailyBJ).sort((a,b)=>a.period<b.period?-1:1)};
+const out={generatedAt:Math.floor(Date.now()/1000),summary,contracts:C,rows,children,buyOrders:buyOrders.sort((a,b)=>b.createdBlock-a.createdBlock),tx:tx.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),daily:Object.values(daily).sort((a,b)=>a.period<b.period?-1:1),hourly:Object.values(hourly).sort((a,b)=>a.period<b.period?-1:1),todayBeijing,dailyBeijing:Object.values(dailyBJ).sort((a,b)=>a.period<b.period?-1:1)};
 attachRegions(out);
 fs.writeFileSync('data/db.json',JSON.stringify(out));return out;}
 if(import.meta.url===`file://${process.argv[1]}`){const o=await processAll();console.log(o.summary,o.rows.slice(0,5));}

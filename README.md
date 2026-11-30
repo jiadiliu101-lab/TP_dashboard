@@ -12,6 +12,15 @@
 - 重点地址：任何带备注的地址自动出现在「重点地址」页。页面同时给出「个人+伞下」（不去重）和「团队独立」数据。独立口径只在重点地址之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下（不是大区名单按整份名单切段的独立业绩）。独立注册、提现、TP、待领取和今日增量用同一套减法。备注首次写入时间存于 KV（createdAt），用于「自备注起新增」。
 - 也可作为 Telegram Mini App 打开（已接入 `telegram-web-app.js`，会 `ready()`/`expand()` 并跟随主题色）。
 - 每日北京 00:00:01 的 Telegram 日报见 `daily-report/README.md`（默认 dry-run）。
+- 新建求购订单会走同一 Telegram `sendMessage` 发送器；默认 dry-run，配置说明见下文。
+
+## 求购订单 Telegram 通知
+
+`publish.mjs` 和 `v2/publish.mjs` 只对本轮新索引到的 `OrderCreated` 记录尝试通知；首次全量索引不会补发历史订单。通知包含订单号、创建者、求购资产、数量、订单参数2、区块、事件时间和交易哈希。成功发送的事件以 `transactionHash:logIndex` 记录在各自数据目录的 `buy-order-notifications.json`，刷新重跑时跳过已成功发送的事件。
+
+默认 `TP_BUY_ORDER_DRY_RUN=1`，不会请求 Telegram，也不会把演练记录为已送达。要在目标运行主机启用真实通知，沿用现有日报发送器配置：把 `TP_TG_BOT_TOKEN` 放在服务管理器的私密环境变量/密钥设置中；目标 chat id 通过同一服务的 `TP_TG_CHAT_ID`，或权限为 `600` 的 `/workspace/tp-dashboard/notifier/chat_id` 提供。不要把 token 写进仓库、命令行参数、日志或聊天。仅在确认目标主机和接收 chat 后，将服务环境中的 `TP_BUY_ORDER_DRY_RUN` 设为 `0` 并重启刷新服务。GitHub Actions 没有配置这些通知密钥，因此 Actions 构建保持 dry-run。
+
+Telegram 请求超时后无法判断服务端是否已接收；程序只在收到成功响应后记入去重状态，后续刷新会重试未确认事件，因此极端网络故障下可能重复一条通知。
 
 ## 自动更新
 

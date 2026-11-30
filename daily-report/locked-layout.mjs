@@ -141,6 +141,15 @@ function overview(model) {
   }
   out.push(`净流入 ${signedUsdt(t.netDay)}`);
   if (present(t.foundationUsdt)) out.push(`基金会 ${fmtUsdt(t.foundationUsdt)} USDT`);
+  const orders = model.buyOrderStats;
+  if (orders && ['total', 'open', 'partial', 'filled', 'cancelled'].some(k => present(orders[k]))) {
+    out.push('求购订单');
+    if (present(orders.total)) out.push(`总计 ${fmtInt(orders.total)}`);
+    if (present(orders.open)) out.push(`未成交挂单 ${fmtInt(orders.open)}`);
+    if (present(orders.partial)) out.push(`部分成交仍挂单 ${fmtInt(orders.partial)}`);
+    if (present(orders.filled)) out.push(`已成交 ${fmtInt(orders.filled)}`);
+    if (present(orders.cancelled)) out.push(`已取消 ${fmtInt(orders.cancelled)}`);
+  }
   const outLine = outsideLine(model.outside);
   if (outLine) out.push(outLine);
   return out;

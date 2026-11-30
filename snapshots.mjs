@@ -128,6 +128,7 @@ export function buildDaySnapshot(db, dateStr) {
     lastTime: last?.time || null,
     day: periodStats(dayTx),
     cumulative: periodStats(cum),
+    buyOrderStats: db.summary?.buyOrderStats ?? null,
     dayRows,
     rows,
     tx: dayTx,

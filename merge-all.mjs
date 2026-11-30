@@ -115,10 +115,23 @@ export function mergeDbs(oldDb, newDb) {
 
   const sum = (f) => tx.filter(f).reduce((s, t) => s + t.amount, 0);
   const cnt = (f) => tx.filter(f).length;
+  const buyOrders = [
+    ...(oldDb.buyOrders || []).map(o => ({...o, cs: 'old', csCn: '旧合约'})),
+    ...(newDb.buyOrders || []).map(o => ({...o, cs: 'new', csCn: '新合约'})),
+  ];
+  const buyOrderStats = {
+    total: buyOrders.length,
+    open: buyOrders.filter(o => o.status === 'open').length,
+    partial: buyOrders.filter(o => o.status === 'partial').length,
+    filled: buyOrders.filter(o => o.status === 'filled').length,
+    cancelled: buyOrders.filter(o => o.status === 'cancelled').length,
+    filledAmount: R6(buyOrders.reduce((s, o) => s + o.filledAmount, 0)),
+  };
   const bindAddrs = new Set(tx.filter(t => t.type === 'bind').map(t => t.address));
   const cutTime = Math.min(so.dataCutTime, sn.dataCutTime);
   const summary = {
     contractSet: 'all', contractSetCn: '全部数据',
+    buyOrderStats,
     rule: '全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算',
     dataCutBlock: Math.min(so.dataCutBlock, sn.dataCutBlock), dataCutTime: cutTime,
     oldCut: {block: so.dataCutBlock, time: so.dataCutTime, timeUtc7: fmtT(so.dataCutTime)},
@@ -173,14 +186,14 @@ export function mergeDbs(oldDb, newDb) {
     todayBeijing.pendingStartBlock = to.pendingStartBlock;
   }
 
-  const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, tx,
+  const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, buyOrders, tx,
     daily: bucket(dayBK), hourly: bucket(hourBK), todayBeijing, dailyBeijing: bucket(dayBJ)};
   attachRegions(out);
   return out;
 }
 
 const csvAoa = aoa => '\ufeff' + aoa.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
-const TX_COLS = [['time', '时间(UTC+7)', fmtT], ['csCn', '合约'], ['typeCn', '类型'], ['address', '地址'], ['amount', '数量'], ['token', '币种'], ['from', '来源合约'], ['counterparty', '上级/对手方'], ['block', '区块'], ['tx', '交易哈希']];
+const TX_COLS = [['time', '时间(UTC+7)', fmtT], ['csCn', '合约'], ['typeCn', '类型'], ['address', '地址'], ['amount', '数量'], ['token', '币种'], ['orderId', '订单号'], ['usdtAmount', '成交USDT'], ['refundUsdt', '取消退款USDT'], ['byAdmin', '管理员取消'], ['from', '来源合约'], ['counterparty', '上级/对手方'], ['block', '区块'], ['tx', '交易哈希']];
 const txAoa = txs => [TX_COLS.map(c => c[1]), ...txs.map(t => TX_COLS.map(([k, , f]) => f ? f(t[k]) : (t[k] ?? '')))];
 
 function headAoa(s) {
