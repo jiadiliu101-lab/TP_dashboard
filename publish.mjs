@@ -1,6 +1,6 @@
 // Incremental refresh + Cloudflare Pages snapshot deploy. Read-only on chain.
 // Usage: node publish.mjs [--force] [--no-index] [--no-deploy]
-// Deploys when the cut block, frozen snapshot dates, or published totals change.
+// Deploys when new logs, pending figures, or frozen snapshots change — not when only the cut block advances.
 // Cloudflare error 10429 waits and retries; other errors do not retry.
 import fs from 'fs';
 import path from 'path';
@@ -15,6 +15,8 @@ import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
+import {siteFigures, deployNeeded, writeRefreshMeta, readRefreshMeta} from './lib/pending-refresh.mjs';
+import {resetRpcStats, logRpcStats} from './lib/rpc-stats.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -336,12 +338,13 @@ function unlock(){ try{ fs.rmSync(LOCK_DIR,{recursive:true,force:true}); }catch{
 export async function publish({force = false, noIndex = false, noDeploy = false} = {}) {
   if(!tryLock()){ console.log('refresh already running, skip'); const db=JSON.parse(fs.readFileSync('data/db.json')); return {db, deploy:null, changed:false, deployErr:null, skipped:true}; }
   try {
+  resetRpcStats();
   if (BUILD_V2) refreshV2({noIndex});
   if (IN_ACTIONS || process.env.TP_INSTALL_SEEDS === '1') installSeeds();
   for (const d of ['data', 'exports/snapshots']) fs.mkdirSync(d, {recursive: true});
   const hadPreviousIndex = fs.existsSync('data/state.json');
   const previousIndex = hadPreviousIndex ? JSON.parse(fs.readFileSync('data/state.json', 'utf8')) : null;
-  if (!noIndex) await runIndexer();
+  const oldIndex = !noIndex ? await runIndexer() : {added: 0};
   const db = await processAll();
   if (!noIndex && previousIndex) {
     const notifications = await notifyNewBuyOrders(db.tx, {fromBlock: Number(previousIndex.last), hadPreviousIndex});
@@ -361,12 +364,26 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   const prev = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE)) : {};
   const v2cut = v2Summary()?.dataCutBlock ?? null;
   const snapDates = (snapInfo.index||[]).map(d=>d.date);
-  const figures = {
-    nodeUsdt: db.summary.nodeUsdt,
-    totalUsdt: db.summary.totalUsdt,
-    snapFigures: (snapInfo.index||[]).map(d=>[d.date, d.cumTotalUsdt, d.nodeUsdt, d.totalUsdt]),
-  };
-  const changed = force || prev.dataCutBlock !== db.summary.dataCutBlock || (prev.v2DataCutBlock ?? null) !== v2cut || JSON.stringify(prev.snapshotDates||[]) !== JSON.stringify(snapDates) || JSON.stringify(prev.figures||null) !== JSON.stringify(figures);
+  const figures = siteFigures(db, snapInfo, v2Summary());
+  const v2Meta = readRefreshMeta(path.join(V2_DIR, 'data', 'refresh_meta.json'));
+  const oldAdded = Number(oldIndex?.added || 0);
+  const v2Added = Number(v2Meta?.addedLogs || 0);
+  writeRefreshMeta(path.join(ROOT, 'data', 'refresh_meta.json'), {
+    addedLogs: oldAdded,
+    pendingMode: db.summary.pendingMode,
+    pendingReason: db.summary.pendingReason,
+    pendingQueried: db.summary.pendingQueried,
+    pendingUsdt: db.summary.pendingUsdt,
+    pendingTp: db.summary.pendingTp,
+    dataCutBlock: db.summary.dataCutBlock,
+    v2AddedLogs: v2Added,
+    v2PendingReason: v2Meta?.pendingReason,
+    v2PendingQueried: v2Meta?.pendingQueried,
+  });
+  logRpcStats('old');
+  const decision = deployNeeded({force, oldAdded, v2Added, prev, snapDates, figures});
+  const changed = decision.needed;
+  console.log(`refresh meta oldAdded=${oldAdded} v2Added=${v2Added} old pending=${db.summary.pendingReason}/${db.summary.pendingQueried} v2 pending=${v2Meta?.pendingReason}/${v2Meta?.pendingQueried} deploy=${decision.reason}`);
   let deploy = null;
   let deployErr = null;
   if (!noDeploy && changed && REQUIRE_V2 && !fs.existsSync('site/v2/data.json')) {
@@ -400,7 +417,7 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
       console.error(e);
     }
   } else {
-    console.log(noDeploy ? 'site built, deploy skipped' : `no on-chain change since block ${prev.dataCutBlock}, skip deploy`);
+    console.log(noDeploy ? 'site built, deploy skipped' : `skip deploy: ${decision.reason} (cut block ${db.summary.dataCutBlock})`);
   }
   return {db, deploy, changed: !noDeploy && changed, deployErr};
   } finally { unlock(); }

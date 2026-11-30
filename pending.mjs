@@ -4,6 +4,7 @@
 // TP 尚未释放 = giftAccount(address)[1]
 import fs from 'fs';
 import {RPCS, C} from './config.mjs';
+import {recordRpc} from './lib/rpc-stats.mjs';
 
 const SEL = {
   pendingUSDT: '0xbcfb498c',
@@ -21,6 +22,7 @@ async function rpc(method, params, {timeout = 20000} = {}) {
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), timeout);
+      recordRpc(method);
       const r = await fetch(url, {
         method: 'POST',
         headers: {'content-type': 'application/json'},
@@ -48,6 +50,7 @@ async function rpcBatch(reqs, {timeout = 40000} = {}) {
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), timeout);
+      for (const req of reqs) recordRpc(req.method);
       const r = await fetch(url, {
         method: 'POST',
         headers: {'content-type': 'application/json'},

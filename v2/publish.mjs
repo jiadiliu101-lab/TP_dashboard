@@ -5,6 +5,8 @@ if(!process.argv.includes('--no-deploy')){console.error('V2 workspace: deploy di
 import {spawnSync} from 'child_process';
 import {runIndexer} from './indexer.mjs';
 import {processAll} from './process.mjs';
+import {writeRefreshMeta} from '../lib/pending-refresh.mjs';
+import {resetRpcStats, logRpcStats} from '../lib/rpc-stats.mjs';
 import {notifyNewBuyOrders} from '../lib/buy-order-notifier.mjs';
 import {writeAll} from './exporter.mjs';
 import {buildStandalone} from './standalone.mjs';
@@ -171,10 +173,21 @@ function unlock(){ try{ fs.rmSync('data/refresh.lock.dir',{recursive:true}); }ca
 export async function publish({force = false, noIndex = false, noDeploy = false} = {}) {
   if(!tryLock()){ console.log('refresh already running, skip'); const db=JSON.parse(fs.readFileSync('data/db.json')); return {db, deploy:null, changed:false, deployErr:null, skipped:true}; }
   try {
+  resetRpcStats();
   const hadPreviousIndex = fs.existsSync('data/state.json');
   const previousIndex = hadPreviousIndex ? JSON.parse(fs.readFileSync('data/state.json', 'utf8')) : null;
-  if (!noIndex) await runIndexer();
+  const indexSt = !noIndex ? await runIndexer() : {added: 0};
   const db = await processAll();
+  writeRefreshMeta('data/refresh_meta.json', {
+    addedLogs: Number(indexSt?.added || 0),
+    pendingMode: db.summary.pendingMode,
+    pendingReason: db.summary.pendingReason,
+    pendingQueried: db.summary.pendingQueried,
+    pendingUsdt: db.summary.pendingUsdt,
+    pendingTp: db.summary.pendingTp,
+    dataCutBlock: db.summary.dataCutBlock,
+  });
+  logRpcStats('v2');
   if (!noIndex && previousIndex) {
     const notifications = await notifyNewBuyOrders(db.tx, {fromBlock: Number(previousIndex.last), hadPreviousIndex});
     if (notifications.candidates) console.log('buy-order notifications', notifications);
