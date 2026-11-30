@@ -31,6 +31,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "7561b56d30e5676bcb41c4ac059bcd55"
       BSC_RPC: "https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org,https://1rpc.io/bnb"
+      BSC_RPC_PRIMARY: ${{ secrets.BSC_RPC_PRIMARY }}
+      BSC_RPC_V2: "https://1rpc.io/bnb,https://bsc-dataseed.bnbchain.org"
       CI: "true"
     steps:
       - name: Check out the repo
