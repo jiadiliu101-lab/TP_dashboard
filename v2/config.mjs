@@ -16,3 +16,6 @@ export const C={
 export const ROOT='0x91af615af7eb28370b1e419cce75ab55f1094437'; // unchanged (owner/root of new contracts)
 export const FOUNDATION='0xb17e0b4134d83bec947c18281489ce31e16e8d1b'; // NEW: SUB.foundation() on new contract (old 0x3a2b...)
 export const CN={TP:'TP代币',TPES:'TPES',BIND:'绑定',SUB:'认购',STAKE:'理财',WD:'提现',BUY:'求购',USDT:'USDT'};
+// eth_call / batch reads (pending.mjs). publicnode is fine for calls (only its eth_getLogs was wrong) and,
+// unlike 1rpc/dataseed, accepts JSON-RPC batches, so it goes right after the paid primary.
+export const CALL_RPCS=[...new Set([process.env.BSC_RPC_PRIMARY,'https://bsc-rpc.publicnode.com',...RPCS].map(x=>(x||'').trim()).filter(Boolean))];

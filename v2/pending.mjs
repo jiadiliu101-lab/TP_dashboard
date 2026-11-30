@@ -3,7 +3,7 @@
 // TP 待领取  = 认购合约 pendingTP(address) + 绑定合约 giftAccount(address)[0]（已释放未领的赠送）
 // TP 尚未释放 = giftAccount(address)[1]
 import fs from 'fs';
-import {RPCS, C} from './config.mjs';
+import {CALL_RPCS as RPCS, C} from './config.mjs'; // v2: call list includes publicnode (see config.mjs)
 
 const SEL = {
   pendingUSDT: '0xbcfb498c',
