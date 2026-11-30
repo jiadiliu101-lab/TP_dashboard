@@ -1,6 +1,6 @@
 // 全部数据 (combined) view: 旧合约 + 新合约真实新增, migration imports NOT counted twice.
 // Self-contained: reads the already-built old db (data/db.json) and the published v2 dataset,
-// writes site/all/* (data.json, summary.json, regions.json, exports/*, snapshots/*).
+// writes site/all/* (data.json, data-core.json, rows.json, tx.json, summary.json, regions.json, exports/*, snapshots/*).
 // Hook: publish.mjs buildSite() calls buildAllView() once, at the very end (after site/_headers is written).
 // Standalone: node merge-all.mjs   (rebuilds site/all only; no indexing, no deploy)
 import fs from 'fs';
@@ -10,6 +10,7 @@ import XLSX from 'xlsx';
 import {csv, toAoa, summaryAoa} from './exporter.mjs';
 import {attachRegions, regionAoa, segmentAoa, regionsForSnapshot, loadRegionConfig} from './regions.mjs';
 import {buildDaySnapshot, beijingDayStart, fmtBJ} from './snapshots.mjs';
+import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OLD_DB = path.join(DIR, 'data/db.json');
@@ -284,10 +285,10 @@ function writeSnapshots(db, v2Dir, outDir) {
 
 const ALL_HEADERS = `/all/*
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /old/*
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 `;
 
 // Telegram bot files (same shape as publish.mjs buildBotFiles) from the merged db; snap-<date>.json from the merged snapshots.
@@ -378,7 +379,7 @@ export function buildAllView({oldDbPath = OLD_DB, v2Dir = V2_SITE, outDir = OUT,
     const tmp = outDir + '.tmp';
     fs.rmSync(tmp, {recursive: true, force: true});
     fs.mkdirSync(tmp, {recursive: true});
-    fs.writeFileSync(path.join(tmp, 'data.json'), JSON.stringify(db));
+    writeDashboardSplit(tmp, db);
     fs.writeFileSync(path.join(tmp, 'summary.json'), JSON.stringify({...db.summary, generatedAt: db.generatedAt, todayBeijing: db.todayBeijing, contracts: db.contracts, regions: db.regions && {segments: (db.regions.segments || []).map(s => ({id: s.id, name: s.name, startId: s.startId, endId: s.endId, rows: s.rows, live: s.live, period: s.period})), rootLive: db.regions.rootLive, outsideSum: db.regions.outsideSum, checksum: db.regions.checksum}}, null, 2));
     if (db.regions) {
       const R = db.regions;
@@ -386,6 +387,7 @@ export function buildAllView({oldDbPath = OLD_DB, v2Dir = V2_SITE, outDir = OUT,
     }
     writeExports(db, path.join(tmp, 'exports'));
     const snaps = writeSnapshots(db, v2Real, path.join(tmp, 'snapshots'));
+    writeSnapshotSidecarsInDir(path.join(tmp, 'snapshots'));
     writeBotFiles(db, path.join(tmp, 'bot'), path.join(tmp, 'snapshots'));
     fs.writeFileSync(path.join(tmp, 'index.html'), '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../?ds=all"><a href="../?ds=all">全部数据看板</a>');
     fs.rmSync(outDir, {recursive: true, force: true});

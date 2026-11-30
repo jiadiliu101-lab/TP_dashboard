@@ -14,6 +14,7 @@ import {buildStandalone} from './standalone.mjs';
 import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
+import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -108,28 +109,37 @@ const STATE = 'data/pages_state.json';
 const HEADERS = `/*
   X-Content-Type-Options: nosniff
 /index.html
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
 /data.json
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/data-core.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/rows.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
+/tx.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /summary.json
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /regions.json
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /bot/*
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /snapshots/*
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=300, must-revalidate
+  Cache-Control: public, max-age=300, stale-while-revalidate=86400
 /exports/*
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
 /v2/*
   Access-Control-Allow-Origin: *
-  Cache-Control: public, max-age=60, must-revalidate
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 `;
 
 export function buildSite(db, snapInfo) {
@@ -139,7 +149,7 @@ export function buildSite(db, snapInfo) {
   // Bot-editable static assets (public/assets/*) → /assets/*. Stale files are removed.
   fs.rmSync('site/assets', {recursive: true, force: true});
   if (fs.existsSync('public/assets')) fs.cpSync('public/assets', 'site/assets', {recursive: true});
-  fs.writeFileSync('site/data.json', JSON.stringify(db));
+  writeDashboardSplit('site', db);
   fs.writeFileSync('site/summary.json', JSON.stringify({...db.summary, generatedAt: db.generatedAt, todayBeijing: db.todayBeijing, contracts: db.contracts}, null, 2));
   for (const f of ['addresses.csv', 'transactions.csv', 'daily.csv', 'tp_dashboard.xlsx', 'regions.csv', 'regions-today.csv', 'regions-segments.csv']) {
     if (fs.existsSync('exports/' + f)) fs.copyFileSync('exports/' + f, 'site/exports/' + f);
@@ -166,6 +176,7 @@ export function buildSite(db, snapInfo) {
       fs.copyFileSync('exports/snapshots/' + f, 'site/exports/snapshots/' + f);
     }
   }
+  writeSnapshotSidecarsInDir('site/snapshots');
   buildBotFiles(db);
   fs.rmSync('site/v2', {recursive: true, force: true});
   if (fs.existsSync(path.join(V2_SITE, 'data.json'))) {
