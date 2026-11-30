@@ -1,9 +1,10 @@
 // Incremental raw-log indexer. Read-only (eth_getLogs / eth_getBlockByNumber only).
 import fs from 'fs';
 import {RPCS,START_BLOCK,CHUNK,C} from './config.mjs';
+import {recordRpc} from '../lib/rpc-stats.mjs';
 const RAW='data/raw_logs.json', ST='data/state.json', BT='data/block_times.json';
 let ri=0;
-export async function rpc(m,p){for(let i=0;i<10;i++){const url=RPCS[(ri+i)%RPCS.length];try{const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:m,params:p})});const j=await r.json();if(j.error)throw new Error(JSON.stringify(j.error));return j.result}catch(e){if(i==9)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}}}
+export async function rpc(m,p){for(let i=0;i<10;i++){const url=RPCS[(ri+i)%RPCS.length];try{recordRpc(m);const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:m,params:p})});const j=await r.json();if(j.error)throw new Error(JSON.stringify(j.error));return j.result}catch(e){if(i==9)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}}}
 const pad=a=>'0x'+a.slice(2).toLowerCase().padStart(64,'0');
 const projAddrs=Object.entries(C).filter(([k])=>k!=='USDT').map(([,v])=>v);
 const projTopics=projAddrs.map(pad);
@@ -35,6 +36,7 @@ export async function runIndexer(){
   const hb=await rpc('eth_getBlockByNumber',['0x'+st.last.toString(16),false]); st.lastTime=parseInt(hb.timestamp,16);
   fs.writeFileSync(RAW,JSON.stringify(raw));fs.writeFileSync(BT,JSON.stringify(bt));fs.writeFileSync(ST,JSON.stringify(st));
   console.log(`\nindexed to block ${st.last}, total logs ${raw.length}, new ${added}`);
+  st.added=added;
   return st;
 }
 if(import.meta.url===`file://${process.argv[1]}`) runIndexer();

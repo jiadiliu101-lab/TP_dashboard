@@ -62,6 +62,25 @@ sys.exit(0 if isinstance(p, dict) else 1)' "$src/pages_state.json"; then
   fi
 }
 
+
+copy_optional_json() {
+  local src=$1 dest=$2
+  if [ ! -s "$src" ]; then
+    return 0
+  fi
+  if python3 -c 'import json,sys
+try:
+    json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(1)
+' "$src"; then
+    mkdir -p "$(dirname "$dest")"
+    cp -a "$src" "$dest"
+  else
+    echo "Skipping unreadable JSON $src" >&2
+  fi
+}
+
 copy_valid_json_tree() {
   local src=$1 dest=$2
   [ -d "$src" ] || return 0
@@ -102,6 +121,8 @@ stage_v2() {
   rm -rf "$dest"
   mkdir -p "$dest"
   cp -a "$src/raw_logs.json" "$src/block_times.json" "$src/state.json" "$dest/"
+  copy_optional_json "$src/pending_live.json" "$dest/pending_live.json"
+  copy_optional_json "$src/refresh_meta.json" "$dest/refresh_meta.json"
   copy_valid_json_tree "$src/pending_start" "$dest/pending_start"
   copy_valid_json_tree "$src/snapshots" "$dest/snapshots"
   echo "Staged v2 index through block ${last}"
@@ -120,6 +141,8 @@ restore_v2() {
   fi
   mkdir -p "$dest"
   cp -a "$src/raw_logs.json" "$src/block_times.json" "$src/state.json" "$dest/"
+  copy_optional_json "$src/pending_live.json" "$dest/pending_live.json"
+  copy_optional_json "$src/refresh_meta.json" "$dest/refresh_meta.json"
   if [ -d "$src/pending_start" ]; then rm -rf "$dest/pending_start"; copy_valid_json_tree "$src/pending_start" "$dest/pending_start"; fi
   if [ -d "$src/snapshots" ]; then rm -rf "$dest/snapshots"; copy_valid_json_tree "$src/snapshots" "$dest/snapshots"; fi
   echo "Restored v2 index through block $(validate_core "$dest")"
@@ -137,6 +160,8 @@ install_bundle() {
   mkdir -p data
   cp -a "$src/raw_logs.json" "$src/block_times.json" "$src/state.json" data/
   copy_pages_state "$src" data
+  copy_optional_json "$src/pending_live.json" data/pending_live.json
+  copy_optional_json "$src/refresh_meta.json" data/refresh_meta.json
   if [ -d "$src/pending_start" ]; then
     rm -rf data/pending_start
     copy_valid_json_tree "$src/pending_start" data/pending_start
@@ -232,6 +257,8 @@ PY
   mkdir -p index-state
   cp -a "$src/state.json" "$src/raw_logs.json" "$src/block_times.json" index-state/
   copy_pages_state "$src" index-state
+  copy_optional_json "$src/pending_live.json" index-state/pending_live.json
+  copy_optional_json "$src/refresh_meta.json" index-state/refresh_meta.json
   if [ -d "$src/pending_start" ]; then
     copy_valid_json_tree "$src/pending_start" index-state/pending_start
   fi
@@ -241,6 +268,8 @@ PY
   if [ -s "$src/v2/state.json" ]; then
     mkdir -p index-state/v2
     cp -a "$src/v2/state.json" "$src/v2/raw_logs.json" "$src/v2/block_times.json" index-state/v2/ 2>/dev/null || true
+    copy_optional_json "$src/v2/pending_live.json" index-state/v2/pending_live.json
+    copy_optional_json "$src/v2/refresh_meta.json" index-state/v2/refresh_meta.json
     if [ -d "$src/v2/pending_start" ]; then copy_valid_json_tree "$src/v2/pending_start" index-state/v2/pending_start; fi
     if [ -d "$src/v2/snapshots" ]; then copy_valid_json_tree "$src/v2/snapshots" index-state/v2/snapshots; fi
   fi
@@ -265,6 +294,8 @@ cmd_stage() {
   mkdir -p index-state
   cp -a data/raw_logs.json data/block_times.json data/state.json index-state/
   copy_pages_state data index-state
+  copy_optional_json data/pending_live.json index-state/pending_live.json
+  copy_optional_json data/refresh_meta.json index-state/refresh_meta.json
   copy_valid_json_tree data/pending_start index-state/pending_start
   copy_valid_json_tree data/snapshots index-state/snapshots
   stage_v2

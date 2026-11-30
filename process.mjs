@@ -1,6 +1,7 @@
 // Decode raw logs -> data/db.json (all amounts in human units, 18 decimals)
 import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from './regions.mjs';
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
+import {refreshPendingLive} from './lib/pending-refresh.mjs';
 import {buildBuyOrders} from './v2/buy-orders.mjs';
 import {bindInflowByTx, nodePaidAmount} from './lib/paid-amount.mjs';
 const FOUNDATION='0x3a2bbf36955b0ef759dc3118d52958e62fe8115b';
@@ -39,12 +40,14 @@ for(const l of raw){
 }
 // claimable balances (stock at cut block, plus start-of-Beijing-day for 今日变动)
 const addrs=Object.keys(users);
-let pendingLive={byAddress:{}}, pendingStart=null, pendingBal=null, pendingErr=null;
+let pendingLive={byAddress:{}}, pendingStart=null, pendingBal=null, pendingErr=null, pendingReason=null, pendingQueried=0;
 try{
-  console.log('fetching pending at block', st.last);
   const giftAddrs=addrs.filter(a=>users[a].nodeUsdt>0);
-  pendingLive=await fetchPendingMap(addrs,{block:st.last,giftAddresses:giftAddrs});
-  pendingBal=await contractBalances({block:st.last});
+  const refreshed=await refreshPendingLive({addrs,giftAddrs,rawLogs:raw,st,fetchPendingMap,contractBalances,label:'old pending'});
+  pendingLive={byAddress:refreshed.byAddress,block:refreshed.block};
+  pendingBal=refreshed.pendingBal;
+  pendingReason=refreshed.reason;
+  pendingQueried=refreshed.queried;
   const todayStr0=new Date((Math.floor(Date.now()/1000)+8*3600)*1000).toISOString().slice(0,10);
   const todayStart0=Math.floor(new Date(todayStr0+'T00:00:00+08:00').getTime()/1000);
   pendingStart=await loadOrFetchPendingStart(todayStr0,addrs,{startTs:todayStart0-1,blockTimes:bt,giftAddresses:giftAddrs});
@@ -106,6 +109,9 @@ summary.pendingUsdtContractBal=pendingBal?pendingBal.subUsdt:null;
 if(pendingBal&&Math.abs((summary.pendingUsdt||0)-pendingBal.subUsdt)<0.01) summary.pendingUsdt=pendingBal.subUsdt;
 summary.pendingAsOfBlock=pendingLive.block??st.last;
 summary.pendingError=pendingErr;
+summary.pendingMode=pendingReason? (pendingReason==='incremental'?'incremental':'full') : null;
+summary.pendingReason=pendingReason;
+summary.pendingQueried=pendingQueried;
 if(pendingStart){
   const stSum=summarizePending(pendingStart.byAddress);
   summary.pendingUsdtStart=stSum.pendingUsdt;
