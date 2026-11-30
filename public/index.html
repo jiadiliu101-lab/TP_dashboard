@@ -1108,9 +1108,9 @@ function renderTeam(){
   if(!Array.isArray(DB.rows)||!Array.isArray(DB.tx)){ box.innerHTML='<div class="mut">数据加载中…</div>'; return; }
   let members;
   if(root) members=teamMembers(root, full);
-  else if(lq){ members=[]; for(const r of DB.rows){ const l=labelOf(r.address).toLowerCase(); if(l&&l.includes(lq)) members.push({address:r.address, depth:autoOf(r.address)?.depth??0}); } }
+  else if(lq){ members=[]; for(const r of DB.rows){ const l=labelOf(r.address).toLowerCase(); if(l&&l===lq) members.push({address:r.address, depth:autoOf(r.address)?.depth??0}); } }
   else { TEAM=null; box.innerHTML='<div class="mut">选择一个团队，或在「子备注」里输入名字（如 公司2）。</div>'; return; }
-  if(root&&lq) members=members.filter(m=>labelOf(m.address).toLowerCase().includes(lq));
+  if(root&&lq) members=members.filter(m=>labelOf(m.address).toLowerCase()===lq);
   const from=s?Date.parse(s+'T00:00:00+08:00')/1000:0, to=e?Date.parse(e+'T00:00:00+08:00')/1000+86400:Infinity;
   const mset=new Map(members.map(m=>[m.address,m]));
   const TYPES={subscribe:'dep',node:'dep',usdt_out:'wd',tp_out:'tp',bind:'bind'};
@@ -1124,7 +1124,7 @@ function renderTeam(){
     else if(k==='tp'){ p.tp+=v; T.tp+=v; }
     else { p.bind++; T.bind++; }
   }
-  const name=root?(noteOf(root)||sh(root)):('子备注含「'+lq+'」');
+  const name=root?(noteOf(root)||sh(root)):('子备注「'+lq+'」');
   TEAM={name, s, e, members, tx, per, T};
   const plist=[...per.entries()].map(([a,p])=>({address:a, depth:mset.get(a)?.depth??0, ...p})).sort((x,y)=>(y.dep+y.wd)-(x.dep+x.wd));
   const lim=300;
