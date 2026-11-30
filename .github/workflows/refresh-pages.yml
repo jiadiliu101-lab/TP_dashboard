@@ -3,8 +3,9 @@
 name: Refresh TP dashboard
 
 on:
-  schedule:
-    - cron: '*/5 * * * *'
+  # Cadence is owned by Cloudflare Worker tp-refresh-cron:
+  # every 10 minutes by day, every 30 minutes 00:00-08:00 UTC+7.
+  # Do not add a GitHub schedule here; it would double paid RPC usage.
   workflow_dispatch:
     inputs:
       force_deploy:
