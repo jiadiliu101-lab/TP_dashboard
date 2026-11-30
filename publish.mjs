@@ -12,6 +12,7 @@ import {writeAll} from './exporter.mjs';
 import {buildStandalone} from './standalone.mjs';
 import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
+import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -24,6 +25,7 @@ export const BUILD_V2 = IN_ACTIONS || process.env.TP_BUILD_V2 === '1';
 export const V2_DIR = path.join(ROOT, 'v2');
 export const V2_SITE = process.env.TP_V2_SITE || (BUILD_V2 ? path.join(V2_DIR, 'site') : '/workspace/tp-dashboard-v2/published/current');
 // Deploying without /v2 would wipe the 新合约 view from the live site, so Actions refuses to deploy without it.
+process.env.TP_V2_SITE = V2_SITE; // merge-all.mjs standalone/children read the same v2 dir
 export const REQUIRE_V2 = BUILD_V2 || process.env.TP_REQUIRE_V2 === '1';
 function v2Summary(){ try{ return JSON.parse(fs.readFileSync(path.join(V2_SITE, 'summary.json'))); }catch{ return null; } }
 
@@ -170,6 +172,7 @@ export function buildSite(db, snapInfo) {
     fs.writeFileSync('site/v2/index.html', '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=../?ds=new"><a href="../?ds=new">新合约看板</a>');
   } else console.error('WARN: v2 site missing at ' + V2_SITE + ' — /v2 not included');
   fs.writeFileSync('site/_headers', HEADERS);
+  buildAllView({v2Dir: V2_SITE}); // 全部数据 (旧合约 + 新合约真实新增) -> site/all/*, never throws
 }
 
 
@@ -344,6 +347,11 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   let deployErr = null;
   if (!noDeploy && changed && REQUIRE_V2 && !fs.existsSync('site/v2/data.json')) {
     const e = new Error('refusing to deploy: site/v2 is missing and the live site would lose the 新合约 view');
+    console.error(e.message);
+    return {db, deploy: null, changed: true, deployErr: e};
+  }
+  if (!noDeploy && changed && REQUIRE_V2 && !fs.existsSync('site/all/data.json')) {
+    const e = new Error('refusing to deploy: site/all is missing and the live site would lose the 全部数据 view');
     console.error(e.message);
     return {db, deploy: null, changed: true, deployErr: e};
   }

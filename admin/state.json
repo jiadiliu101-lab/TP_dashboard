@@ -1,7 +1,7 @@
 {
-  "applied": 6,
+  "applied": 8,
   "files": {
-    "public/index.html": "f53db6efac5a04d9287b8922290233a8",
+    "public/index.html": "ff90eacee85b923ec66d2f460b17928c",
     "daily-report/layout.mjs": "36b40a32272bf81ec22de4bb6dcbf3e5"
   },
   "previewsDone": [

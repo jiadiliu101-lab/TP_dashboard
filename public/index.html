@@ -107,6 +107,7 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
       <div class="dsw" role="tablist" aria-label="合约版本" style="display:inline-flex;gap:0;margin:4px 0;border:1px solid var(--line,#888);border-radius:8px;overflow:hidden">
         <button class="btn" id="ds-old" type="button" onclick="switchDS('old')" style="border:0;border-radius:0">旧合约</button>
         <button class="btn" id="ds-new" type="button" onclick="switchDS('new')" style="border:0;border-radius:0">新合约</button>
+        <button class="btn" id="ds-all" type="button" onclick="switchDS('all')" style="border:0;border-radius:0">全部</button>
       </div>
       <div class="mut" id="cut"></div>
     </div>
@@ -293,19 +294,28 @@ function applyTelegram(){
 }
 
 // ---- Contract-set switch: old (root paths, unchanged) vs new (/v2/*). Each view loads ONLY its own dataset; never summed. ----
-const DS=(()=>{const q=new URLSearchParams(location.search).get('ds');if(q==='new'||q==='old')return q;try{return localStorage.getItem('tpDS')==='new'?'new':'old'}catch(e){return 'old'}})();
-const BASE=DS==='new'?'v2/':'';
-const DS_CN=DS==='new'?'新合约':'旧合约';
+// 'all' (/all/*) = 旧合约 + 新合约真实新增 merged by merge-all.mjs (migration imports counted once).
+const DS=(()=>{const q=new URLSearchParams(location.search).get('ds');if(q==='new'||q==='old'||q==='all')return q;try{const v=localStorage.getItem('tpDS');return v==='new'||v==='all'?v:'old'}catch(e){return 'old'}})();
+const BASE=DS==='new'?'v2/':DS==='all'?'all/':'';
+// Frozen snapshots: root /snapshots/* now carries the 全部数据 copy (read by the Telegram bot); the 旧合约 view reads its own copy at /old/snapshots/*.
+const SNAPBASE=DS==='old'?'old/':BASE;
+const DS_CN=DS==='new'?'新合约':DS==='all'?'全部数据':'旧合约';
 function switchDS(v){try{localStorage.setItem('tpDS',v)}catch(e){};const u=new URL(location.href);u.searchParams.set('ds',v);location.href=u.toString();}
 function applyDS(){
   document.getElementById('ds-old').classList.toggle('active',DS==='old');
   document.getElementById('ds-new').classList.toggle('active',DS==='new');
+  document.getElementById('ds-all').classList.toggle('active',DS==='all');
   const x=document.getElementById('preXlsx');if(x)x.href=BASE+'exports/tp_dashboard.xlsx';
   const c=document.getElementById('preRegCsv');if(c)c.href=BASE+'exports/regions.csv';
   document.title=document.title.replace(/^(\[[^\]]*\] )?/,'['+DS_CN+'] ');
 }
 function dsBanner(s){
   const el=document.getElementById('dsBanner');if(!el)return;
+  if(DS==='all'){const m=s.migrationExcluded||{},p=s.parts||{};
+    el.textContent='全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算\n'+
+      '旧合约数据截止 '+TBK(s.oldCut&&s.oldCut.time)+'（UTC+7），新合约数据截止 '+TBK(s.newCut&&s.newCut.time)+'（UTC+7）。\n'+
+      '总业绩 '+f(s.totalUsdt)+' U = 旧合约 '+f(p.old&&p.old.totalUsdt)+' U + 新合约真实新增 '+f(p.new&&p.new.totalUsdt)+' U。同一地址在两套合约中合并为一行，伞下按新合约绑定关系（与旧合约一致，另含新增绑定）重新计算。\n'+
+      '未计入：新合约迁移导入的绑定 '+(m.binds??'-')+' 个、认购 '+(m.subs??'-')+' 笔 '+(m.subUsdt??'-')+'U、1000U 节点 '+(m.nodes??'-')+' 个（均为旧合约记录的副本，已在旧合约中计入）。交易明细类型前标注「旧合约」或「新合约」。';return;}
   if(DS!=='new'){el.textContent='当前查看：旧合约数据（TP 0x4ce3…5E00 / 认购 0x35FD…6B15 等）。新合约数据请点上方「新合约」。两套数据各自独立统计，不相加。';return;}
   const m=s.migration||{};
   el.textContent='当前查看：新合约数据（2026-11-30 04:59 UTC+7 部署：TP 0x8530…3449 / 认购 0x287B…FA4F / 绑定 0x9234…03aF 等）。业绩、今日、待领取与表格只统计新合约上的真实新入金；'+
@@ -313,7 +323,7 @@ function dsBanner(s){
 }
 async function loadDB(){
   if(window.__DB__) return window.__DB__;
-  for(const u of (DS==='new'?[BASE+'data.json']:['data.json','api/full','/api/full'])){
+  for(const u of (DS!=='old'?[BASE+'data.json']:['data.json','api/full','/api/full'])){
     try{const r=await fetch(u,{cache:'no-cache'}); if(r.ok) return await r.json()}catch(e){}
   }
   throw new Error('无法加载数据');
@@ -331,7 +341,7 @@ async function init(){
     window.byA=new Map(DB.rows.map(r=>[r.address,r]));
     await loadNotes();
     await loadSiteConfig(); applySiteConfig();
-    try{const r=await fetch(BASE+'snapshots/index.json',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SNAPIDX=j.days||[]; fillSnapDates()}}catch(e){}
+    try{const r=await fetch(SNAPBASE+'snapshots/index.json',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SNAPIDX=j.days||[]; fillSnapDates()}}catch(e){}
     fillRegionSnapDates();
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
@@ -370,7 +380,7 @@ function matchQ(addr, referrer){
 function render(){
   const s=DB.summary, t=DB.todayBeijing||{};
   const host=location.hostname.endsWith('pages.dev')?'Cloudflare Pages 快照，约每10分钟自动更新':(window.__DB__?'离线嵌入版':'本地服务，约每10分钟刷新');
-  document.getElementById('cut').innerHTML=`<b>${DS_CN}</b> · 数据更新至：北京 ${TBJ(s.dataCutTime)} · 曼谷 ${TBK(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`;
+  document.getElementById('cut').innerHTML=(DS==='all'?`<b>${DS_CN}</b> · 旧合约截止 曼谷 ${TBK(s.oldCut&&s.oldCut.time)}（区块 ${s.oldCut&&s.oldCut.block}）· 新合约截止 曼谷 ${TBK(s.newCut&&s.newCut.time)}（区块 ${s.newCut&&s.newCut.block}）· ${host}`:`<b>${DS_CN}</b> · 数据更新至：北京 ${TBJ(s.dataCutTime)} · 曼谷 ${TBK(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`);
   let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 绑定合约入金 ${f(s.nodeUsdt)}`],
     ['sub','认购入金 (USDT)',f(s.subUsdt),`${s.subCount} 笔 · ${s.subscribers} 个地址`],
     ['node','绑定合约入金 (USDT)',f(s.nodeUsdt),`${s.nodeCount} 笔（每笔 1000U）`],
@@ -379,8 +389,8 @@ function render(){
     ['withdraw','USDT 已领取',f(s.usdtWithdrawn),`认购合约 ${f(s.usdtWithdrawnSub)} · 绑定合约 ${f(s.usdtWithdrawnBind)}`],
     ['pendingUsdt','USDT 待领取',s.pendingUsdt==null?'—':f(s.pendingUsdt),`${f(s.pendingUsdtCount,0)} 个地址 · 认购合约 pendingUSDT`+(s.pendingUsdtDelta!=null?` · 较今日北京00:00 ${s.pendingUsdtDelta>0?'+':''}${f(s.pendingUsdtDelta)}`:'')],
     ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
-    ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔',(DS==='new'?'0xE2EF…3293':'0x9f34…')+' 尚无用户提现记录'],
-    ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),DS==='new'?'0xb17e…8d1b（新基金会）':'0x3a2b…115b']];
+    ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔',(DS==='new'?'0xE2EF…3293':DS==='all'?'0x9f34… / 0xE2EF…3293':'0x9f34…')+' 尚无用户提现记录'],
+    ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),DS==='new'?'0xb17e…8d1b（新基金会）':DS==='all'?'旧 0x3a2b…115b + 新 0xb17e…8d1b':'0x3a2b…115b']];
   C=cfgList(C, SITECFG&&SITECFG.homeCards);
   document.getElementById('cards').innerHTML=C.map(c=>`<div class="card"><div class="mut">${esc(c[1])}</div><div class="v">${c[2]}</div><div class="s">${c[3]}</div></div>`).join('');
   document.getElementById('todayBox').innerHTML=`<h2 style="margin-top:0">今日（自 ${t.date||'—'} 00:00 北京时间 UTC+8）</h2>
@@ -487,13 +497,13 @@ function fillSnapDates(){
 }
 async function loadSnap(){
   const date=document.getElementById('snapDate').value; if(!date) return;
-  const r=await fetch(BASE+'snapshots/'+date+'.json',{cache:'default'});
+  const r=await fetch(SNAPBASE+'snapshots/'+date+'.json',{cache:'default'});
   if(!r.ok){alert('无法加载 '+date);return;}
   SNAP=await r.json(); pg.snap=1; pg.snapCum=1;
   const csv=document.getElementById('snapCsvBtn'), x=document.getElementById('snapXlsxBtn');
   csv.disabled=false; x.disabled=false;
   csv.onclick=()=>dl(`tp_snapshot_${date}.csv`, snapCsvText(SNAP),'text/csv;charset=utf-8');
-  x.onclick=()=>window.open(BASE+'snapshots/'+date+'.xlsx','_blank');
+  x.onclick=()=>window.open(SNAPBASE+'snapshots/'+date+'.xlsx','_blank');
   renderSnap();
 }
 function renderSnap(){
@@ -573,7 +583,7 @@ function onRegionMode(){
 async function loadRegionSnap(){
   const date=document.getElementById('regionSnapDate').value; if(!date) return;
   try{
-    const r=await fetch(BASE+'snapshots/'+date+'.regions.json',{cache:'default'});
+    const r=await fetch(SNAPBASE+'snapshots/'+date+'.regions.json',{cache:'default'});
     if(!r.ok){alert('无法加载 '+date+' 的大区定格');return;}
     REGION_SNAP=await r.json();
     renderRegions();
@@ -711,7 +721,7 @@ async function renderSnapRegions(){
   const box=document.getElementById('snapRegionCards'); const note=document.getElementById('snapRegionNote');
   if(!SNAP){box.innerHTML='';note.textContent='';return;}
   let R=null;
-  try{const r=await fetch(BASE+'snapshots/'+SNAP.date+'.regions.json',{cache:'default'}); if(r.ok) R=await r.json()}catch(e){}
+  try{const r=await fetch(SNAPBASE+'snapshots/'+SNAP.date+'.regions.json',{cache:'default'}); if(r.ok) R=await r.json()}catch(e){}
   if(!R){box.innerHTML='';note.textContent='该日大区定格尚未生成。';return;}
   const day=true;
   const segs=R.segments||[];

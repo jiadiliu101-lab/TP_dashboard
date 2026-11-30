@@ -27,6 +27,18 @@ GitHub Actions 在默认分支 `main` 上每 **5 分钟**刷新一次。工作�
 
 公共 RPC 依次为 `https://bsc-rpc.publicnode.com`、`https://bsc-dataseed.bnbchain.org`、`https://1rpc.io/bnb`。调用失败时按现有顺序换下一个。链上只读。
 
+### 三个视图（旧合约 / 新合约 / 全部）
+
+Actions 每次运行一个 `node publish.mjs`：
+
+1. 先刷新 `v2/`（新合约，独立索引，`v2/publish.mjs --no-deploy`，从不部署），输出 `v2/site`。
+2. 再刷新旧合约索引，构建 `site/`，把 `v2/site` 复制到 `site/v2/`，`merge-all.mjs` 生成 `site/all/*`、`site/old/*`、根路径合并后的 `/summary.json` `/regions.json` `/snapshots/*` `/bot/*` 和 `site/404.html`（见 `ALL-VIEW.md`）。`TP_V2_SITE` 在 Actions 里自动指向 `v2/site`。
+3. 旧合约或新合约截止区块变化时，只部署一次 Pages。缺少 `site/v2` 或 `site/all` 时拒绝部署，避免线上丢失视图。
+
+`v2/` 的索引进度和旧合约一起放在 Actions cache / artifact（`index-state/v2/`）。`seed/` 只在缓存缺失时补齐（不会覆盖已有文件）。
+
+RPC：`config.mjs` 会优先用环境变量 `BSC_RPC_PRIMARY`（付费节点，只放在 Actions secret `BSC_RPC_PRIMARY` 中），工作流需要把它传进环境：`BSC_RPC_PRIMARY: ${{ secrets.BSC_RPC_PRIMARY }}`。没有它时用公共节点；新合约不使用 publicnode。
+
 ### Actions secret
 
 在 GitHub 仓库 **Settings → Secrets and variables → Actions → New repository secret** 添加：
