@@ -434,7 +434,7 @@ async function loadRegions(){
   return regionsP;
 }
 async function loadNotes(){
-  try{const r=await fetch('/api/notes',{cache:'no-cache'}); if(!r.ok) return; const j=await r.json(); NOTES=j.notes||j||{};}catch(e){NOTES={}}
+  try{let r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok) return; const j=await r.json(); NOTES=j.notes||j||{};}catch(e){NOTES={}}
 }
 async function loadSnapIndex(){
   try{const j=await fetchJson(SNAPBASE+'snapshots/index.json'); SNAPIDX=j.days||[]; fillSnapDates(); fillRegionSnapDates();}catch(e){}
@@ -612,6 +612,9 @@ function lookup(){
     <div class="tw" style="max-height:220px"><table><tr><th>时间(曼谷)</th><th>类型</th><th>数量</th><th>币种</th><th>交易</th></tr>${my.map(t=>`<tr><td>${TBK(t.time)}</td><td>${t.typeCn}</td><td>${t.amount?f(t.amount,4):''}</td><td>${t.token||''}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')}</table></div>`;
 }
 
+let SESSION_P=null;
+function ensureSession(force){ if(force||!SESSION_P) SESSION_P=fetch('/api/session',{cache:'no-store',credentials:'same-origin'}).catch(()=>null); return SESSION_P; }
+async function apiFetch(u,o){ o=Object.assign({credentials:'same-origin'},o||{}); let r=await fetch(u,o); if(r.status===401){ await ensureSession(true); r=await fetch(u,o); } return r; }
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function getToken(){
   let t=sessionStorage.getItem('tp_notes_token')||'';
@@ -921,7 +924,7 @@ async function loadSettle(){
   stat.textContent='加载中…';
   for(let i=0;i<8;i++){
     let j=null;
-    try{ const r=await fetch(`/api/settle?from=${encodeURIComponent(a)}&to=${encodeURIComponent(b)}`,{cache:'no-store'}); j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); }
+    try{ const r=await apiFetch(`/api/settle?from=${encodeURIComponent(a)}&to=${encodeURIComponent(b)}`,{cache:'no-store'}); j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); }
     catch(e){ if(seq===settleSeq) stat.textContent='加载失败：'+e.message; return; }
     if(seq!==settleSeq) return;
     SETTLE=j; renderSettle();
@@ -975,7 +978,7 @@ function renderSettle(){
 }
 function settleTabSwitch(k){ settleTab=k; renderSettle(); }
 async function settlePost(body){
-  const r=await fetch('/api/settle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+  const r=await apiFetch('/api/settle',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   const j=await r.json().catch(()=>({}));
   if(!r.ok){ alert('保存失败：'+(j.error||r.status)); return null; }
   return j;
