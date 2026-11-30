@@ -96,6 +96,15 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .seg-moore{background:var(--seg-moore-bg);color:var(--seg-moore-fg)}
 .seg-company{background:var(--seg-company-bg);color:var(--seg-company-fg)}
 #themeToggle{min-width:64px}
+#settleBox{max-width:900px}
+#settleShot{width:876px;max-width:100%;background:var(--card);color:var(--fg);padding:16px 18px;border:1px solid var(--line);border-radius:10px}
+#settleShot .st-h{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;border-bottom:2px solid var(--acc);padding-bottom:8px;margin-bottom:12px}
+#settleShot .st-h b{font-size:19px}#settleShot .cards{grid-template-columns:repeat(4,1fr)}
+#settleShot table{font-size:12.5px}#settleShot th{cursor:default;position:static}#settleShot td,#settleShot th{padding:5px 7px}
+#settleShot tr.tot td{font-weight:700;background:var(--th)}#settleShot .pay{color:var(--g);font-weight:700}
+#settleShot .sub{font-size:13px;font-weight:700;margin:14px 0 6px}
+#settleShot .tbl{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.settle-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
 </style>
 </head>
@@ -151,6 +160,15 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
+  <section id="settleBox" class="box" style="margin-top:18px">
+    <h2>📋 重点地址结算（截图框）
+      <button class="btn" id="settlePngBtn" onclick="exportSettlePng()" disabled>下载 PNG</button>
+      <button class="btn" id="settleCsvBtn" onclick="exportSettleCsv()" disabled>CSV</button>
+      <span class="mut" id="settleStatus"></span>
+    </h2>
+    <div class="settle-wrap"><div id="settleShot"><div class="mut">选择上方定格日期后自动生成。</div></div></div>
+    <div class="note" style="margin-top:8px">口径：始终按「全部数据」（旧合约 + 新合约真实新增）的北京 00:00 定格快照计算，不用实时数据。节点 = 所有带备注的地址（看板 ✎ 或机器人添加，新备注刷新后自动加入）。团队独立业绩与「重点地址」页相同：本人个人+伞下，减去其下最近一层备注地址各自的个人+伞下。<b>当日独立业绩</b> = 该日切日时的团队独立累计 − 前一日切日时的团队独立累计；<b>应结算U</b> = 当日独立业绩 × 结算比例（默认 TP/Moore 20%，公司账号 0%，可在网站配置 settlement 中调整）。大区按名单链归属（该日大区定格）。</div>
+  </section>
   <section><h2>当日有活动的地址 <span class="mut" id="scount"></span></h2><div class="tw"><table id="st"></table></div><div class="pager" id="ps"></div></section>
   <section><h2>切日累计地址表 <span class="mut" id="sccount"></span></h2><div class="tw"><table id="sct"></table></div><div class="pager" id="psc"></div></section>
   <section><h2>当日交易 <span class="mut" id="stcount"></span></h2><div class="tw"><table id="stx"></table></div><div class="pager" id="pst"></div></section>
@@ -575,7 +593,7 @@ async function editNote(addr){
   const j=await r.json();
   if(j.item) NOTES[addr]=j.item; else delete NOTES[addr];
   renderAddr(); if(document.getElementById('qa').value.trim().toLowerCase()===addr) lookup();
-  if(view==='snap') renderSnapTables();
+  if(view==='snap'){ renderSnapTables(); renderSettle(); }
   if(view==='regions') renderRegionTable();
   if(view==='tracked') renderTracked();
 }
@@ -583,6 +601,9 @@ async function editNote(addr){
 function fillSnapDates(){
   const sel=document.getElementById('snapDate');
   sel.innerHTML=SNAPIDX.slice().reverse().map(d=>`<option value="${d.date}">${d.date}　当日业绩 ${f(d.totalUsdt)} U　注册 ${d.binds}</option>`).join('')||'<option>暂无已定格日期</option>';
+  // Default: the previous Beijing day (the one frozen at the last Beijing 00:00), so a 12:00 screenshot needs no clicks.
+  const prevBj=new Date(Date.now()+8*3600e3-86400e3).toISOString().slice(0,10);
+  if(SNAPIDX.some(d=>d.date===prevBj)) sel.value=prevBj;
 }
 async function loadSnap(){
   const date=document.getElementById('snapDate').value; if(!date) return;
@@ -623,6 +644,7 @@ function renderSnap(){
     cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   renderSnapTables();
   renderSnapRegions();
+  renderSettle();
   renderSnapTx();
 }
 function renderSnapTx(){
@@ -841,6 +863,154 @@ async function renderSnapRegions(){
     return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div><div class="s">当日独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
   }).join('')+`<div class="card"><div class="mut">当日校验</div><div class="v">${cs.ok?'通过':'未通过'}</div><div class="s">名单 ${f(cs.listedIndepUsdt)} + 根个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}</div></div>`;
   note.innerHTML=`当日增量（北京 ${SNAP.date} 00:00–24:00）。切日累计与完整名单见「大区」页，选择定格日后切换「切日累计」。`;
+}
+
+// ---- 定格数据 → 重点地址结算（截图框）----
+// Always the 全部数据 frozen snapshots (root /snapshots/*, contractSet "all"), never live data.
+// 团队独立 = same algorithm as the 重点地址 page (selfTeam minus nearest noted descendants), on snapshot rows.
+// 当日独立业绩 = 独立累计(date cut) − 独立累计(date−1 cut). 应结算U = 当日独立业绩 × rate.
+const SETTLE_BASE='snapshots/';
+const SETTLE_SEGS=[['tp','TP团队','seg-tp'],['moore','Moore团队','seg-moore'],['company','公司账号','seg-company'],['other','名单外','']];
+const SETTLE_RATES={tp:20,moore:20,company:0,other:20};
+const settleCache=new Map();
+let SETTLE=null, settleSeq=0;
+function settleRates(){
+  const c=(SITECFG&&SITECFG.settlement)||{};
+  return {rates:{...SETTLE_RATES,...(c.rates||{})}, addressRates:c.addressRates||{}};
+}
+function settlePrevDate(d){ return new Date(Date.parse(d+'T00:00:00Z')-86400e3).toISOString().slice(0,10); }
+async function settleLoadDay(date){
+  if(settleCache.has(date)) return settleCache.get(date);
+  const p=(async()=>{
+    let j=null;
+    if(DS==='all'&&SNAP&&SNAP.date===date&&Array.isArray(SNAP.rows)) j=SNAP;
+    if(!j){ try{ j=await fetchJson(SETTLE_BASE+date+'.core.json'); }catch(e){ j=null; } }
+    if(!j||!Array.isArray(j.rows)){ try{ j=await fetchJson(SETTLE_BASE+date+'.json'); }catch(e){ return null; } }
+    if(!j||!Array.isArray(j.rows)) return null;
+    const st=new Map(), ref=new Map(), kids={};
+    for(const r of j.rows){
+      const a=String(r.address||'').toLowerCase(); if(!a) continue;
+      st.set(a,(Number(r.personalUsdt)||0)+(Number(r.teamUsdt)||0));
+      const p=String(r.referrer||'').toLowerCase();
+      if(p){ ref.set(a,p); (kids[p]??=[]).push(a); }
+    }
+    return {date, lastBlock:j.lastBlock, lastTime:j.lastTime, frozenAt:j.frozenAt, cutLabel:j.cutLabel, st, ref, kids};
+  })();
+  settleCache.set(date,p);
+  p.then(v=>{ if(!v) settleCache.delete(date); });
+  return p;
+}
+async function settleLoadRegions(date){
+  const k='reg:'+date;
+  if(settleCache.has(k)) return settleCache.get(k);
+  const p=fetchJson(SETTLE_BASE+date+'.regions.json').catch(()=>null).then(R=>{
+    if(!R) return null;
+    const listed=new Map();
+    for(const r of (R.rows||[])) listed.set(String(r.addressLc||r.address||'').toLowerCase(), {id:r.segmentId||'other', name:r.segmentName||'名单外'});
+    return {listed, root:String(R.root||'').toLowerCase()};
+  });
+  settleCache.set(k,p);
+  return p;
+}
+function settleIndep(day, notedSet){
+  const out=new Map();
+  if(!day) return out;
+  const st=a=>day.st.get(a)||0;
+  for(const a of notedSet){
+    const ch=maximalNotedOf(a, notedSet, day.kids);
+    out.set(a,{found:day.st.has(a), selfTeam:st(a), indep:+(st(a)-ch.reduce((s,c)=>s+st(c),0)).toFixed(6), children:ch});
+  }
+  return out;
+}
+function settleRegionOf(addr, day, reg){
+  if(!reg) return SETTLE_SEGS[3];
+  let x=addr, g=0;
+  while(x&&g++<20000){
+    const s=reg.listed.get(x);
+    if(s) return SETTLE_SEGS.find(z=>z[0]===s.id)||['other',s.name,''];
+    x=day.ref.get(x);
+  }
+  return SETTLE_SEGS[3];
+}
+async function renderSettle(){
+  const shot=document.getElementById('settleShot'); if(!shot) return;
+  const stat=document.getElementById('settleStatus');
+  const png=document.getElementById('settlePngBtn'), csv=document.getElementById('settleCsvBtn');
+  const date=SNAP&&SNAP.date||document.getElementById('snapDate').value;
+  if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)){ shot.innerHTML='<div class="mut">暂无已定格日期。</div>'; png.disabled=csv.disabled=true; return; }
+  const seq=++settleSeq;
+  stat.textContent='计算中…'; png.disabled=csv.disabled=true;
+  const prevDate=settlePrevDate(date);
+  const [cur, prev, reg]=await Promise.all([settleLoadDay(date), settleLoadDay(prevDate), settleLoadRegions(date)]);
+  if(seq!==settleSeq) return;
+  if(!cur){ SETTLE=null; stat.textContent=''; shot.innerHTML=`<div class="mut">${esc(date)} 的全部数据定格快照尚未生成（北京时间该日 24:00 后自动生成）。</div>`; return; }
+  const noted=notedEntries();
+  const notedSet=new Set(noted.map(n=>n.address));
+  const ic=settleIndep(cur, notedSet), ip=settleIndep(prev, notedSet);
+  const {rates, addressRates}=settleRates();
+  const segOrder=Object.fromEntries(SETTLE_SEGS.map((s,i)=>[s[0],i]));
+  const rows=noted.map(n=>{
+    const c=ic.get(n.address)||{selfTeam:0,indep:0,found:false,children:[]};
+    const pv=ip.get(n.address);
+    const seg=settleRegionOf(n.address, cur, reg);
+    const rate=n.address in addressRates?Number(addressRates[n.address]):Number(rates[seg[0]]??SETTLE_RATES.other);
+    const day=+((c.indep||0)-(pv?pv.indep:0)).toFixed(6);
+    return {address:n.address, note:n.note, segId:seg[0], segName:seg[1], segCls:seg[2], found:c.found, selfTeam:c.selfTeam, indepCum:c.indep, indepPrev:pv?pv.indep:0, day, rate, pay:+(day*rate/100).toFixed(6)};
+  }).sort((a,b)=>(segOrder[a.segId]??9)-(segOrder[b.segId]??9) || b.selfTeam-a.selfTeam || a.note.localeCompare(b.note,'zh'));
+  const sum=(arr,k)=>+arr.reduce((s,x)=>s+(Number(x[k])||0),0).toFixed(6);
+  const tot={n:rows.length, day:sum(rows,'day'), pay:sum(rows,'pay'), indepCum:sum(rows,'indepCum'), selfTeam:sum(rows,'selfTeam')};
+  const segs=SETTLE_SEGS.map(s=>{ const r=rows.filter(x=>x.segId===s[0]); const rs=[...new Set(r.map(x=>x.rate))];
+    return {id:s[0], name:s[1], cls:s[2], n:r.length, indepCum:sum(r,'indepCum'), day:sum(r,'day'), pay:sum(r,'pay'), rate:rs.length===1?rs[0]+'%':rs.length?'混合':(rates[s[0]]??'')+'%', names:r.map(x=>x.note)}; }).filter(s=>s.n||s.id!=='other');
+  SETTLE={date, prevDate, prevMissing:!prev, cur, rows, segs, tot};
+  const pct=(a,b)=>b?(a/b*100).toFixed(1)+'%':'—';
+  const money=n=>f(n,2);
+  const frozen=cur.frozenAt?TBJ(cur.frozenAt):'—';
+  shot.innerHTML=`
+    <div class="st-h"><div><b>TP 每日结算日报 · ${esc(date)}</b><div class="mut">数据定格于北京时间 ${esc(date)} 24:00（UTC+8）· 全部数据口径 · 币种 USDT</div></div>
+      <div class="mut" style="text-align:right">最后区块 ${cur.lastBlock||'—'}<br>冻结于（北京）${frozen}</div></div>
+    <div class="cards">
+      <div class="card today"><div class="mut">当日应结算总额 (U)</div><div class="v pay">${money(tot.pay)}</div><div class="s">按各节点结算比例</div></div>
+      <div class="card"><div class="mut">当日独立业绩总额</div><div class="v">${money(tot.day)}</div><div class="s">较 ${esc(prevDate)} 切日新增</div></div>
+      <div class="card"><div class="mut">团队独立累计（切日）</div><div class="v">${money(tot.indepCum)}</div><div class="s">备注地址之间去重</div></div>
+      <div class="card"><div class="mut">结算节点 / 状态</div><div class="v">${tot.n} 个</div><div class="s">已定格${SETTLE.prevMissing?' · 无前一日定格，按 0 计':''}</div></div>
+    </div>
+    <div class="sub">三大区结算汇总</div>
+    <div class="tbl"><table><tr><th>所属大区</th><th>节点数</th><th>独立累计业绩</th><th>当日独立业绩</th><th>业绩占比</th><th>结算比例</th><th>应结算U</th></tr>
+      ${segs.map(s=>`<tr><td><span class="seg ${s.cls}">${esc(s.name)}</span></td><td>${s.n}</td><td>${money(s.indepCum)}</td><td>${money(s.day)}</td><td>${pct(s.day,tot.day)}</td><td>${s.rate}</td><td class="pay">${money(s.pay)}</td></tr>`).join('')}
+      <tr class="tot"><td>合计</td><td>${tot.n}</td><td>${money(tot.indepCum)}</td><td>${money(tot.day)}</td><td>${tot.day?'100.0%':'—'}</td><td>—</td><td class="pay">${money(tot.pay)}</td></tr></table></div>
+    <div class="sub">节点明细</div>
+    <div class="tbl"><table><tr><th>#</th><th style="text-align:left">节点备注</th><th style="text-align:left">钱包地址</th><th style="text-align:left">所属大区</th><th>伞下累计业绩</th><th>独立累计</th><th>当日独立业绩</th><th>比例</th><th>应结算U</th></tr>
+      ${rows.map((x,i)=>`<tr><td>${i+1}</td><td style="text-align:left">${esc(x.note)}</td><td class="a" title="${x.address}">${sh(x.address)}${x.found?'':' <span class="mut">(未绑定)</span>'}</td><td style="text-align:left"><span class="seg ${x.segCls}">${esc(x.segName)}</span></td><td>${money(x.selfTeam)}</td><td>${money(x.indepCum)}</td><td>${money(x.day)}</td><td>${x.rate}%</td><td class="pay">${money(x.pay)}</td></tr>`).join('')||'<tr><td colspan="9" class="mut" style="text-align:left">还没有备注地址。</td></tr>'}
+      <tr class="tot"><td></td><td style="text-align:left">合计</td><td style="text-align:left">共 ${tot.n} 个节点</td><td></td><td>${money(tot.selfTeam)}</td><td>${money(tot.indepCum)}</td><td>${money(tot.day)}</td><td>—</td><td class="pay">${money(tot.pay)}</td></tr></table></div>
+    <div class="mut" style="margin-top:8px">当日独立业绩 = ${esc(date)} 切日团队独立累计 − ${esc(prevDate)} 切日团队独立累计；团队独立 = 个人+伞下 − 其下最近一层备注地址的个人+伞下。伞下累计业绩各节点之间有包含关系，合计仅供参考。</div>`;
+  stat.textContent=''; png.disabled=csv.disabled=false;
+}
+function exportSettleCsv(){
+  if(!SETTLE) return;
+  const cols=[['idx','序号'],['note','节点备注'],['address','钱包地址'],['segName','所属大区'],['selfTeam','伞下累计业绩'],['indepCum','独立累计(切日)'],['indepPrev','独立累计(前一日切日)'],['day','当日独立业绩'],['rateTxt','结算比例'],['pay','应结算U']];
+  const rows=SETTLE.rows.map((x,i)=>({...x, idx:i+1, rateTxt:x.rate+'%'}));
+  const t=SETTLE.tot;
+  rows.push({idx:'合计', note:`共 ${t.n} 个节点`, address:'', segName:'', selfTeam:t.selfTeam, indepCum:t.indepCum, indepPrev:'', day:t.day, rateTxt:'', pay:t.pay});
+  const esc2=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const body=[cols.map(c=>c[1]).join(','), ...rows.map(r=>cols.map(([k])=>esc2(r[k])).join(','))];
+  body.push('', '所属大区,节点数,独立累计业绩,当日独立业绩,结算比例,应结算U', ...SETTLE.segs.map(s=>[s.name,s.n,s.indepCum,s.day,s.rate,s.pay].map(esc2).join(',')));
+  dl(`TP结算日报_${SETTLE.date}.csv`, '\ufeff'+body.join('\n'), 'text/csv;charset=utf-8');
+}
+async function exportSettlePng(){
+  if(!SETTLE) return;
+  const btn=document.getElementById('settlePngBtn');
+  if(!window.html2canvas){
+    try{ await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';s.onload=ok;s.onerror=no;document.head.appendChild(s)}); }
+    catch(e){ alert('截图组件加载失败，请直接手动截图'); return; }
+  }
+  btn.disabled=true; const old=btn.textContent; btn.textContent='生成中…';
+  try{
+    const el=document.getElementById('settleShot');
+    const canvas=await html2canvas(el,{backgroundColor:cssVar('--card')||'#ffffff', scale:2, windowWidth:1100,
+      onclone:(doc)=>{ const c=doc.getElementById('settleShot'); if(c){ c.style.maxWidth='none'; c.style.width='876px'; } }});
+    canvas.toBlob(b=>{ if(!b) return; const u=URL.createObjectURL(b); const a=document.createElement('a'); a.href=u; a.download=`TP结算日报_${SETTLE.date}.png`; a.click(); setTimeout(()=>URL.revokeObjectURL(u),3000); },'image/png');
+  }catch(e){ alert('生成 PNG 失败：'+e); }
+  finally{ btn.disabled=false; btn.textContent=old; }
 }
 
 
