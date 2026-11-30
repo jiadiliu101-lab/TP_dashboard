@@ -3,6 +3,7 @@ import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from '
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
 import {FOUNDATION} from './config.mjs';
 const T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const ORDER_CREATED='0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469';
 const EV={BOUND:'0xffd67fa432a1405eba4318ef0cc78317dcb821e398cb160cb2e1cb7fe87bb818',SUBSCRIBED:'0x15c9204a2a5d8b8ffd3832ae027668fad513e930051fd33dd3a0c87251f184dc',REFREWARD:'0x9e049ed607614d479b674dbbbd87ad8695ec902d2f960b95e7a01c5c86b2d165',NODE_A:'0xc4830a131d89d3738e3aa382addca9444d5d01b7695f12b78e149f8099082f99',NODE_B:'0x8a4a49d97791292351731476d0b85088ff6ca41122429954681af568449169c7',GIFT:'0xd9cb1e2714d65a111c0f20f060176ad657496bd47a3de04ec7c3d4ca232112ac',QUALIFIED:'0x179fdf7e23bb3c987d127cace6e547005835db48402d79cac462d9c5121d02d8'};
 export async function processAll(){
 const raw=JSON.parse(fs.readFileSync('data/raw_logs.json'));const bt=JSON.parse(fs.readFileSync('data/block_times.json'));const st=JSON.parse(fs.readFileSync('data/state.json'));
@@ -24,7 +25,8 @@ const eventSubIdx=new Set();const MIG={binds:0,subs:0,subUsdt:0,subsSilent:0,nod
 for(const l of raw){
   const ts=bt[l.blockNumber],base={block:l.blockNumber,time:ts,tx:l.transactionHash,logIndex:l.logIndex};
   const c=nm[l.address],t0=l.topics[0];
-  if(c==='BIND'&&t0===EV.BOUND){const user=A(l.topics[1]),r=A(l.topics[2]);const x=u(user);x.referrer=r;u(r);ref[user]=r;
+  if(c==='BUY'&&t0===ORDER_CREATED&&l.topics.length>=3){const w=W(l);if(w.length>=4){const user=A(l.topics[1]),asset=A(l.topics[2]);tx.push({...base,type:'buy_order',typeCn:'求购订单创建',address:user,amount:U(w[1]),token:nm[asset]||asset,orderId:w[0].toString(),orderParam2:U(w[2]),from:'BUY'});}}
+  else if(c==='BIND'&&t0===EV.BOUND){const user=A(l.topics[1]),r=A(l.topics[2]);const x=u(user);x.referrer=r;u(r);ref[user]=r;
     if(boundPerTx[l.transactionHash]>=2||l.blockNumber<=MIGRATION_LAST_BIND_BLOCK){x.migratedBindTime=ts;MIG.binds++;tx.push({...base,type:'bind_migrated',typeCn:'迁移导入绑定',address:user,counterparty:r,amount:0,token:''});continue;}
     x.bindTime=ts;tx.push({...base,type:'bind',typeCn:'绑定注册',address:user,counterparty:r,amount:0,token:''});}
   else if(c==='SUB'&&t0===EV.SUBSCRIBED){const user=A(l.topics[1]);const w=W(l);const amt=U(w[2]);const x=u(user);eventSubIdx.add(Number(w[0]));
