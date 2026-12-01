@@ -163,6 +163,29 @@ table.tracked .who{display:block;overflow:hidden;text-overflow:ellipsis;white-sp
 table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
 table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
+@media(max-width:700px){
+  /* Compact sticky header (was ~290px = a third of the screen), hides while scrolling down, returns on scroll up. */
+  header{transition:transform .2s ease}
+  header.hide{transform:translateY(-100%)}
+  header .hrow:first-child>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%}
+  header .dsw{margin:0!important}
+  header #cut{flex:1 1 100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  header #cut.open{white-space:normal}
+  header nav{flex-wrap:nowrap;overflow-x:auto;width:100%;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  header nav::-webkit-scrollbar{display:none}
+  header nav .btn{flex:0 0 auto;padding:7px 12px}
+  header .hrow{gap:6px}
+  header .hrow+.hrow{margin-top:6px!important}
+  header .search{flex:1 1 100%;max-width:none;min-width:0}
+  header .search input{min-width:0}
+  input,select{font-size:16px}   /* avoids iOS zoom-on-focus */
+  #qa{width:100%;min-width:0}
+  table.tracked th.nm,table.tracked td.nm{width:150px}
+  .clamp:not(.open){display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .box.clamp:not(.open){display:block;-webkit-line-clamp:unset;padding-bottom:0;max-height:calc(12px*1.7*3 + 14px)}
+}
+.clamp-btn{display:none;background:none;border:0;color:var(--acc);font-size:12px;padding:2px 0;cursor:pointer}
+@media(max-width:700px){.clamp-btn{display:block}}
 #tpBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe-b,0px));z-index:60;display:none;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:9px 12px;border-radius:10px;background:var(--card);color:var(--fg);border:1px solid var(--acc);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px}
 #tpBar.on{display:flex}#tpBar.err{border-color:var(--danger)}
 .tree-box{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:auto;-webkit-overflow-scrolling:touch;max-height:min(76vh,900px);padding:6px 0}
@@ -594,10 +617,36 @@ function startFreshCheck(){
   setInterval(checkFresh,5*60*1000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-_freshAt>2*60*1000) checkFresh(); });
 }
+function initMobileChrome(){
+  const gq=document.getElementById('gq'); if(gq&&window.innerWidth<=700) gq.placeholder='搜索地址 / 上级 / 备注';
+  const cut=document.getElementById('cut'); if(cut) cut.addEventListener('click',()=>cut.classList.toggle('open'));
+  const ids=['dsBanner','trackedIntro','regionIntro','snapIntro'];
+  const tn=document.querySelector('#view-tree .note'); if(tn) tn.id=tn.id||'treeIntro', ids.push(tn.id);
+  for(const id of ids){
+    const el=document.getElementById(id); if(!el||el.dataset.clamp) continue; el.dataset.clamp='1'; el.classList.add('clamp');
+    const b=document.createElement('button'); b.type='button'; b.className='clamp-btn'; b.textContent='展开 ▾';
+    b.onclick=()=>{ const o=el.classList.toggle('open'); b.textContent=o?'收起 ▴':'展开 ▾'; };
+    el.insertAdjacentElement('afterend',b);
+  }
+  const hd=document.querySelector('header'); let lastY=window.scrollY, tick=false;
+  window.addEventListener('scroll',()=>{
+    if(tick) return; tick=true;
+    requestAnimationFrame(()=>{
+      tick=false; const y=window.scrollY, dy=y-lastY;
+      if(window.innerWidth<=700){
+        const typing=document.activeElement&&/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+        if(y<hd.offsetHeight||typing||dy<-6) hd.classList.remove('hide');
+        else if(dy>6) hd.classList.add('hide');
+      } else hd.classList.remove('hide');
+      if(Math.abs(dy)>6||y<=0) lastY=y;
+    });
+  },{passive:true});
+}
 let _cw=0;
 window.addEventListener('resize',()=>{ clearTimeout(window._rzT); window._rzT=setTimeout(()=>{ const w=window.innerWidth; if(w===_cw) return; _cw=w; try{ if(typeof DB!=='undefined'&&DB&&view==='home') drawChart(); }catch(e){} },150); });
 _cw=window.innerWidth;
 async function init(){
+  initMobileChrome();
   applyTelegram();
   applyDS();
   syncThemeChrome(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light');
@@ -660,6 +709,7 @@ function showView(v){
   }
   else if(v==='settle'){ if(SETTLE) renderSettle(); loadSettle(); }
   else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
+  try{ const b=document.getElementById('nav-'+v), n=b.parentNode; if(n.scrollWidth>n.clientWidth) n.scrollTo({left:b.offsetLeft-(n.clientWidth-b.offsetWidth)/2,behavior:'smooth'}); }catch(e){}
   history.replaceState(null,'', v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':v==='tree'?'#tree':'#');
 }
 let searchTimer=null;
