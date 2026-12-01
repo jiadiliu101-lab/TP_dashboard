@@ -102,7 +102,9 @@ test('dashboard hides 网体图 except under 全部, loads tree.json, and keeps 
   assert.match(js, /TREE_TIMEOUT_MS = 20000/);
   assert.match(js, /indexedDB/);
   assert.match(js, /请检查网络后点击重试/);
-  assert.match(js, /DS === 'all'/);
+  assert.match(js, /currentDS/);
+  assert.match(js, /location\.search/);
+  assert.match(js, /currentDS\(\) === 'all'/);
   // 大区 restore from PR #25 must stay
   assert.match(html, /f\(x\.indepUsdt\)/);
   assert.match(html, /名单独立业绩/);
