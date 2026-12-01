@@ -22,7 +22,9 @@
     var q=new URLSearchParams(location.search).get('ds'),ds=(q==='new'||q==='old'||q==='all')?q:null;
     if(!ds){ var v=localStorage.getItem('tpDS'); ds=(v==='new'||v==='all')?v:'old'; }
     var b=ds==='new'?'v2/':ds==='all'?'all/':'';
-    window.__pre={core:fetch(b+'data-core.json').catch(function(){return null})};
+    window.__pre={core:fetch(b+'data-core.json').catch(function(){return null}),
+      notes:fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}).catch(function(){return null}),
+      cfg:fetch('/api/config?key=site',{cache:'no-cache'}).catch(function(){return null})};
     var h=location.hash.replace('#','');
     if(h===''||h==='tracked'||h==='notes'||h==='regions'||h==='daqu') window.__pre.rows=fetch(b+'rows.json').catch(function(){return null});
   }catch(e){}
@@ -371,7 +373,9 @@ const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['dire
 let SITECFG=null;
 async function loadSiteConfig(){
   if(window.__DB__) return;
-  try{const r=await fetch('/api/config?key=site',{cache:'no-cache'}); if(r.ok){const j=await r.json(); SITECFG=j.config||null;}}catch(e){SITECFG=null}
+  try{let r=null; const pc=window.__pre&&window.__pre.cfg; if(pc){ window.__pre.cfg=null; r=await pc; }
+    if(!r) r=await fetch('/api/config?key=site',{cache:'no-cache'});
+    if(r.ok){const j=await r.json(); SITECFG=j.config||null;}}catch(e){SITECFG=null}
 }
 function cfgList(defs, c){ // defs: [[key,label],...]; c: {order,hidden,labels}
   if(!c) return defs;
@@ -599,7 +603,8 @@ async function loadRegions(){
   return regionsP;
 }
 async function loadNotes(){
-  try{let r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok){applyNotes(NOTES); return;} const j=await r.json(); applyNotes(j.notes||j||{});}catch(e){applyNotes({})}
+  try{let r=null; const pn=window.__pre&&window.__pre.notes; if(pn){ window.__pre.notes=null; r=await pn; }
+    if(!r) r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok){applyNotes(NOTES); return;} const j=await r.json(); applyNotes(j.notes||j||{});}catch(e){applyNotes({})}
   if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
 }
 async function loadSnapIndex(){
@@ -661,7 +666,7 @@ async function init(){
     const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':(hash==='settle'&&DS==='all')?'settle':dv;
     const wantTree=dest==='tree'&&DS==='all';
     const rowsReady=wantTree?null:loadRows();
-    const txReady=wantTree?null:loadTx();
+    const txReady=wantTree?null:rowsReady.then(()=>loadTx());   // rows first: the 3 MB tx table no longer competes with the address table for bandwidth
     showView(dest);
     if(wantTree){
       if(window.NetworkTree) await NetworkTree.show();
