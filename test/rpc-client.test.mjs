@@ -58,3 +58,9 @@ test('router: 429 / timeout / null / bad batch each fall back once and flip the 
   R.resetRouter();
   assert.equal(R.freeActive(), false);
 });
+
+test('classify: pruned history is its own reason', () => {
+  assert.equal(R.classify(new Error('{"code":-32000,"message":"missing trie node abc (path )"}')), 'old_state');
+  assert.equal(R.classify(new Error('http429')), '429');
+  assert.equal(R.classify(new Error('{"code":-32602,"message":"Archive requests require a personal token"}')), 'old_state');
+});
