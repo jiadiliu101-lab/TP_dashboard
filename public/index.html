@@ -267,7 +267,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
-    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；标签显示在该地址所在的位置，并标出所属一级大区。二级/三级备注请写成「二级（谦哥）：张三」，页面显示为「张三（谦哥·二级）」；若括号里的一级与推荐树不符，会标「大区不符」，但不改变查询范围和结算数字。业绩列<strong>个人</strong>、<strong>伞下</strong>和<strong>小区</strong>。伞下含全部下级、不去重；小区业绩 = 伞下减去其下最近一层备注地址各自的（个人+伞下），同一套减法与独立业绩相同，本人个人已单列，故个人+小区=独立业绩。一条链上「顶层小区 + 下级各重点地址的独立业绩」等于顶层伞下。要看某个地址挂在谁下面，请用「网体图」。结算和大区数字不变。「自备注起新增」从首次写备注的时间起算。「今日」为北京时间当日 00:00 起、尚未定格的增量。已定格数字以结算页为准。新备注会在刷新本页后立刻入列。</div>
+    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；标签显示在该地址所在的位置，并标出所属一级大区。二级/三级备注请写成「二级（谦哥）：张三」，页面显示为「张三（谦哥·二级）」；若括号里的一级与推荐树不符，会标「大区不符」，但不改变查询范围和结算数字。业绩列<strong>个人</strong>、<strong>伞下</strong>、<strong>大区</strong>和<strong>小区</strong>。伞下含全部下级、不去重，且<strong>伞下 = 大区 + 小区</strong>。大区业绩 = 其下最近一层备注地址各自的（个人+伞下）之和；小区业绩 = 伞下减去大区。本人个人已单列，故个人+小区=独立业绩。一条链上「顶层小区 + 下级各重点地址的独立业绩」等于顶层伞下。要看某个地址挂在谁下面，请用「网体图」。结算和大区数字不变。「自备注起新增」从首次写备注的时间起算。「今日」为北京时间当日 00:00 起、尚未定格的增量。已定格数字以结算页为准。新备注会在刷新本页后立刻入列。</div>
   </section>
   <section class="box" id="teamBox" style="margin-top:12px">
     <h2>👥 团队流水
@@ -1384,6 +1384,7 @@ function trackedRows(){
     r.indepPendingUsdt=sub(x=>x.pendingUsdt||0);
     r.indepPendingTp=sub(x=>x.pendingTp||0);
     r.xiaoquUsdt=rnd((r.indepUsdt||0)-(r.personalUsdt||0));
+    r.daquUsdt=rnd((r.teamUsdt||0)-(r.xiaoquUsdt||0));
     r.indepDay={
       usdt:sub(x=>x.day?.usdt||0),
       wd:sub(x=>x.day?.wd||0),
@@ -1452,8 +1453,8 @@ function sortNotedTree(rows, ref){
 }
 function deductedNote(x){
   const ch=x.notedChildren||[];
-  if(!ch.length) return '下层无重点地址，小区等于伞下（不含本人个人）';
-  return '伞下已扣除 '+ch.map(c=>c.note||c.address.slice(0,10)).join('、')+' 的个人+伞下';
+  if(!ch.length) return '下层无重点地址，大区为 0，小区等于伞下（不含本人个人）';
+  return '大区 = '+ch.map(c=>c.note||c.address.slice(0,10)).join('、')+' 的个人+伞下；小区 = 伞下 − 大区';
 }
 function renderTracked(){
   if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
@@ -1469,7 +1470,7 @@ function renderTracked(){
   const lastFrozen=(SNAPIDX||[]).map(d=>d.date).filter(Boolean).sort().at(-1);
   const period=`累计截至北京时间 ${cut?TBJ(cut):'—'}；已定格至 ${lastFrozen||'—'}。「今日」为北京时间当日 00:00 起（尚未定格）。`;
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th><th>自备注起新增</th><th>待领取</th></tr></thead>';
+  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th><th>自备注起新增</th><th>待领取</th></tr></thead>';
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     const l1=x.l1Name?`<span class="seg ${x.l1Self?'seg-tp':''}" title="一级大区">${esc(x.l1Name)}${x.l1Self?'（本地址）':''}</span>`:'<span class="mut">未归属大区</span>';
@@ -1477,6 +1478,7 @@ function renderTracked(){
       <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta"><span class="who">${esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.note):x.note)} ${l1} <span class="edit" onclick="editNote('${x.address}')">✎</span></span>${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
       <td class="num">${f(x.personalUsdt)}</td>
       <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div></td>
+      <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}</td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
       <td class="num">${x.since?f(x.since.usdt):'—'}</td>
@@ -1488,7 +1490,7 @@ function renderTracked(){
 function trackedExportRows(){
   return trackedRows().map(r=>({
     note:r.note, address:r.address, l1Name:r.l1Name||'',
-    personalUsdt:r.personalUsdt, teamUsdt:r.teamUsdt, xiaoquUsdt:r.xiaoquUsdt, teamCount:r.teamCount,
+    personalUsdt:r.personalUsdt, teamUsdt:r.teamUsdt, daquUsdt:r.daquUsdt, xiaoquUsdt:r.xiaoquUsdt, teamCount:r.teamCount,
     'day.usdt':r.day.usdt, 'day.binds':r.day.binds,
     wdCum:r.wdCum, 'day.wd':r.day.wd,
     pendingUsdt:r.pendingUsdt, pendingTp:r.pendingTp,
@@ -1496,7 +1498,7 @@ function trackedExportRows(){
     createdAt:r.createdAt?TBJ(r.createdAt):''
   }));
 }
-const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计提现'],['day.wd','今日提现'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
+const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计提现'],['day.wd','今日提现'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
 function exportTrackedCsv(){
   const cols=TRACKED_EXPORT_COLS;
   const rows=trackedExportRows();
