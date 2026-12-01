@@ -74,7 +74,7 @@ export async function onRequestGet({request, env}) {
   if (!isDate(to)) to = today;
   if (!isDate(from)) from = addDays(to, -1);
   if (from > to) [from, to] = [to, from];
-  if (from < SETTLE_FIRST_DAY) from = SETTLE_FIRST_DAY; // earlier locked days stay in KV, excluded from the response
+  if (from < SETTLE_FIRST_DAY) from = SETTLE_FIRST_DAY;
   const dates = []; for (let d = to; d >= from && dates.length < 62; d = addDays(d, -1)) dates.push(d);
   const gen = await generate(env, GEN_PER_REQUEST, new Set(dates));
   const days = {}, payouts = {};
