@@ -202,7 +202,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <div id="view-settle" class="view">
   <section class="box">
     <h2>结算</h2>
-    <div class="note">第一次结算为北京时间 2026-11-27 00:00:00 至 2026-11-30 23:59:59 合计（含旧合约+新合约的全部数据）。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天北京时间 00:00（前一北京日已定格后）会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。所有结算时间均为北京时间。需要截图时请自己截。</div>
+    <div class="note">第一次结算为北京时间 2026-11-27 00:00:00 至 2026-11-30 23:59:59 合计。结算只统计绑定合约入金（每笔 1000U，旧合约+新合约），含本人购买和未另作备注的伞下购买，并扣除其下其他备注地址的部分；10/50/100 认购不计入。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天北京时间 00:00（前一北京日已定格后）会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。所有结算时间均为北京时间。需要截图时请自己截。</div>
     <div class="mut" id="settleStatus"></div>
   </section>
   <div id="settleTotalBox"></div>
@@ -1055,7 +1055,7 @@ function renderSettle(){
     return;
   }
   const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算', cum.rows, cum.tot);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot);
   if(sel){
     const prev=sel.value;
     sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
@@ -1074,8 +1074,8 @@ function renderSettleDay(){
   const isFirst=cur.value===SETTLE_FIRST+':'+SETTLE_FIRST_END || (cur.dates.length>1);
   const title=isFirst?('第一次结算 · '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'（北京时间）'):('TP 每日结算 · '+cur.dates[0]+'（北京时间）');
   const sub=isFirst
-    ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算')
-    : '北京时间 00:00:00 至 23:59:59 已定格 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算';
+    ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算')
+    : '北京时间 00:00:00 至 23:59:59 已定格 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算';
   box.innerHTML=settleCard(title, sub, cum.rows, cum.tot);
 }
 
