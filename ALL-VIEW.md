@@ -36,6 +36,6 @@ Missing files: `buildAllView()` writes `site/404.html`. Before this, Pages serve
 GitHub Actions workflow: make sure `merge-all.mjs` is in the repo, and that the v2 dataset is available at the path given by `TP_V2_SITE` (or the default) before `buildSite()` runs. Standalone rebuild: `node merge-all.mjs`.
 
 ## Front end (public/index.html)
-Third switch button 「全部」 (`?ds=all`, remembered in localStorage `tpDS`), BASE `all/`, banner with the rule and both cutoffs (UTC+7). 旧合约 / 新合约 views unchanged.
+Third switch button 「全部」 (`?ds=all`, remembered in localStorage `tpDS`), BASE `all/`, banner with the rule and both cutoffs (北京时间 UTC+8). 旧合约 / 新合约 views unchanged.
 
 Backup of the pre-change files: /workspace/tp-archive/pre-all-view-20261130-154432/

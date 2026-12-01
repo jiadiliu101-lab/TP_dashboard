@@ -21,7 +21,8 @@ const OUT = path.join(DIR, 'site/all');
 const V2_FIRST_DAY = '2026-11-30'; // new contracts deployed 2026-11-30 04:59 UTC+7; earlier Beijing days have no v2 activity
 const MIGRATED = new Set(['bind_migrated', 'sub_migrated', 'node_migrated']);
 const R6 = x => +Number(x || 0).toFixed(6);
-const fmtT = ts => ts ? new Date((ts + 7 * 3600) * 1000).toISOString().replace('T', ' ').slice(0, 19) : '';
+const fmtT = ts => ts ? new Date((ts + 8 * 3600) * 1000).toISOString().replace('T', ' ').slice(0, 19) : '';
+const fmtBK = ts => ts ? new Date((ts + 7 * 3600) * 1000).toISOString().replace('T', ' ').slice(0, 19) : '';
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const sumN = (...v) => v.every(x => x == null) ? null : R6(v.reduce((s, x) => s + (Number(x) || 0), 0));
 
@@ -110,9 +111,8 @@ export function mergeDbs(oldDb, newDb) {
     }
     return Object.values(m).map(d => { for (const k in d) if (typeof d[k] === 'number') d[k] = R6(d[k]); return d; }).sort((a, b) => a.period < b.period ? -1 : 1);
   };
-  const dayBK = ts => new Date((ts + 7 * 3600) * 1000).toISOString().slice(0, 10);
-  const hourBK = ts => new Date((ts + 7 * 3600) * 1000).toISOString().slice(0, 13).replace('T', ' ') + ':00';
   const dayBJ = ts => new Date((ts + 8 * 3600) * 1000).toISOString().slice(0, 10);
+  const hourBJ = ts => new Date((ts + 8 * 3600) * 1000).toISOString().slice(0, 13).replace('T', ' ') + ':00';
 
   const sum = (f) => tx.filter(f).reduce((s, t) => s + t.amount, 0);
   const cnt = (f) => tx.filter(f).length;
@@ -135,8 +135,8 @@ export function mergeDbs(oldDb, newDb) {
     buyOrderStats,
     rule: '全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算',
     dataCutBlock: Math.min(so.dataCutBlock, sn.dataCutBlock), dataCutTime: cutTime,
-    oldCut: {block: so.dataCutBlock, time: so.dataCutTime, timeUtc7: fmtT(so.dataCutTime)},
-    newCut: {block: sn.dataCutBlock, time: sn.dataCutTime, timeUtc7: fmtT(sn.dataCutTime)},
+    oldCut: {block: so.dataCutBlock, time: so.dataCutTime, timeUtc8: fmtT(so.dataCutTime), timeUtc7: fmtBK(so.dataCutTime)},
+    newCut: {block: sn.dataCutBlock, time: sn.dataCutTime, timeUtc8: fmtT(sn.dataCutTime), timeUtc7: fmtBK(sn.dataCutTime)},
     startBlock: so.startBlock,
     subUsdt: sum(t => t.type === 'subscribe'), subCount: cnt(t => t.type === 'subscribe'), subscribers: rows.filter(r => r.personalSubUsdt > 0).length,
     nodeUsdt: sum(t => t.type === 'node'), nodeCount: cnt(t => t.type === 'node'),
@@ -188,19 +188,19 @@ export function mergeDbs(oldDb, newDb) {
   }
 
   const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, buyOrders, tx,
-    daily: bucket(dayBK), hourly: bucket(hourBK), todayBeijing, dailyBeijing: bucket(dayBJ)};
+    daily: bucket(dayBJ), hourly: bucket(hourBJ), todayBeijing, dailyBeijing: bucket(dayBJ)};
   attachRegions(out);
   return out;
 }
 
 const csvAoa = aoa => '\ufeff' + aoa.map(r => r.map(v => { v = String(v ?? ''); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(',')).join('\n');
-const TX_COLS = [['time', '时间(UTC+7)', fmtT], ['csCn', '合约'], ['typeCn', '类型'], ['address', '地址'], ['amount', '数量'], ['token', '币种'], ['orderId', '订单号'], ['usdtAmount', '成交USDT'], ['refundUsdt', '取消退款USDT'], ['byAdmin', '管理员取消'], ['from', '来源合约'], ['counterparty', '上级/对手方'], ['block', '区块'], ['tx', '交易哈希']];
+const TX_COLS = [['time', '时间(北京时间 UTC+8)', fmtT], ['csCn', '合约'], ['typeCn', '类型'], ['address', '地址'], ['amount', '数量'], ['token', '币种'], ['orderId', '订单号'], ['usdtAmount', '成交USDT'], ['refundUsdt', '取消退款USDT'], ['byAdmin', '管理员取消'], ['from', '来源合约'], ['counterparty', '上级/对手方'], ['block', '区块'], ['tx', '交易哈希']];
 const txAoa = txs => [TX_COLS.map(c => c[1]), ...txs.map(t => TX_COLS.map(([k, , f]) => f ? f(t[k]) : (t[k] ?? '')))];
 
 function headAoa(s) {
   return [['全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算'],
-    ['旧合约数据截止(UTC+7)', s.oldCut.timeUtc7, '区块', s.oldCut.block],
-    ['新合约数据截止(UTC+7)', s.newCut.timeUtc7, '区块', s.newCut.block],
+    ['旧合约数据截止(北京时间 UTC+8)', s.oldCut.timeUtc8, '区块', s.oldCut.block],
+    ['新合约数据截止(北京时间 UTC+8)', s.newCut.timeUtc8, '区块', s.newCut.block],
     ['旧合约总业绩USDT', s.parts.old.totalUsdt], ['新合约真实新增业绩USDT', s.parts.new.totalUsdt], ['合并总业绩USDT', s.totalUsdt],
     ['未计入的迁移导入', `绑定 ${s.migrationExcluded.binds ?? '-'} 个，认购 ${s.migrationExcluded.subs ?? '-'} 笔 ${s.migrationExcluded.subUsdt ?? '-'}U，1000U节点 ${s.migrationExcluded.nodes ?? '-'} 个`], []];
 }
