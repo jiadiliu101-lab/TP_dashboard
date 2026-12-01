@@ -217,6 +217,7 @@ export function computeTracked({notes, rows, children, tx, regionRows, root, day
     };
     r.selfTeamRegs = teamRegs(r);
     r.indepUsdt = sub('selfTeamUsdt');
+    r.xiaoquUsdt = num((Number(r.indepUsdt) || 0) - (Number(r.personalUsdt) || 0));
     r.indepRegs = teamRegs(r) - kidsNoted.reduce((s, a) => s + teamRegs(byNoted.get(a)), 0);
     r.indepWithdraw = sub('withdrawCum');
     r.indepTp = sub('tpCum', 6);

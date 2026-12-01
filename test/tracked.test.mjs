@@ -71,6 +71,12 @@ test('independent figures subtract only maximal noted descendants, not the full 
   assert.equal(m['根'].indepUsdt, 50);
   assert.equal(m['B'].indepUsdt, 40);
   assert.equal(m['C'].indepUsdt, 20);
+  // 小区 = 伞下 − 下层最近备注地址的（个人+伞下）= 独立 − 个人
+  assert.equal(m['根'].xiaoquUsdt, 40);
+  assert.equal(m['B'].xiaoquUsdt, 35);
+  assert.equal(m['C'].xiaoquUsdt, 12);
+  assert.equal(m['根'].xiaoquUsdt + m['B'].indepUsdt + m['C'].indepUsdt, m['根'].teamUsdt);
+  assert.equal(m['根'].personalUsdt + m['根'].xiaoquUsdt, m['根'].indepUsdt);
   // regs: A 1+10=11, B 1+3=4, C 1+2=3 → indep A = 4
   assert.equal(m['根'].selfTeamRegs, 11);
   assert.equal(m['根'].indepRegs, 4);
@@ -117,6 +123,11 @@ test('spine of noted addresses: each subtracts only the next noted child; leaf e
   assert.equal(m['薛总'].indepUsdt, 16200);
   assert.equal(m['OWEN'].indepUsdt, 7450);
   assert.equal(m['OWEN'].indepUsdt, m['OWEN'].selfTeamUsdt);
+  assert.equal(m['山河股东号'].xiaoquUsdt, 5000);
+  assert.equal(m['薛总股东号'].xiaoquUsdt, 6000);
+  assert.equal(m['OWEN'].xiaoquUsdt, 7450);
+  const chainXq = ['山河股东号','薛总股东号','谦哥','船长','赵姐','薛总','OWEN'].reduce((s,k)=>s+m[k].xiaoquUsdt,0);
+  assert.equal(chainXq, m['山河股东号'].teamUsdt);
   assert.equal(m['OWEN'].indepRegs, 1 + 641);
   // 山河 regs 1782 minus 薛总股东号 1281 = 501
   assert.equal(m['山河股东号'].indepRegs, (1 + 1781) - (1 + 1280));
@@ -126,4 +137,15 @@ test('teamRegs counts self only when bound', () => {
   assert.equal(teamRegs({bound: true, teamCount: 5}), 6);
   assert.equal(teamRegs({bound: false, teamCount: 5}), 5);
   assert.equal(teamRegs(null), 0);
+});
+
+import fs from 'fs';
+test('重点地址 table shows 小区业绩 next to 伞下 and leaves 大区 indep cards alone', () => {
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  assert.match(html, /小区业绩<div class="mut">去重<\/div>/);
+  assert.match(html, /f\(x\.xiaoquUsdt\)/);
+  assert.match(html, /f\(x\.teamUsdt\)/);
+  assert.match(html, /f\(x\.indepUsdt\)/); // 大区 cards still use indepUsdt
+  assert.match(html, /名单独立业绩/);
+  assert.equal(html.includes('本段名单地址个人合计'), false);
 });
