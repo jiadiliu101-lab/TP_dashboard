@@ -139,11 +139,25 @@
   let idx = null, idxKey = '', hitAddr = '', painted = false;
   let treeRows = null, treeGeneratedAt = 0, treeP = null;
 
+  // index.html uses `const DS`/`const BASE`, which are not window properties.
+  // Read the query (and the same localStorage fallback) so 全部 is detected
+  // even when window.DS is undefined.
+  function currentDS() {
+    if (g.DS === 'new' || g.DS === 'old' || g.DS === 'all') return g.DS;
+    try {
+      const q = new URLSearchParams((g.location && g.location.search) || '').get('ds');
+      if (q === 'new' || q === 'old' || q === 'all') return q;
+      const v = g.localStorage && g.localStorage.getItem('tpDS');
+      return (v === 'new' || v === 'all') ? v : 'old';
+    } catch (e) { return 'old'; }
+  }
   function treeAllowed() {
-    return g.DS === 'all';
+    return currentDS() === 'all';
   }
   function treeBase() {
-    return g.BASE || 'all/';
+    if (typeof g.BASE === 'string') return g.BASE;
+    const ds = currentDS();
+    return ds === 'new' ? 'v2/' : ds === 'all' ? 'all/' : '';
   }
   function expectedGeneratedAt() {
     return (g.DB && g.DB.generatedAt) || 0;

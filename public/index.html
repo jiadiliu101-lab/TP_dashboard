@@ -405,6 +405,7 @@ function applyTelegram(){
 // 'all' (/all/*) = 旧合约 + 新合约真实新增 merged by merge-all.mjs (migration imports counted once).
 const DS=(()=>{const q=new URLSearchParams(location.search).get('ds');if(q==='new'||q==='old'||q==='all')return q;try{const v=localStorage.getItem('tpDS');return v==='new'||v==='all'?v:'old'}catch(e){return 'old'}})();
 const BASE=DS==='new'?'v2/':DS==='all'?'all/':'';
+window.DS=DS;window.BASE=BASE;
 // Frozen snapshots: root /snapshots/* now carries the 全部数据 copy (read by the Telegram bot); the 旧合约 view reads its own copy at /old/snapshots/*.
 const SNAPBASE=DS==='old'?'old/':BASE;
 const DS_CN=DS==='new'?'新合约':DS==='all'?'全部数据':'旧合约';
