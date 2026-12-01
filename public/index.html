@@ -218,7 +218,7 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
-    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可）。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。新备注会在刷新本页后立刻入列。</div>
+    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。新备注会在刷新本页后立刻入列。</div>
   </section>
   <section class="box" id="teamBox" style="margin-top:12px">
     <h2>👥 团队流水
@@ -928,8 +928,11 @@ async function loadSettle(){
   }
 }
 function settleDayRows(rec){
-  const rows=(rec.rows||[]).filter(r=>r.region==='tp'||r.region==='moore');
-  return rows.sort((a,b)=>(Number(b.pay)||0)-(Number(a.pay)||0) || String(a.note||'').localeCompare(String(b.note||''),'zh'));
+  const rows=(rec.rows||[]).filter(r=>r.region==='tp'||r.region==='moore').map(r=>{
+    const cur=(SETTLE&&SETTLE.current&&SETTLE.current[r.address])||{};
+    return {...r, createdAt:cur.createdAt||r.createdAt||0, selfTeam:Number(r.selfTeam)||0};
+  });
+  return sortNotedTree(rows, referrerMap());
 }
 function renderSettle(){
   const box=document.getElementById('settleBox'); if(!box||!SETTLE) return;
@@ -940,7 +943,7 @@ function renderSettle(){
     const rows=settleDayRows(rec);
     const tot=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
     const body=rows.length
-      ? rows.map(r=>`<tr><td class="nm">${esc(r.note||'')}</td><td>${stM(r.indep)}</td><td>${stM(r.pay)}</td></tr>`).join('')
+      ? rows.map(r=>`<tr><td class="nm" style="padding-left:${8+(r.treeDepth||0)*16}px">${esc(r.note||'')}</td><td>${stM(r.indep)}</td><td>${stM(r.pay)}</td></tr>`).join('')
         + `<tr class="tot"><td>合计</td><td>${stM(tot.indep)}</td><td>${stM(tot.pay)}</td></tr>`
       : '<tr><td class="empty" colspan="3">当日暂无应结算记录</td></tr>';
     return `<section class="settle-day"><h3>TP 每日结算 · ${esc(d)}</h3><div class="sub">北京时间 00:00–24:00 已定格 · 只计 TP团队、Moore团队</div>
@@ -1142,8 +1145,55 @@ function trackedRows(){
     };
   }
   const shown=rows.filter(x=>!q || x.note.toLowerCase().includes(q) || x.address.includes(q) || (x.region||'').toLowerCase().includes(q));
-  shown.sort((a,b)=>b.selfTeam-a.selfTeam || a.note.localeCompare(b.note,'zh'));
-  return shown;
+  return sortNotedTree(shown, referrerMap());
+}
+function referrerMap(){
+  const ref=new Map();
+  for(const r of (DB.rows||[])){
+    const a=String(r.address||'').toLowerCase(), p=String(r.referrer||'').toLowerCase();
+    if(a&&p) ref.set(a,p);
+  }
+  return ref;
+}
+function notedUpline(addr, notedSet, ref){
+  let x=ref.get(addr), g=0, seen=new Set();
+  while(x&&g++<20000&&!seen.has(x)){ if(notedSet.has(x)) return x; seen.add(x); x=ref.get(x); }
+  return null;
+}
+/** Depth-first among a noted set: upline first, each node's downlines immediately below; siblings by 个人+伞下 desc, then 备注时间, then address. */
+function sortNotedTree(rows, ref){
+  const lc=a=>String(a||'').toLowerCase();
+  const by=new Map();
+  for(const r of rows||[]){ const a=lc(r.address); if(a) by.set(a,{...r, address:a}); }
+  const notedSet=new Set(by.keys());
+  const children={};
+  const roots=[];
+  for(const a of notedSet){
+    const p=notedUpline(a, notedSet, ref||new Map());
+    if(p) (children[p]??=[]).push(a);
+    else roots.push(a);
+  }
+  const cmp=(a,b)=>{
+    const ra=by.get(a), rb=by.get(b);
+    const va=Number(ra&&ra.selfTeam)||0, vb=Number(rb&&rb.selfTeam)||0;
+    if(vb!==va) return vb-va;
+    const ca=Number(ra&&ra.createdAt)||0, cb=Number(rb&&rb.createdAt)||0;
+    if(ca!==cb) return ca-cb;
+    return a.localeCompare(b);
+  };
+  roots.sort(cmp);
+  for(const k of Object.keys(children)) children[k].sort(cmp);
+  const out=[], seen=new Set();
+  const walk=(a,depth)=>{
+    if(seen.has(a)) return;
+    seen.add(a);
+    const row=by.get(a);
+    if(row){ row.treeDepth=depth; out.push(row); }
+    for(const c of (children[a]||[])) walk(c, depth+1);
+  };
+  for(const a of roots) walk(a,0);
+  for(const r of by.values()){ if(!seen.has(r.address)){ r.treeDepth=0; out.push(r);} }
+  return out;
 }
 function deductedNote(x){
   const ch=x.notedChildren||[];
@@ -1161,7 +1211,7 @@ function renderTracked(){
     return;
   }
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  box.innerHTML=rows.map(x=>`<section class="box" style="margin-top:12px">
+  box.innerHTML=rows.map(x=>`<section class="box" style="margin-top:12px;margin-left:${(x.treeDepth||0)*20}px">
     <h2 style="margin-top:0">${esc(x.note)} <span class="a">${AL(x.address)}</span> <span class="seg ${segClass(x.region)}">${esc(x.region)}</span> <span class="edit" onclick="editNote('${x.address}')">✎</span></h2>
     <div class="grid2">
       <div class="kv"><span class="mut">伞下累计业绩（个人+伞下）</span><b>${f(x.selfTeam)}</b><div class="mut">伞下人数 ${f(x.teamCount,0)}</div></div>
