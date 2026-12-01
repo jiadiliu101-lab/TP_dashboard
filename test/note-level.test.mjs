@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   parseNoteLabel, isLowerLevelLabel, isFirstLevelLabel, formatNoteDisplay,
-  noteBaseName, parentMismatchWarning, nearestFirstLevelAncestor, noteParentWarning,
+  noteBaseName, parentMismatchWarning, nearestFirstLevelAncestor, firstLevelRegionOf, noteParentWarning,
 } from '../lib/note-level.mjs';
 
 test('structured 二级/三级 notes parse parent and name; colon and paren variants', () => {
@@ -72,4 +72,22 @@ test('parent mismatch warning uses nearest first-level ancestor on the referral 
   assert.equal(parentMismatchWarning('谦哥', ''), '大区不符：未找到一级上级');
   const orphanNotes = { '0xz': '二级（谦哥）：孤' };
   assert.equal(noteParentWarning('0xz', orphanNotes['0xz'], (a) => orphanNotes[a] || '', () => ''), '大区不符：未找到一级上级');
+});
+
+test('firstLevelRegionOf is self when the address is a 一级 label, else the nearest 一级 ancestor', () => {
+  const notes = {
+    '0xa': '谦哥',
+    '0xb': '二级（谦哥）：张三',
+    '0xc': '',
+    '0xd': '薛总股东号',
+  };
+  const ref = { '0xa': '0x0', '0xb': '0xa', '0xc': '0xb', '0xd': '0x0', '0x0': null };
+  const noteOf = (a) => notes[a] || '';
+  const referrerOf = (a) => ref[a] || '';
+  assert.deepEqual(firstLevelRegionOf('0xa', noteOf, referrerOf), { address: '0xa', note: '谦哥' });
+  assert.deepEqual(firstLevelRegionOf('0xb', noteOf, referrerOf), { address: '0xa', note: '谦哥' });
+  assert.deepEqual(firstLevelRegionOf('0xc', noteOf, referrerOf), { address: '0xa', note: '谦哥' });
+  assert.deepEqual(firstLevelRegionOf('0xd', noteOf, referrerOf), { address: '0xd', note: '薛总股东号' });
+  assert.equal(firstLevelRegionOf('0x0', noteOf, referrerOf), null);
+  assert.equal(firstLevelRegionOf('0xorphan', noteOf, referrerOf), null);
 });

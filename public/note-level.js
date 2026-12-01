@@ -93,6 +93,15 @@ function nearestFirstLevelAncestor(addr, noteOf, referrerOf) {
   return null;
 }
 
+
+function firstLevelRegionOf(addr, noteOf, referrerOf) {
+  const a = String(addr || "").toLowerCase();
+  if (!a) return null;
+  const mine = noteOf(a);
+  if (isFirstLevelLabel(mine)) return { address: a, note: String(mine).trim() };
+  return nearestFirstLevelAncestor(a, noteOf, referrerOf);
+}
+
 function noteParentWarning(addr, raw, noteOf, referrerOf) {
   const p = parseNoteLabel(raw);
   if (!p || !p.claimedParent) return "";
@@ -108,5 +117,6 @@ g.noteBaseName = noteBaseName;
 g.normNoteName = normNoteName;
 g.parentMismatchWarning = parentMismatchWarning;
 g.nearestFirstLevelAncestor = nearestFirstLevelAncestor;
+g.firstLevelRegionOf = firstLevelRegionOf;
 g.noteParentWarning = noteParentWarning;
 })(typeof window !== "undefined" ? window : globalThis);
