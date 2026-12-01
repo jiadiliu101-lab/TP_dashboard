@@ -126,3 +126,29 @@ test('deep tree layout caps indent, badges levels, and searches from the hit as 
   assert.match(html, /f\(x\.indepUsdt\)/);
   assert.match(html, /xiaoquUsdt/);
 });
+
+test('tree nodes read live /api/notes (not tree.json) and share the ✎ editor', () => {
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  const js = fs.readFileSync('public/network-tree.js', 'utf8');
+  const payload = fs.readFileSync('lib/tree-payload.mjs', 'utf8');
+  // tree.json stays slim: no baked-in notes
+  assert.match(payload, /TREE_FIELDS/);
+  assert.equal(/\bnote\b/.test(payload.split('TREE_FIELDS')[1].split(']')[0]), false);
+  // same NOTES source as 重点地址 / 标签
+  assert.match(html, /function applyNotes/);
+  assert.match(html, /window\.NOTES\s*=\s*NOTES/);
+  assert.match(html, /function noteOf\(/);
+  assert.match(html, /fetch\('\/api\/notes'/);
+  assert.match(html, /NetworkTree\.refreshNotes/);
+  assert.match(js, /function noteText/);
+  assert.match(js, /function liveNotes/);
+  assert.match(js, /g\.noteOf/);
+  assert.match(js, /g\.NOTES/);
+  assert.match(js, /function refreshNotes/);
+  assert.match(js, /data-act="edit"/);
+  assert.match(js, /g\.editNote/);
+  // 大区 / 结算数字 not touched by this note-sync fix
+  assert.match(html, /f\(x\.indepUsdt\)/);
+  assert.match(html, /名单独立业绩/);
+  assert.equal(html.includes('本段名单地址个人合计'), false);
+});
