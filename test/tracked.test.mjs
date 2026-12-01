@@ -75,6 +75,10 @@ test('independent figures subtract only maximal noted descendants, not the full 
   assert.equal(m['根'].xiaoquUsdt, 40);
   assert.equal(m['B'].xiaoquUsdt, 35);
   assert.equal(m['C'].xiaoquUsdt, 12);
+  assert.equal(m['根'].daquUsdt, 60);
+  assert.equal(m['B'].daquUsdt, 0);
+  assert.equal(m['C'].daquUsdt, 0);
+  assert.equal(m['根'].daquUsdt + m['根'].xiaoquUsdt, m['根'].teamUsdt);
   assert.equal(m['根'].xiaoquUsdt + m['B'].indepUsdt + m['C'].indepUsdt, m['根'].teamUsdt);
   assert.equal(m['根'].personalUsdt + m['根'].xiaoquUsdt, m['根'].indepUsdt);
   // regs: A 1+10=11, B 1+3=4, C 1+2=3 → indep A = 4
@@ -126,6 +130,9 @@ test('spine of noted addresses: each subtracts only the next noted child; leaf e
   assert.equal(m['山河股东号'].xiaoquUsdt, 5000);
   assert.equal(m['薛总股东号'].xiaoquUsdt, 6000);
   assert.equal(m['OWEN'].xiaoquUsdt, 7450);
+  assert.equal(m['山河股东号'].daquUsdt + m['山河股东号'].xiaoquUsdt, m['山河股东号'].teamUsdt);
+  assert.equal(m['薛总股东号'].daquUsdt + m['薛总股东号'].xiaoquUsdt, m['薛总股东号'].teamUsdt);
+  assert.equal(m['OWEN'].daquUsdt, 0);
   const chainXq = ['山河股东号','薛总股东号','谦哥','船长','赵姐','薛总','OWEN'].reduce((s,k)=>s+m[k].xiaoquUsdt,0);
   assert.equal(chainXq, m['山河股东号'].teamUsdt);
   assert.equal(m['OWEN'].indepRegs, 1 + 641);
@@ -140,12 +147,14 @@ test('teamRegs counts self only when bound', () => {
 });
 
 import fs from 'fs';
-test('重点地址 table shows 小区业绩 next to 伞下 and leaves 大区 indep cards alone', () => {
+test('重点地址 table shows 大区 and 小区 next to 伞下 and leaves 大区页 indep cards alone', () => {
   const html = fs.readFileSync('public/index.html', 'utf8');
-  assert.match(html, /小区业绩<div class="mut">去重<\/div>/);
+  assert.match(html, /伞下<div class="mut">累计<\/div><\/th><th>大区业绩<div class="mut">下级重点<\/div><\/th><th>小区业绩<div class="mut">去重<\/div>/);
+  assert.match(html, /f\(x\.daquUsdt\)/);
   assert.match(html, /f\(x\.xiaoquUsdt\)/);
   assert.match(html, /f\(x\.teamUsdt\)/);
-  assert.match(html, /f\(x\.indepUsdt\)/); // 大区 cards still use indepUsdt
+  assert.match(html, /伞下 = 大区 \+ 小区/);
+  assert.match(html, /f\(x\.indepUsdt\)/); // 大区页 cards still use indepUsdt
   assert.match(html, /名单独立业绩/);
   assert.equal(html.includes('本段名单地址个人合计'), false);
 });
