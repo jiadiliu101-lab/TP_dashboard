@@ -38,3 +38,7 @@ test('company region is computed but not in the paying total', () => {
   assert.equal(r.totals.paying.indep, 0);
   assert.equal(r.totals.company.pay, 0);
 });
+
+test('SETTLE_FIRST_DAY is 2026-11-30; earlier days are excluded by this config', () => {
+  assert.equal(SETTLE_FIRST_DAY, '2026-11-30');
+});

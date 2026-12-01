@@ -97,7 +97,9 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .seg-moore{background:var(--seg-moore-bg);color:var(--seg-moore-fg)}
 .seg-company{background:var(--seg-company-bg);color:var(--seg-company-fg)}
 #themeToggle{min-width:64px}
-#settleBox{display:flex;flex-direction:column;gap:14px;margin-top:12px;max-width:540px}
+#settleBox,#settleTotalBox{display:flex;flex-direction:column;gap:14px;margin-top:12px;max-width:540px}
+.settle-filter{margin-top:18px;max-width:540px}
+.settle-filter h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .settle-day{
   color:#e8eef8;
   background:linear-gradient(165deg,rgba(255,255,255,.09),rgba(255,255,255,.02) 42%,rgba(12,16,28,.8));
@@ -180,9 +182,13 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 
 <div id="view-settle" class="view">
   <section class="box">
-    <h2>每日结算</h2>
-    <div class="note">只结算 TP团队、Moore团队（公司账号不结算）。每天泰国时间 00:00，会把头一天（北京时间已定格）的结算加到下面，并通过 @Chat_061bot 以文字推送。需要截图时请自己截。</div>
+    <h2>结算</h2>
+    <div class="note">结算从 2026-11-30 起计。上方是从首日到最近已定格日的累计总额；下方可用日期筛选查看某一天。每天泰国时间 00:00 会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。只结算 TP团队、Moore团队（公司账号不结算）。需要截图时请自己截。</div>
     <div class="mut" id="settleStatus"></div>
+  </section>
+  <div id="settleTotalBox"></div>
+  <section class="box settle-filter">
+    <h2>按日查看 <select id="settleDate" onchange="renderSettleDay()"></select></h2>
   </section>
   <div id="settleBox"></div>
 </div>
@@ -902,7 +908,7 @@ async function renderSnapRegions(){
 }
 
 // ---- 结算（仅「全部」页）：按日数据框，无表格图片、无发放/导出按钮。记录来自 /api/settle（KV）。 ----
-const SETTLE_FIRST='2026-11-27';
+const SETTLE_FIRST='2026-11-30';
 let SETTLE=null, settleSeq=0;
 const stAddDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400e3).toISOString().slice(0,10);
 const stBjToday=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
@@ -923,9 +929,13 @@ async function loadSettle(){
     if(stat) stat.textContent='正在补生成锁定记录…';
   }
   if(seq===settleSeq && stat){
-    const n=(SETTLE && SETTLE.dates || []).filter(d=>SETTLE.days && SETTLE.days[d]).length;
-    stat.textContent=n?('已定格 '+n+' 天'):'暂无已定格结算';
+    const n=settleVisibleDates().length;
+    const last=n?settleVisibleDates()[n-1]:'';
+    stat.textContent=n?('已定格 '+n+' 天（从 '+SETTLE_FIRST+' 起'+(last?'，最近 '+last:'')+'）'):'暂无已定格结算';
   }
+}
+function settleVisibleDates(){
+  return (SETTLE&&SETTLE.dates||[]).filter(d=>d>=SETTLE_FIRST && SETTLE.days && SETTLE.days[d]).slice().sort();
 }
 function settleDayRows(rec){
   const rows=(rec.rows||[]).filter(r=>r.region==='tp'||r.region==='moore').map(r=>{
@@ -934,21 +944,72 @@ function settleDayRows(rec){
   });
   return sortNotedTree(rows, referrerMap());
 }
-function renderSettle(){
-  const box=document.getElementById('settleBox'); if(!box||!SETTLE) return;
-  const dates=(SETTLE.dates||[]).filter(d=>SETTLE.days && SETTLE.days[d]);
-  if(!dates.length){ box.innerHTML='<div class="mut">还没有已定格的结算。每天泰国时间 00:00 会把头一天加到这里。</div>'; return; }
-  box.innerHTML=dates.map(d=>{
+function settleCard(title, sub, rows, tot){
+  const body=rows.length
+    ? rows.map(r=>`<tr><td class="nm" style="padding-left:${8+(r.treeDepth||0)*16}px">${esc(r.note||'')}</td><td>${stM(r.indep)}</td><td>${stM(r.pay)}</td></tr>`).join('')
+      + `<tr class="tot"><td>合计</td><td>${stM(tot.indep)}</td><td>${stM(tot.pay)}</td></tr>`
+    : '<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
+  return `<section class="settle-day"><h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div>
+    <table><thead><tr><th>名字</th><th>独立业绩</th><th>应结算</th></tr></thead><tbody>${body}</tbody></table></section>`;
+}
+function settleCumulative(dates){
+  const by=new Map();
+  let indep=0, pay=0;
+  for(const d of dates){
     const rec=SETTLE.days[d];
-    const rows=settleDayRows(rec);
-    const tot=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
-    const body=rows.length
-      ? rows.map(r=>`<tr><td class="nm" style="padding-left:${8+(r.treeDepth||0)*16}px">${esc(r.note||'')}</td><td>${stM(r.indep)}</td><td>${stM(r.pay)}</td></tr>`).join('')
-        + `<tr class="tot"><td>合计</td><td>${stM(tot.indep)}</td><td>${stM(tot.pay)}</td></tr>`
-      : '<tr><td class="empty" colspan="3">当日暂无应结算记录</td></tr>';
-    return `<section class="settle-day"><h3>TP 每日结算 · ${esc(d)}</h3><div class="sub">北京时间 00:00–24:00 已定格 · 只计 TP团队、Moore团队</div>
-      <table><thead><tr><th>名字</th><th>独立业绩</th><th>应结算</th></tr></thead><tbody>${body}</tbody></table></section>`;
-  }).join('');
+    const t=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
+    indep+=Number(t.indep)||0; pay+=Number(t.pay)||0;
+    for(const r of rec.rows||[]){
+      if(r.region!=='tp'&&r.region!=='moore') continue;
+      const a=String(r.address||'').toLowerCase(); if(!a) continue;
+      const cur=by.get(a)||{address:a,note:'',region:r.region,indep:0,pay:0,selfTeam:0,createdAt:0};
+      cur.note=r.note||cur.note;
+      cur.region=r.region||cur.region;
+      cur.indep+=Number(r.indep)||0;
+      cur.pay+=Number(r.pay)||0;
+      if(r.selfTeam!=null) cur.selfTeam=Number(r.selfTeam)||0;
+      by.set(a,cur);
+    }
+  }
+  for(const [a,cur] of by){
+    const meta=(SETTLE.current&&SETTLE.current[a])||{};
+    cur.createdAt=meta.createdAt||cur.createdAt||0;
+    if(meta.note) cur.note=meta.note;
+  }
+  return {rows:sortNotedTree([...by.values()], referrerMap()), tot:{indep,pay}, from:dates[0], to:dates[dates.length-1]};
+}
+function renderSettle(){
+  const dates=settleVisibleDates();
+  const totalBox=document.getElementById('settleTotalBox');
+  const dayBox=document.getElementById('settleBox');
+  const sel=document.getElementById('settleDate');
+  if(!SETTLE) return;
+  if(!dates.length){
+    if(totalBox) totalBox.innerHTML='<div class="mut">还没有已定格的结算。每天泰国时间 00:00 会把头一天加到这里。</div>';
+    if(dayBox) dayBox.innerHTML='';
+    if(sel) sel.innerHTML='';
+    return;
+  }
+  const cum=settleCumulative(dates);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '从结算首日起至最近已定格日的合计 · 只计 TP团队、Moore团队', cum.rows, cum.tot);
+  if(sel){
+    const prev=sel.value;
+    const latest=dates[dates.length-1];
+    sel.innerHTML=dates.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
+    sel.value=dates.includes(prev)?prev:latest;
+  }
+  renderSettleDay();
+}
+function renderSettleDay(){
+  const box=document.getElementById('settleBox'); if(!box||!SETTLE) return;
+  const dates=settleVisibleDates();
+  const sel=document.getElementById('settleDate');
+  const d=(sel&&sel.value&&dates.includes(sel.value))?sel.value:(dates[dates.length-1]||'');
+  if(!d||!SETTLE.days[d]){ box.innerHTML=''; return; }
+  const rec=SETTLE.days[d];
+  const rows=settleDayRows(rec);
+  const tot=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
+  box.innerHTML=settleCard('TP 每日结算 · '+d, '北京时间 00:00–24:00 已定格 · 只计 TP团队、Moore团队', rows, tot);
 }
 
 // ---- 自动子备注：手动备注地址 X 的下级按层级自动显示 X1、X2…，遇到下级的手动备注即截断（该地址起用它自己的名字） ----
