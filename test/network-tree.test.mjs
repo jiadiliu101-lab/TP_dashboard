@@ -110,3 +110,19 @@ test('dashboard hides 网体图 except under 全部, loads tree.json, and keeps 
   assert.match(html, /名单独立业绩/);
   assert.equal(html.includes('本段名单地址个人合计'), false);
 });
+
+test('deep tree layout caps indent, badges levels, and searches from the hit as root', () => {
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  const js = fs.readFileSync('public/network-tree.js', 'utf8');
+  assert.match(html, /--vd/);
+  assert.match(html, /min-width:560px/);
+  assert.match(html, /white-space:nowrap/);
+  assert.equal(/var\(--d,0\) \* 18px/.test(html.replace(/table[\s\S]*?tracked/, '')), false);
+  assert.match(js, /MAX_INDENT = 8/);
+  assert.match(js, /function paintFocus/);
+  assert.match(js, /function visIndent/);
+  assert.match(js, /tree-lv/);
+  // 大区 / 重点地址 untouched by this layout fix
+  assert.match(html, /f\(x\.indepUsdt\)/);
+  assert.match(html, /xiaoquUsdt/);
+});
