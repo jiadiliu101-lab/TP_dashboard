@@ -15,6 +15,7 @@ import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
+import {copyPublicAssets} from './lib/public-assets.mjs';
 import {siteFigures, deployNeeded, writeRefreshMeta, readRefreshMeta} from './lib/pending-refresh.mjs';
 import {resetRpcStats, logRpcStats} from './lib/rpc-stats.mjs';
 
@@ -147,10 +148,8 @@ const HEADERS = `/*
 export function buildSite(db, snapInfo) {
   fs.mkdirSync('site/exports/snapshots', {recursive: true});
   fs.mkdirSync('site/snapshots', {recursive: true});
-  fs.copyFileSync('public/index.html', 'site/index.html');
-  // Bot-editable static assets (public/assets/*) → /assets/*. Stale files are removed.
-  fs.rmSync('site/assets', {recursive: true, force: true});
-  if (fs.existsSync('public/assets')) fs.cpSync('public/assets', 'site/assets', {recursive: true});
+  // index.html + public/*.js (note-level.js, network-tree.js, …) + assets
+  copyPublicAssets('site');
   writeDashboardSplit('site', db);
   fs.writeFileSync('site/summary.json', JSON.stringify({...db.summary, generatedAt: db.generatedAt, todayBeijing: db.todayBeijing, contracts: db.contracts}, null, 2));
   for (const f of ['addresses.csv', 'transactions.csv', 'daily.csv', 'tp_dashboard.xlsx', 'regions.csv', 'regions-today.csv', 'regions-segments.csv']) {
