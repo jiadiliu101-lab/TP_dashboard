@@ -149,7 +149,9 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 .tree-caret{width:22px;flex:0 0 22px;border:0;background:transparent;color:var(--fg);cursor:pointer;font-size:14px;line-height:1.6;padding:0;text-align:center}
 .tree-caret.tree-leaf{visibility:hidden}
 .tree-main{min-width:200px;flex:1 1 auto;overflow:hidden}
-.tree-who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-who{font-weight:600;display:flex;align-items:center;gap:6px;min-width:0}
+    .tree-who .tree-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+    .tree-who .edit{flex:0 0 auto}
 .tree-l1{font-size:11px;color:var(--mut);margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tree-l1.is-self{color:var(--acc);font-weight:600}
 .tree-addr{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace;white-space:nowrap}
@@ -286,7 +288,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <div id="view-tree" class="view">
   <section class="box">
     <h2>网体图 <span class="mut" id="treeStatus"></span></h2>
-    <div class="note">网体图只在上方选择<strong>全部</strong>时提供。这里按链上推荐关系展开<strong>全部地址</strong>（含尚未备注的伞下地址）。搜索时上级链显示在上方面包屑，树从该地址起展开直推（不再画出整条百层链）。点 ▸ 只加载该地址的直推下级；层级缩进最多约 8 层，更深用 L42 这样的标记，可横向滚动。大区/小区从树的结构就能看出来。每个节点显示它的备注（标签在它所在的位置）和所属<strong>一级大区</strong>（最近的一级备注，或本地址自己就是一级）。二级写成「二级（谦哥）：张三」显示为「张三（谦哥·二级）」，不符时标「大区不符」。业绩口径只有<strong>个人</strong>和<strong>伞下</strong>，没有独立业绩。时间按北京时间。结算数字不变。</div>
+    <div class="note">网体图只在上方选择<strong>全部</strong>时提供。这里按链上推荐关系展开<strong>全部地址</strong>（含尚未备注的伞下地址）。节点备注与「标签/重点地址」共用同一套 /api/notes（含现场编辑，不是打包快照）；点 ✎ 即可添加或修改，两边立刻同步。搜索时上级链显示在上方面包屑，树从该地址起展开直推（不再画出整条百层链）。点 ▸ 只加载该地址的直推下级；层级缩进最多约 8 层，更深用 L42 这样的标记，可横向滚动。大区/小区从树的结构就能看出来。每个节点显示它的备注（标签在它所在的位置）和所属<strong>一级大区</strong>（最近的一级备注，或本地址自己就是一级）。二级写成「二级（谦哥）：张三」显示为「张三（谦哥·二级）」，不符时标「大区不符」。业绩口径只有<strong>个人</strong>和<strong>伞下</strong>，没有独立业绩。时间按北京时间。结算数字不变。</div>
     <div class="tree-pins" id="treePins"></div>
     <div class="tree-path mut" id="treePath"></div>
   </section>
@@ -306,7 +308,14 @@ const TBJ=ts=>ts?new Date((ts+8*3600)*1000).toISOString().replace('T',' ').slice
 const sh=a=>a?a.slice(0,6)+'…'+a.slice(-4):'';
 const AL=a=>a?`<a href="#" onclick="go('${a}');return false" title="${a}">${sh(a)}</a>`:'—';
 const BS=h=>`<a href="https://bscscan.com/tx/${h}" target="_blank">${sh(h)}</a>`;
-const noteOf=a=>NOTES[a]?.note||NOTES[a.toLowerCase?.()]?.note||'';
+function noteOf(a){
+  a=String(a||'').toLowerCase();
+  const v=NOTES[a];
+  if(!v) return '';
+  return typeof v==='string'?v:(v.note||v.text||v.label||'');
+}
+function applyNotes(obj){ NOTES=obj||{}; window.NOTES=NOTES; window.noteOf=noteOf; }
+applyNotes(NOTES);
 const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人提现'],['teamWithdraw','伞下提现'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人1000U入金'],['bindTime','绑定时间']];
 
 // ---- Site config (/api/config?key=site), edited by the bot. Text only (textContent), never HTML. ----
@@ -517,7 +526,8 @@ async function loadRegions(){
   return regionsP;
 }
 async function loadNotes(){
-  try{let r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok) return; const j=await r.json(); NOTES=j.notes||j||{};}catch(e){NOTES={}}
+  try{let r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok){applyNotes(NOTES); return;} const j=await r.json(); applyNotes(j.notes||j||{});}catch(e){applyNotes({})}
+  if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
 }
 async function loadSnapIndex(){
   try{const j=await fetchJson(SNAPBASE+'snapshots/index.json'); SNAPIDX=j.days||[]; fillSnapDates(); fillRegionSnapDates();}catch(e){}
@@ -746,6 +756,7 @@ function getToken(){
   return t;
 }
 async function editNote(addr){
+  addr=String(addr||'').toLowerCase();
   const cur=noteOf(addr);
   const next=prompt(`为 ${addr} 填写备注（留空则删除）。二级/三级请写成「二级（谦哥）：张三」`, cur);
   if(next===null) return;
@@ -755,10 +766,12 @@ async function editNote(addr){
   if(!r.ok){ alert('保存失败：'+(await r.text())); return; }
   const j=await r.json();
   if(j.item) NOTES[addr]=j.item; else delete NOTES[addr];
+  window.NOTES=NOTES;
   renderAddr(); if(document.getElementById('qa').value.trim().toLowerCase()===addr) lookup();
   if(view==='snap') renderSnapTables();
   if(view==='regions') renderRegionTable();
-  if(view==='tracked') renderTracked();
+  if(view==='tracked'||document.getElementById('trackedList')) renderTracked();
+  if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
 }
 
 function fillSnapDates(){

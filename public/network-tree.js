@@ -305,9 +305,18 @@
     if (typeof g.sh === 'function') return g.sh(a);
     return a ? a.slice(0, 6) + '…' + a.slice(-4) : '';
   }
+  function liveNotes() {
+    return g.NOTES || {};
+  }
   function noteText(a) {
-    if (typeof g.noteOf === 'function') return g.noteOf(a) || '';
-    return '';
+    if (typeof g.noteOf === 'function') {
+      const n = g.noteOf(a);
+      if (n) return n;
+    }
+    const notes = liveNotes();
+    const v = notes[lc(a)] || notes[a];
+    if (!v) return '';
+    return typeof v === 'string' ? v : (v.note || v.text || v.label || '');
   }
   function displayNote(raw) {
     if (typeof g.formatNoteDisplay === 'function') return g.formatNoteDisplay(raw);
@@ -376,9 +385,6 @@
     const x = buildIdx();
     const row = x.by.get(addr) || {address: addr};
     const kids = directChildren(addr, x.kids, x.by);
-    const raw = noteText(addr);
-    const shown = raw ? displayNote(raw) : '';
-    const warn = raw ? warnText(addr, raw) : '';
     const personal = Number(row.personalUsdt) || 0;
     const team = Number(row.teamUsdt) || 0;
     const teamCount = Number(row.teamCount) || 0;
@@ -386,14 +392,7 @@
     const hasKids = kids.length > 0 || direct > 0;
     const open = expanded.has(addr);
     const title = bindTitle(row);
-    const who = shown ? esc(shown) : '<span class="mut">（无备注）</span>';
-    const warnH = warn ? ` <span class="note-warn" title="${esc(warn)}">${esc(warn)}</span>` : '';
-    const l1 = l1Region(addr);
-    const l1Name = l1RegionName(l1);
-    const l1Mine = !!(l1 && l1.address === addr);
-    const l1h = l1Name
-      ? `<div class="tree-l1${l1Mine?' is-self':''}">一级大区：${esc(l1Name)}${l1Mine?'（本地址）':''}</div>`
-      : '<div class="tree-l1 mut">一级大区：未归属</div>';
+    const l1h = l1Inner(addr);
     const caret = hasKids
       ? `<button type="button" class="tree-caret" data-act="toggle" data-addr="${esc(addr)}" aria-expanded="${open?'true':'false'}" aria-label="${open?'收起':'展开'}">${open?'▾':'▸'}</button>`
       : `<span class="tree-caret tree-leaf" aria-hidden="true"></span>`;
@@ -404,7 +403,7 @@
       ${badge}
       ${caret}
       <div class="tree-main">
-        <div class="tree-who">${who}${warnH}</div>
+        <div class="tree-who">${whoInner(addr)}</div>
         ${l1h}
         <div class="tree-addr">
           <span class="tree-mono" title="${esc(addr)}">${esc(shortAddr(addr))}</span>
@@ -534,10 +533,47 @@
     return true;
   }
 
+  function whoInner(addr) {
+    const raw = noteText(addr);
+    const shown = raw ? displayNote(raw) : '';
+    const warn = raw ? warnText(addr, raw) : '';
+    const who = shown ? `<span class="tree-name">${esc(shown)}</span>` : '<span class="tree-name mut">（无备注）</span>';
+    const warnH = warn ? ` <span class="note-warn" title="${esc(warn)}">${esc(warn)}</span>` : '';
+    const editBtn = ` <span class="edit" data-act="edit" data-addr="${esc(addr)}" title="编辑备注">✎</span>`;
+    return who + warnH + editBtn;
+  }
+  function l1Inner(addr) {
+    const l1 = l1Region(addr);
+    const l1Name = l1RegionName(l1);
+    const l1Mine = !!(l1 && l1.address === addr);
+    return l1Name
+      ? `<div class="tree-l1${l1Mine?' is-self':''}">一级大区：${esc(l1Name)}${l1Mine?'（本地址）':''}</div>`
+      : '<div class="tree-l1 mut">一级大区：未归属</div>';
+  }
+
+  /** Re-paint visible node labels from live /api/notes without reloading tree.json. */
+  function refreshNotes() {
+    renderPins();
+    const box = document.getElementById('treeBox');
+    if (!box) return;
+    box.querySelectorAll('.tree-row[data-addr]').forEach(function (row) {
+      const addr = lc(row.getAttribute('data-addr'));
+      const who = row.querySelector('.tree-who');
+      if (who) who.innerHTML = whoInner(addr);
+      const l1 = row.querySelector('.tree-l1');
+      const next = l1Inner(addr);
+      if (l1) l1.outerHTML = next;
+      else {
+        const main = row.querySelector('.tree-main');
+        if (main && main.firstElementChild) main.firstElementChild.insertAdjacentHTML('afterend', next);
+      }
+    });
+  }
+
   function renderPins() {
     const el = document.getElementById('treePins');
     if (!el) return;
-    const notes = g.NOTES || {};
+    const notes = liveNotes();
     const addrs = Object.keys(notes).map(lc).filter(Boolean);
     if (!addrs.length) { el.innerHTML = ''; return; }
     const x = buildIdx();
@@ -633,6 +669,8 @@
       copyAddr(addr);
     } else if (act === 'goto') {
       reveal(addr);
+    } else if (act === 'edit') {
+      if (typeof g.editNote === 'function') g.editNote(addr);
     } else if (act === 'retry') {
       show({force: true});
     }
@@ -693,7 +731,7 @@
   g.NetworkTree = {
     findRoots, uplinePath, directChildren, findSearchHits, isAddressQuery,
     referrerMapFromRows, childrenMapFrom, show, search, reveal, render: paintRoots,
-    ensure: ensureTree,
+    refreshNotes, ensure: ensureTree,
     isReady: function () { return !!(treeRows && treeRows.length); },
     rows: function () { return treeRows || []; },
     TREE_TIMEOUT_MS,
