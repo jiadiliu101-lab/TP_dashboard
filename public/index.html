@@ -348,7 +348,8 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <script src="./network-tree.js"></script>
 <script>
 let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
-const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1},sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};
+const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1};
+let sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};   // reassigned by sa()/ss()/sr(); const made column sorting throw
 const PS=50;
 const f=(n,d=2)=>n==null||n===''?'':Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d});
 const TBK=ts=>ts?new Date((ts+7*3600)*1000).toISOString().replace('T',' ').slice(0,19):'';
@@ -1106,7 +1107,7 @@ function renderRegionTable(){
   const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`;
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
   const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
-  document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: (k==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
+  document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: ('${k}'==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>{
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
       return `<tr>${cols.map(([k])=>{
