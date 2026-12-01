@@ -8,7 +8,7 @@
 - 实时数据（首页）：链上最新刷新，显示北京/曼谷截止时间；「今日」卡片从北京时间 00:00（UTC+8）起算。首页同时展示 **USDT 已领取 / USDT 待领取** 和 **TP 已到账 / TP 待领取**：待领取是链上当前可领但尚未转出的存量（认购合约 `pendingUSDT` / `pendingTP`，以及绑定合约已释放未领的节点赠送）；另列赠送尚未释放数量。今日变动 = 当前可领 − 当日北京 00:00 可领。
 - 定格数据：每个北京时间自然日 00:00（= 曼谷前一日 23:00）按区块时间戳切日，一旦生成即冻结。从 2026-11-27 起可回看，支持 CSV/Excel。
 - 全局搜索覆盖地址、上级、备注；备注在表格中可编辑（全站共享）。
-- 大区：按 `regions/regions.xlsx` 名单（自上而下一条推荐链）计算独立业绩，避免重复。分段由 `regions/segments.json` 按起始地址配置，当前为 **TP团队**（序号 2–101）、**Moore团队**（102–209）、**公司账号**（210 至末尾；该段合计等于 210 的个人+伞下）。独立业绩 =（个人 + 伞下）− 下一名单地址的（个人 + 伞下）。根地址个人业绩单独列出。支持实时累计、今日（北京 00:00 起）和定格日（当日增量 / 切日累计），可导出 CSV/Excel。
+- 大区：按 `regions/regions.xlsx` 名单（自上而下一条推荐链）计算独立业绩，避免重复。分段由 `regions/segments.json` 按起始地址配置，当前为 **TP团队**（序号 2–101）、**Moore团队**（102–199）、**公司账号**（200 至末尾；该段合计等于 200 的个人+伞下）。独立业绩 =（个人 + 伞下）− 下一名单地址的（个人 + 伞下）。根地址个人业绩单独列出。支持实时累计、今日（北京 00:00 起）和定格日（当日增量 / 切日累计），可导出 CSV/Excel。
 - 重点地址：任何带备注的地址自动出现在「重点地址」页。页面同时给出「个人+伞下」（不去重）和「团队独立」数据。独立口径只在重点地址之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下（不是大区名单按整份名单切段的独立业绩）。独立注册、提现、TP、待领取和今日增量用同一套减法。备注首次写入时间存于 KV（createdAt），用于「自备注起新增」。
 - 也可作为 Telegram Mini App 打开（已接入 `telegram-web-app.js`，会 `ready()`/`expand()` 并跟随主题色）。
 - 每日北京 00:00:01 的 Telegram 日报见 `daily-report/README.md`（默认 dry-run）。
@@ -29,7 +29,7 @@ GitHub Actions 在默认分支 `main` 上每 **5 分钟**刷新一次。工作�
 每次运行：
 
 1. `npm ci`。依赖在 `package.json`：`ethers`，以及 SheetJS `xlsx` 的 tarball URL。
-2. `node publish.mjs`。只读增量索引，口径与线上一致：业绩 = 认购 + 绑定 1000U；待领取 = `pendingUSDT` / `pendingTP` / `giftAccount`；大区为 TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 起）；重点地址单独计算独立业绩；定格切在北京时间 00:00。
+2. `node publish.mjs`。只读增量索引，口径与线上一致：业绩 = 认购 + 绑定 1000U；待领取 = `pendingUSDT` / `pendingTP` / `giftAccount`；大区为 TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 起）；重点地址单独计算独立业绩；定格切在北京时间 00:00。
 3. 链上截止区块或新的定格日有变化时，用 `wrangler pages deploy` 发布构建出的 `site/` 到 Cloudflare Pages 项目 `tp-dashboard`（账号 `7561b56d30e5676bcb41c4ac059bcd55`，站点 https://tp-dashboard-aeg.pages.dev）。截止区块和定格日都没变则跳过部署。
 4. Cloudflare 返回限流 `10429` 时，按 20 秒、45 秒、90 秒退避后再试。同一时间只允许一个工作流在跑。
 5. 索引进度放在 Actions cache，并用名为 `tp-index-state` 的 artifact 做备份。包含 `data/raw_logs.json`、`data/block_times.json`、`data/state.json`、`data/pages_state.json`、`data/pending_start/`、`data/snapshots/`。这些文件留在 cache / artifact 里，不进 git。仓库没有历史索引，**第一次运行会从区块 136040000 做全量索引，可能要几分钟**。单次任务上限 30 分钟。之后每 5 分钟只补新区块。

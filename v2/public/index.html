@@ -394,7 +394,7 @@ function render(){
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
     </div>`;
   drawChart(); renderAddr(); renderBuyOrders(); renderTx(); renderDaily();
-  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
+  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
 }
 function drawChart(){
   const g=document.getElementById('gran').value;
@@ -632,7 +632,7 @@ function renderRegions(){
   const cut = regionMode==='snap'
     ? `${src.cutLabel||src.date||''} · ${document.getElementById('regionSnapKind').selectedOptions[0]?.text||''}`
     : (period? (DB.todayBeijing?.label||'今日 北京 00:00 起') : '实时累计（截至本次刷新）');
-  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 210 起至名单末）的分段业绩等于 210 的个人+伞下。当前口径：${cut}。`;
+  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 200 起至名单末）的分段业绩等于 200 的个人+伞下。当前口径：${cut}。`;
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
   const segCards=segs.map(s=>{
     const x=period?(s.period||{}):(s.live||{});

@@ -202,7 +202,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <div id="view-settle" class="view">
   <section class="box">
     <h2>结算</h2>
-    <div class="note">第一次结算为 2026-11-27 至 2026-11-30 合计（含旧合约+新合约的全部数据）。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天泰国时间 00:00 会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。需要截图时请自己截。</div>
+    <div class="note">第一次结算为北京时间 2026-11-27 00:00:00 至 2026-11-30 23:59:59 合计（含旧合约+新合约的全部数据）。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天北京时间 00:00（前一北京日已定格后）会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。所有结算时间均为北京时间。需要截图时请自己截。</div>
     <div class="mut" id="settleStatus"></div>
   </section>
   <div id="settleTotalBox"></div>
@@ -243,7 +243,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
-    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；层级用标签标出，名字对齐。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。新备注会在刷新本页后立刻入列。</div>
+    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；层级用标签标出，名字对齐。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。「个人+伞下 / 独立」为累计（截至当前数据的北京时间切点）；「今日」为北京时间当日 00:00 起、尚未定格的增量。已定格数字以结算页为准。新备注会在刷新本页后立刻入列。</div>
   </section>
   <section class="box" id="teamBox" style="margin-top:12px">
     <h2>👥 团队流水
@@ -253,7 +253,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
       <input type="date" id="teamStart" onchange="renderTeam()"><span class="mut">至</span><input type="date" id="teamEnd" onchange="renderTeam()">
       <button class="btn" onclick="exportTeamCsv()">CSV</button>
     </h2>
-    <div class="note">手动备注一个地址后，它下面每一层自动显示子备注（如 公司 → 公司1、公司2…，灰色斜体），遇到下级另有手动备注的地址就截断，从那里起用新名字。子备注只用于显示、搜索和这里的团队流水，不会写进备注，也不影响重点地址和结算。入金 = 认购 + 1000U 入金；提现 = USDT 提现；日期按北京时间。</div>
+    <div class="note">手动备注一个地址后，它下面每一层自动显示子备注（如 公司 → 公司1、公司2…，灰色斜体），遇到下级另有手动备注的地址就截断，从那里起用新名字。子备注只用于显示、搜索和这里的团队流水，不会写进备注，也不影响重点地址和结算。入金 = 认购 + 1000U 入金；提现 = USDT 提现；日期按北京时间。有活动的成员按推荐关系从上到下排列；明细按时间从新到旧。</div>
     <div id="teamOut"></div>
   </section>
   <div id="trackedList"></div>
@@ -262,7 +262,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <script id="embed"></script>
 <script>
 let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
-const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1},sortA={k:'teamUsdt',d:-1},sortS={k:'personalUsdt',d:-1},sortR={k:'id',d:1};
+const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1},sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};
 const PS=50;
 const f=(n,d=2)=>n==null||n===''?'':Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d});
 const TBK=ts=>ts?new Date((ts+7*3600)*1000).toISOString().replace('T',' ').slice(0,19):'';
@@ -555,7 +555,7 @@ function render(){
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
     </div>`;
   drawChart(); renderAddr(); renderBuyOrders(); renderTx(); renderDaily();
-  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||(DB.regionMeta&&DB.regionMeta.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–209）、公司账号（210 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
+  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||(DB.regionMeta&&DB.regionMeta.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
 }
 function drawChart(){
   const g=document.getElementById('gran').value;
@@ -580,6 +580,7 @@ function pager(id,total,key,fn){const n=Math.ceil(total/PS)||1;document.getEleme
 function aRows(){
   if(!Array.isArray(DB.rows)) return [];
   let r=DB.rows.filter(x=>matchQ(x.address,x.referrer));
+  if(sortA.k==='tree') return sortAddressTree(r, referrerMap());
   const {k,d}=sortA; return r.sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
 }
 function renderAddr(){
@@ -724,7 +725,8 @@ function renderSnapTx(){
 function renderSnapTables(){
   if(!SNAP) return;
   let dr=(SNAP.dayRows||[]).filter(x=>matchQ(x.address,x.referrer));
-  const {k,d}=sortS; dr=[...dr].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  if(sortS.k==='tree') dr=sortAddressTree(dr, referrerMapFromSnap(SNAP.rows||dr));
+  else { const {k,d}=sortS; dr=[...dr].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d); }
   document.getElementById('scount').textContent=`共 ${dr.length} 个`;
   const pr=dr.slice((pg.snap-1)*PS,pg.snap*PS);
   const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日1000U'],['personalWithdraw','当日提现'],['tpReceived','当日TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计提现'],['cumTpReceived','累计TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)']];
@@ -732,6 +734,7 @@ function renderSnapTables(){
     pr.map(x=>`<tr>${cols.map(([k])=>k==='address'||k==='referrer'?`<td class="a">${AL(x[k])}</td>`:k==='note'?`<td class="note">${noteHtml(x.address)} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`:k==='bind'?`<td>${x.bind?'是':''}</td>`:`<td>${f(x[k],4)}</td>`).join('')}</tr>`).join('');
   pager('ps',dr.length,'snap','renderSnapTables');
   let cr=(SNAP.rows||[]).filter(x=>matchQ(x.address,x.referrer));
+  cr=sortAddressTree(cr, referrerMapFromSnap(SNAP.rows||cr));
   document.getElementById('sccount').textContent=`共 ${cr.length} 个`;
   const pc=cr.slice((pg.snapCum-1)*PS,pg.snapCum*PS);
   document.getElementById('sct').innerHTML=`<tr><th>地址</th><th>上级</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>个人提现</th><th>伞下提现</th><th>待领取USDT</th><th>TP到账</th><th>待领取TP</th></tr>`+
@@ -826,7 +829,7 @@ function renderRegions(){
   const cut = regionMode==='snap'
     ? `${src.cutLabel||src.date||''} · ${document.getElementById('regionSnapKind').selectedOptions[0]?.text||''}`
     : (period? (DB.todayBeijing?.label||'今日 北京 00:00 起') : '实时累计（截至本次刷新）');
-  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 210 起至名单末）的分段业绩等于 210 的个人+伞下。当前口径：${cut}。`;
+  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 200 起至名单末）的分段业绩等于 200 的个人+伞下。当前口径：${cut}。`;
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
   const segCards=segs.map(s=>{
     const x=period?(s.period||{}):(s.live||{});
@@ -951,7 +954,7 @@ async function loadSettle(){
   if(seq===settleSeq && stat){
     const n=settleLockedDates().length;
     const last=n?settleLockedDates()[n-1]:'';
-    stat.textContent=n?('已定格 '+n+' 天（第一次结算 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+(last&&last>SETTLE_FIRST_END?'，最近 '+last:'')+'）'):'暂无已定格结算';
+    stat.textContent=n?('已定格 '+n+' 天（北京时间；第一次结算 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+(last&&last>SETTLE_FIRST_END?'，最近 '+last:'')+'）'):'暂无已定格结算';
   }
 }
 function settleLockedDates(){
@@ -963,7 +966,7 @@ function settleFilterItems(){
   const items=[];
   const first=dates.filter(d=>d<=SETTLE_FIRST_END);
   const later=dates.filter(d=>d>SETTLE_FIRST_END);
-  if(first.length) items.push({value:SETTLE_FIRST+':'+SETTLE_FIRST_END, label:SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'（第一次结算）', dates:first});
+  if(first.length) items.push({value:SETTLE_FIRST+':'+SETTLE_FIRST_END, label:SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'（北京时间，第一次结算）', dates:first});
   for(const d of later) items.push({value:d, label:d, dates:[d]});
   return items;
 }
@@ -1046,13 +1049,13 @@ function renderSettle(){
   const sel=document.getElementById('settleDate');
   if(!SETTLE) return;
   if(!dates.length){
-    if(totalBox) totalBox.innerHTML='<div class="mut">还没有已定格的结算。每天泰国时间 00:00 会把头一天加到这里。</div>';
+    if(totalBox) totalBox.innerHTML='<div class="mut">还没有已定格的结算。每天北京时间 00:00 会把头一天加到这里。</div>';
     if(dayBox) dayBox.innerHTML='';
     if(sel) sel.innerHTML='';
     return;
   }
   const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '从第一次结算（'+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'）起至最近已定格日的合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算', cum.rows, cum.tot);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算', cum.rows, cum.tot);
   if(sel){
     const prev=sel.value;
     sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
@@ -1069,10 +1072,10 @@ function renderSettleDay(){
   if(!cur){ box.innerHTML=''; return; }
   const cum=settleCumulative(cur.dates);
   const isFirst=cur.value===SETTLE_FIRST+':'+SETTLE_FIRST_END || (cur.dates.length>1);
-  const title=isFirst?('第一次结算 · '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END):('TP 每日结算 · '+cur.dates[0]);
+  const title=isFirst?('第一次结算 · '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'（北京时间）'):('TP 每日结算 · '+cur.dates[0]+'（北京时间）');
   const sub=isFirst
-    ? ('北京时间 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+' 四日合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算')
-    : '北京时间 00:00–24:00 已定格 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算';
+    ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算')
+    : '北京时间 00:00:00 至 23:59:59 已定格 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算';
   box.innerHTML=settleCard(title, sub, cum.rows, cum.tot);
 }
 
@@ -1109,7 +1112,7 @@ function noteHtml(a, empty=''){
 function teamInit(){
   const sel=document.getElementById('teamRoot'); if(!sel) return;
   const cur=sel.value;
-  const noted=notedEntries().sort((a,b)=>a.note.localeCompare(b.note,'zh'));
+  const noted=sortAddressTree(notedEntries(), referrerMap());
   sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+noted.map(n=>`<option value="${n.address}">${esc(n.note)}　${sh(n.address)}</option>`).join('');
   if(cur&&noted.some(n=>n.address===cur)) sel.value=cur;
   const s=document.getElementById('teamStart'), e=document.getElementById('teamEnd');
@@ -1153,7 +1156,7 @@ function renderTeam(){
   }
   const name=root?(noteOf(root)||sh(root)):('子备注「'+lq+'」');
   TEAM={name, s, e, members, tx, per, T};
-  const plist=[...per.entries()].map(([a,p])=>({address:a, depth:mset.get(a)?.depth??0, ...p})).sort((x,y)=>(y.dep+y.wd)-(x.dep+x.wd));
+  const plist=sortAddressTree([...per.entries()].map(([a,p])=>{ const row=byA.get(a); return {address:a, depth:mset.get(a)?.depth??0, selfTeam:row?((row.personalUsdt||0)+(row.teamUsdt||0)):0, ...p}; }), referrerMap());
   const lim=300;
   box.innerHTML=`<div class="cards" style="margin-top:8px">
       <div class="card"><div class="mut">成员地址</div><div class="v">${f(members.length,0)}</div><div class="s">${root?(full?'含下级备注团队':'到下级手动备注为止'):''}</div></div>
@@ -1285,11 +1288,19 @@ function notedUpline(addr, notedSet, ref){
   while(x&&g++<20000&&!seen.has(x)){ if(notedSet.has(x)) return x; seen.add(x); x=ref.get(x); }
   return null;
 }
-/** Depth-first among a noted set: upline first, each node's downlines immediately below; siblings by 个人+伞下 desc, then 备注时间, then address. */
+/** Shared DFS order for any account list (except 入金/交易明细, which stay newest-first). Alias: sortAddressTree. */
+function sortAddressTree(rows, ref){ return sortNotedTree(rows, ref); }
+function referrerMapFromSnap(rows){
+  const ref=new Map();
+  for(const r of rows||[]){ const a=String(r.address||'').toLowerCase(), p=String(r.referrer||'').toLowerCase(); if(a&&p) ref.set(a,p); }
+  return ref;
+}
+/** Depth-first among a row set: upline first, each node's downlines immediately below; siblings by 个人+伞下 desc, then 备注时间, then address. */
 function sortNotedTree(rows, ref){
   const lc=a=>String(a||'').toLowerCase();
+  const selfTeamOf=r=>Number(r&&(r.selfTeam??r.selfTeamUsdt))||((Number(r&&r.personalUsdt)||0)+(Number(r&&r.teamUsdt)||0));
   const by=new Map();
-  for(const r of rows||[]){ const a=lc(r.address); if(a) by.set(a,{...r, address:a}); }
+  for(const r of rows||[]){ const a=lc(r.address); if(a) by.set(a,{...r, address:a, selfTeam:selfTeamOf(r)}); }
   const notedSet=new Set(by.keys());
   const children={};
   const roots=[];
@@ -1335,8 +1346,11 @@ function renderTracked(){
     box.innerHTML='<div class="box note">还没有备注地址。在任一地址上点 ✎ 添加备注（或通过机器人备注），保存后会自动出现在这里，并写入每日日报的「重点地址」栏。</div>';
     return;
   }
+  const cut=DB.summary?.dataCutTime;
+  const lastFrozen=(SNAPIDX||[]).map(d=>d.date).filter(Boolean).sort().at(-1);
+  const period=`累计截至北京时间 ${cut?TBJ(cut):'—'}；已定格至 ${lastFrozen||'—'}。「今日」为北京时间当日 00:00 起（尚未定格）。`;
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  const head='<thead><tr><th class="nm">名字</th><th>个人+伞下</th><th>独立业绩</th><th>今日新增</th><th>独立今日</th><th>自备注起新增</th><th>待领取</th></tr></thead>';
+  const head='<thead><tr><th class="nm">名字</th><th>个人+伞下<div class="mut">累计</div></th><th>独立业绩<div class="mut">累计</div></th><th>今日新增<div class="mut">未定格</div></th><th>独立今日<div class="mut">未定格</div></th><th>自备注起新增</th><th>待领取</th></tr></thead>';
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     return `<tr>
@@ -1349,7 +1363,7 @@ function renderTracked(){
       <td class="num">${f(x.pendingUsdt)} U</td>
     </tr>`;
   }).join('');
-  box.innerHTML=`<div class="tracked-wrap"><table class="tracked">${head}<tbody>${body}</tbody></table></div>`;
+  box.innerHTML=`<div class="note" style="margin:0 0 8px">${esc(period)}</div><div class="tracked-wrap"><table class="tracked">${head}<tbody>${body}</tbody></table></div>`;
 }
 function trackedExportRows(){
   return trackedRows().map(r=>({

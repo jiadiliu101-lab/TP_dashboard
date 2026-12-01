@@ -1,4 +1,5 @@
 import fs from 'fs';
+import { sortAddressTree, referrerMapFromRows } from '../lib/tree-sort.mjs';
 // Tracked addresses = any address with a 备注.
 // Full figures are personal+umbrella (不去重). Independent figures are exclusive
 // among the noted set only: indep(A) = full(A) minus full() of each maximal
@@ -58,7 +59,7 @@ export function childrenFromRows(rows) {
 }
 
 export function subtree(addr, children) {
-  const out = [];
+  let out = [];
   const walk = a => {
     out.push(a);
     for (const c of children[a] || []) walk(c);
@@ -152,7 +153,7 @@ export function computeTracked({notes, rows, children, tx, regionRows, root, day
   }
 
   const items = Object.values(notes || {}).filter(n => n && String(n.note || '').trim());
-  const out = items.map(n => {
+  let out = items.map(n => {
     const addr = LC(n.address);
     const row = byA.get(addr);
     const personal = row?.personalUsdt || 0;
@@ -227,6 +228,7 @@ export function computeTracked({notes, rows, children, tx, regionRows, root, day
     r.indepDayRegs = (Number(r.dayRegs) || 0) - kidsNoted.reduce((s, a) => s + (Number(byNoted.get(a)?.dayRegs) || 0), 0);
   }
 
-  out.sort((a, b) => (b.selfTeamUsdt - a.selfTeamUsdt) || a.note.localeCompare(b.note, 'zh'));
+  const ref = referrerMapFromRows(rows);
+  out = sortAddressTree(out.map(r => ({...r, selfTeam: r.selfTeamUsdt})), ref);
   return {asOf: cut, dayStart: start, dayEnd: end, count: out.length, rows: out};
 }
