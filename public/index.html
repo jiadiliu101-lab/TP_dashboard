@@ -252,7 +252,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
       <button class="btn" onclick="exportRegionX()">Excel</button>
       <a class="btn" id="preRegCsv" href="exports/regions.csv">预生成 CSV</a>
     </h2>
-    <div class="note" id="regionIntro">名单自上而下是一条推荐链。看板业绩只看个人和伞下；大区/小区请到「网体图」里按推荐关系展开查看。此页不再使用独立业绩口径。</div>
+    <div class="note" id="regionIntro">名单自上而下是一条推荐链。每个地址的独立业绩 =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），因此嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。最后一段（公司账号）的分段业绩等于其起始地址的个人+伞下。</div>
   </section>
   <div class="cards" id="regionSegCards"></div>
   <div id="regionCheck"></div>
@@ -625,7 +625,7 @@ function render(){
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
     </div>`;
   drawChart(); renderAddr(); renderBuyOrders(); renderTx(); renderDaily();
-  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 业绩口径只有个人和伞下；大区/小区从「网体图」的推荐结构查看，不再使用独立业绩。名单分段为 ${((DB.regions&&DB.regions.segments)||(DB.regionMeta&&DB.regionMeta.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 至末尾）'}。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
+  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页其它每日表默认曼谷日期（UTC+7）。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||(DB.regionMeta&&DB.regionMeta.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
 }
 function drawChart(){
   const g=document.getElementById('gran').value;
@@ -899,17 +899,14 @@ function renderRegions(){
   const cut = regionMode==='snap'
     ? `${src.cutLabel||src.date||''} · ${document.getElementById('regionSnapKind').selectedOptions[0]?.text||''}`
     : (period? (DB.todayBeijing?.label||'今日 北京 00:00 起') : '实时累计（截至本次刷新）');
-  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。业绩只列<strong>个人</strong>和<strong>伞下</strong>（不去重）。大区/小区请到「网体图」按推荐关系查看。当前口径：${cut}。`;
+  document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 200 起至名单末）的分段业绩等于 200 的个人+伞下。当前口径：${cut}。`;
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
-  const segPersonal=(s)=>{
-    const id=s.id, name=s.name;
-    return (src.rows||[]).filter(r=>r.segmentId===id||r.segmentName===name).reduce((t,r)=>t+(Number((period?(r.period||{}):r).personalUsdt)||0),0);
-  };
   const segCards=segs.map(s=>{
-    const pers=segPersonal(s);
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(pers)}</div><div class="s">本段名单地址个人合计 · ${f(s.rows,0)} 个地址<br>伞下请看网体图（含下级，会与下一段重叠）</div></div>`;
+    const x=period?(s.period||{}):(s.live||{});
+    const extra=s.id==='company'?'= 首地址个人+伞下':'';
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div><div class="s">独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
   }).join('');
-  const rootCard=`<div class="card"><div class="mut">根地址个人</div><div class="v">${f(rootPers)}</div><div class="s">${AL(root.address||src.root)} · 当前为 ${f(rootPers)} USDT</div></div>`;
+  const rootCard=`<div class="card"><div class="mut">根地址个人业绩</div><div class="v">${f(rootPers)}</div><div class="s">${AL(root.address||src.root)} · 当前为 ${f(rootPers)} USDT</div></div>`;
   const outCard=`<div class="card"><div class="mut">名单外（根下其他直推）</div><div class="v">${f(outside.usdt)}</div><div class="s">${(outsideList.length||0)} 个直推不在名单内 · 注册 ${f(outside.regs,0)}</div></div>`;
   cards.innerHTML=segCards+rootCard+outCard;
   const ok=cs.ok;
@@ -917,7 +914,16 @@ function renderRegions(){
   const mismatch=integ.filter(x=>x.issue==='referrer_mismatch');
   const missing=integ.filter(x=>x.issue==='not_found'||x.issue==='not_bound');
   const warn=!ok||mismatch.length;
-  let html=`<div class="${warn?'warnbox':'okbox'}">名单 ${src.rows?.length||0} 个地址。业绩口径为个人 / 伞下，不再用独立业绩对账。`;
+  let html=`<div class="${warn?'warnbox':'okbox'}">
+    校验：名单独立业绩 ${f(cs.listedIndepUsdt)} + 根地址个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}，总业绩 ${f(cs.totalUsdt)}　${ok?'通过':'未通过'}
+    <div class="mut">独立注册 ${f(cs.listedIndepRegs,0)} + 根 ${cs.rootBound||cs.rootBinds?1:0} + 名单外 ${f(cs.outsideRegs,0)} = ${f(cs.reconciledRegs,0)} / 总注册 ${f(cs.totalRegs,0)}
+    · 提现 ${f(cs.listedIndepWithdraw)} / ${f(cs.totalWithdraw)} · TP ${f(cs.listedIndepTp,4)} / ${f(cs.totalTp,4)} · 待领取USDT ${f(cs.listedIndepPendingUsdt??cs.pendingUsdt)} / ${f(cs.totalPendingUsdt??cs.pendingUsdt)} · 待领取TP ${f(cs.listedIndepPendingTp,4)} / ${f(cs.totalPendingTp??cs.pendingTp,4)}</div>`;
+  if(!cs.listedPlusRootEqualsTotal){
+    html+=`<div>名单独立 + 根个人 = ${f(cs.listedPlusRootUsdt)}，不等于总业绩 ${f(cs.totalUsdt)}，差额即名单外 ${f(cs.outsideUsdt)} USDT。`;
+    const outs=outsideList.filter(x=>(period?(x.period?.selfTeamUsdt||0):x.selfTeamUsdt)>0);
+    if(outs.length) html+=outs.map(x=>` ${AL(x.address)} ${f(period?(x.period?.selfTeamUsdt||0):x.selfTeamUsdt)} U`).join('；');
+    html+='</div>';
+  }
   if(mismatch.length){
     html+=`<div>链上上级与名单不一致 ${mismatch.length} 条：`+mismatch.slice(0,8).map(x=>`序号 ${x.id} ${sh(x.address)} 链上 ${sh(x.onchainReferrer||'')} / 名单 ${sh(x.listReferrer||'')}`).join('；')+(mismatch.length>8?' …':'')+'</div>';
   } else if(!missing.length){
@@ -940,7 +946,7 @@ function rRows(){
 function renderRegionTable(){
   const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`;
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
-  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人'],['teamUsdt','伞下']];
+  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
   document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: (k==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>{
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
@@ -958,7 +964,7 @@ function renderRegionTable(){
 function exportRegionCsv(){
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人'],['teamUsdt','伞下']];
+  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
   const rows=rRows().map(r=>({...r,note:noteOf(r.address)}));
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
   dl(`tp_regions_${tag}.csv`,toCsv(cols,rows),'text/csv;charset=utf-8');
@@ -967,10 +973,10 @@ async function exportRegionX(){
   if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人'],['teamUsdt','伞下']];
+  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
   const wb=XLSX.utils.book_new();
-  const segs=(src.segments||[]).map(s=>{const pers=(src.rows||[]).filter(r=>r.segmentId===s.id||r.segmentName===s.name).reduce((t,r)=>t+(Number((period?(r.period||{}):r).personalUsdt)||0),0);return [s.name,s.startId,s.endId,s.rows,pers]});
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','个人合计'],...segs]),'分段');
+  const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩','独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
   const rows=rRows();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...rows.map(r=>cols.map(([k])=>k==='note'?noteOf(r.address):(r[k]??'')))]),'名单');
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
@@ -987,9 +993,9 @@ async function renderSnapRegions(){
   const cs=R.periodChecksum||{};
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
   box.innerHTML=segs.map(s=>{
-    const pers=(R.rows||[]).filter(r=>r.segmentId===s.id||r.segmentName===s.name).reduce((t,r)=>t+(Number((r.period||{}).personalUsdt)||0),0);
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(pers)}</div><div class="s">当日名单地址个人合计 · ${f(s.rows,0)} 个地址</div></div>`;
-  }).join('');
+    const x=s.period||{};
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div><div class="s">当日独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
+  }).join('')+`<div class="card"><div class="mut">当日校验</div><div class="v">${cs.ok?'通过':'未通过'}</div><div class="s">名单 ${f(cs.listedIndepUsdt)} + 根个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}</div></div>`;
   note.innerHTML=`当日增量（北京 ${SNAP.date} 00:00–24:00）。切日累计与完整名单见「大区」页，选择定格日后切换「切日累计」。`;
 }
 
