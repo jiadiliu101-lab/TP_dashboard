@@ -5,7 +5,29 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#f4f5f7">
 <title>TP 链上业绩看板</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="icon" href="data:,">
+<script>
+/* Telegram's SDK used to block first paint (render-blocking, cross-origin). Inside Telegram keep it blocking (initData comes from
+   the hash / sessionStorage); in a normal browser load it async so a slow or blocked telegram.org can never stall the page. */
+(function(){
+  var tg=false;
+  try{ tg=/tgWebApp/.test(location.hash+location.search)||!!window.TelegramWebviewProxy||/Telegram/i.test(navigator.userAgent)||!!sessionStorage.getItem('__telegram__initParams'); }catch(e){}
+  var src='https://telegram.org/js/telegram-web-app.js';
+  if(tg){ document.write('<script src="'+src+'"><\/script>'); }
+  else{ var s=document.createElement('script'); s.src=src; s.async=true; s.onload=function(){ try{ if(typeof applyTelegram==='function') applyTelegram(); }catch(e){} }; document.head.appendChild(s); }
+})();
+/* Start the main data requests before the rest of the page has been parsed. */
+(function(){
+  try{
+    var q=new URLSearchParams(location.search).get('ds'),ds=(q==='new'||q==='old'||q==='all')?q:null;
+    if(!ds){ var v=localStorage.getItem('tpDS'); ds=(v==='new'||v==='all')?v:'old'; }
+    var b=ds==='new'?'v2/':ds==='all'?'all/':'';
+    window.__pre={core:fetch(b+'data-core.json').catch(function(){return null})};
+    var h=location.hash.replace('#','');
+    if(h===''||h==='tracked'||h==='notes'||h==='regions'||h==='daqu') window.__pre.rows=fetch(b+'rows.json').catch(function(){return null});
+  }catch(e){}
+})();
+</script>
 <script>
 (function(){
   var KEY='tp-theme';
@@ -141,6 +163,8 @@ table.tracked .who{display:block;overflow:hidden;text-overflow:ellipsis;white-sp
 table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
 table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
+#tpBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe-b,0px));z-index:60;display:none;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:9px 12px;border-radius:10px;background:var(--card);color:var(--fg);border:1px solid var(--acc);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px}
+#tpBar.on{display:flex}#tpBar.err{border-color:var(--danger)}
 .tree-box{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:auto;-webkit-overflow-scrolling:touch;max-height:min(76vh,900px);padding:6px 0}
 .tree-row{display:flex;align-items:flex-start;flex-wrap:nowrap;gap:8px;box-sizing:border-box;min-width:560px;padding:7px 12px 7px calc(10px + var(--vd,0) * 16px);border-bottom:1px solid var(--line)}
 .tree-row:hover{background:var(--hover)}
@@ -295,6 +319,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
   <div id="treeBox" class="tree-box"></div>
 </div>
 </main>
+<div id="tpBar" role="status" aria-live="polite"></div>
 <script id="embed"></script>
 <script src="./note-level.js"></script>
 <script src="./network-tree.js"></script>
@@ -452,26 +477,48 @@ function applyTreeNav(){
   const cfgHidden=SITECFG&&SITECFG.nav&&(SITECFG.nav.hidden||[]).includes('tree');
   b.style.display=(DS==='all'&&!cfgHidden)?'':'none';
 }
+const fn0=v=>v==null?'-':f(v,0);
 function dsBanner(s){
   const el=document.getElementById('dsBanner');if(!el)return;
   if(DS==='all'){const m=s.migrationExcluded||{},p=s.parts||{};
     el.textContent='全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算\n'+
       '旧合约数据截止 '+TBK(s.oldCut&&s.oldCut.time)+'（UTC+7），新合约数据截止 '+TBK(s.newCut&&s.newCut.time)+'（UTC+7）。\n'+
       '总业绩 '+f(s.totalUsdt)+' U = 旧合约 '+f(p.old&&p.old.totalUsdt)+' U + 新合约真实新增 '+f(p.new&&p.new.totalUsdt)+' U。同一地址在两套合约中合并为一行，伞下按新合约绑定关系（与旧合约一致，另含新增绑定）重新计算。\n'+
-      '未计入：新合约迁移导入的绑定 '+(m.binds??'-')+' 个、认购 '+(m.subs??'-')+' 笔 '+(m.subUsdt??'-')+'U、1000U 节点 '+(m.nodes??'-')+' 个（均为旧合约记录的副本，已在旧合约中计入）。交易明细类型前标注「旧合约」或「新合约」。';return;}
+      '未计入：新合约迁移导入的绑定 '+fn0(m.binds)+' 个、认购 '+fn0(m.subs)+' 笔 '+fn0(m.subUsdt)+'U、1000U 节点 '+fn0(m.nodes)+' 个（均为旧合约记录的副本，已在旧合约中计入）。交易明细类型前标注「旧合约」或「新合约」。';return;}
   if(DS!=='new'){el.textContent='当前查看：旧合约数据（TP 0x4ce3…5E00 / 认购 0x35FD…6B15 等）。新合约数据请点上方「新合约」。两套数据各自独立统计，不相加。';return;}
   const m=s.migration||{};
   el.textContent='当前查看：新合约数据（2026-11-30 04:59 UTC+7 部署：TP 0x8530…3449 / 认购 0x287B…FA4F / 绑定 0x9234…03aF 等）。业绩、今日、待领取与表格只统计新合约上的真实新入金；'+
-    '管理员迁移导入的旧数据不计入业绩：迁移绑定 '+(m.binds??'-')+' 个、迁移认购 '+(m.subs??'-')+' 笔 '+(m.subUsdt??'-')+'U、迁移 1000U 节点 '+(m.nodes??'-')+' 个（仅用于伞下关系，单独列示）。';
+    '管理员迁移导入的旧数据不计入业绩：迁移绑定 '+fn0(m.binds)+' 个、迁移认购 '+fn0(m.subs)+' 笔 '+fn0(m.subUsdt)+'U、迁移 1000U 节点 '+fn0(m.nodes)+' 个（仅用于伞下关系，单独列示）。';
 }
 async function fetchJson(u){
   const r=await fetch(u,{cache:'default'});
   if(!r.ok) throw new Error(String(r.status));
   return r.json();
 }
+// ---- Bottom status bar: load failures (with retry) and "data updated" notice. ----
+let _barKey=null;
+function tpBar(msg,label,fn,key,isErr){
+  const el=document.getElementById('tpBar'); if(!el) return;
+  if(!msg){ el.classList.remove('on','err'); el.textContent=''; _barKey=null; return; }
+  _barKey=key||null; el.textContent=''; el.classList.toggle('err',!!isErr);
+  const sp=document.createElement('span'); sp.textContent=msg; el.appendChild(sp);
+  if(label){ const b=document.createElement('button'); b.className='btn'; b.type='button'; b.textContent=label; b.onclick=()=>{ if(fn) fn(); }; el.appendChild(b); }
+  if(key==='fresh'){ const x=document.createElement('button'); x.className='btn'; x.type='button'; x.textContent='×'; x.setAttribute('aria-label','关闭'); x.onclick=()=>tpBar(); el.appendChild(x); }
+  el.classList.add('on');
+}
+function loadFail(key,label,retry){
+  tpBar(label+'加载失败，网络不稳定','重试',async()=>{
+    const k='retry-'+key; tpBar(label+'重新加载中…',null,null,k,false);
+    try{ await retry(); }catch(e){}
+    if(_barKey===k) tpBar();   // a still-failing retry has called loadFail again and replaced the bar
+    try{ showView(view); }catch(e){}
+  },key,true);
+}
 async function loadDB(){
   if(window.__DB__) return window.__DB__;
   const cands=DS!=='old'?[BASE+'data-core.json',BASE+'data.json']:['data-core.json','data.json','api/full','/api/full'];
+  const pre=window.__pre&&window.__pre.core; if(pre){ window.__pre.core=null;
+    try{ const r=await pre; if(r&&r.ok){ const j=await r.json(); if(j&&(j.summary||j.rows)) return j; } }catch(e){} }
   for(const u of cands){
     try{const j=await fetchJson(u); if(j&&(j.summary||j.rows)) return j}catch(e){}
   }
@@ -484,14 +531,16 @@ async function loadRows(){
   if(rowsP) return rowsP;
   rowsP=(async()=>{
     try{
-      const j=await fetchJson(BASE+'rows.json');
+      let j=null; const pr=window.__pre&&window.__pre.rows;
+      if(pr){ window.__pre.rows=null; try{ const r=await pr; if(r&&r.ok) j=await r.json(); }catch(e0){} }
+      if(!j) j=await fetchJson(BASE+'rows.json');
       DB.rows=j.rows||[]; DB.children=j.children||DB.children||{};
     }catch(e){
       try{
         const j=await fetchJson(BASE+'data.json');
         DB.rows=j.rows||[]; DB.children=j.children||{};
         if(!DB.tx&&j.tx) DB.tx=j.tx;
-      }catch(e2){ DB.rows=DB.rows||[]; DB.children=DB.children||{}; }
+      }catch(e2){ DB.rows=DB.rows||[]; DB.children=DB.children||{}; loadFail('rows','地址数据',()=>{ rowsP=null; DB.rows=undefined; return loadRows(); }); }
     }
     indexRows();
     return DB.rows;
@@ -510,7 +559,7 @@ async function loadTx(){
         const j=await fetchJson(BASE+'data.json');
         DB.tx=j.tx||[];
         if(!DB.rows&&j.rows){ DB.rows=j.rows; DB.children=j.children||{}; indexRows(); }
-      }catch(e2){ DB.tx=DB.tx||[]; }
+      }catch(e2){ DB.tx=DB.tx||[]; loadFail('tx','交易明细',()=>{ txP=null; DB.tx=undefined; return loadTx(); }); }
     }
     return DB.tx;
   })();
@@ -520,7 +569,7 @@ async function loadRegions(){
   if(DB&&DB.regions) return DB.regions;
   if(regionsP) return regionsP;
   regionsP=(async()=>{
-    try{ DB.regions=await fetchJson(BASE+'regions.json'); }catch(e){ DB.regions=DB.regions||null; }
+    try{ DB.regions=await fetchJson(BASE+'regions.json'); }catch(e){ DB.regions=DB.regions||null; if(!DB.regions) loadFail('regions','大区数据',()=>{ regionsP=null; return loadRegions(); }); }
     return DB.regions;
   })();
   return regionsP;
@@ -532,6 +581,22 @@ async function loadNotes(){
 async function loadSnapIndex(){
   try{const j=await fetchJson(SNAPBASE+'snapshots/index.json'); SNAPIDX=j.days||[]; fillSnapDates(); fillRegionSnapDates();}catch(e){}
 }
+let LASTGEN=null,_freshAt=0;
+async function checkFresh(){
+  if(window.__DB__||!LASTGEN||document.hidden) return; _freshAt=Date.now();
+  try{
+    const r=await fetch(BASE+'data-core.json',{cache:'no-store'}); if(!r.ok) return;
+    const j=await r.json(); const g=j.generatedAt||(j.summary&&j.summary.generatedAt);
+    if(g&&g!==LASTGEN){ const t=j.todayBeijing&&j.todayBeijing.asOf?TBJ(j.todayBeijing.asOf).slice(5,16):''; tpBar('数据已更新'+(t?'（北京 '+t+'）':''),'刷新',()=>location.reload(),'fresh'); }
+  }catch(e){}
+}
+function startFreshCheck(){
+  setInterval(checkFresh,5*60*1000);
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-_freshAt>2*60*1000) checkFresh(); });
+}
+let _cw=0;
+window.addEventListener('resize',()=>{ clearTimeout(window._rzT); window._rzT=setTimeout(()=>{ const w=window.innerWidth; if(w===_cw) return; _cw=w; try{ if(typeof DB!=='undefined'&&DB&&view==='home') drawChart(); }catch(e){} },150); });
+_cw=window.innerWidth;
 async function init(){
   applyTelegram();
   applyDS();
@@ -561,7 +626,8 @@ async function init(){
       else if(view==='tracked'){ await Promise.all([txReady, loadRegions()]); if(view==='tracked') renderTracked(); }
       txReady.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
     }
-  }catch(e){document.getElementById('cut').textContent='数据加载失败：'+e}
+  }catch(e){document.getElementById('cut').textContent='数据加载失败：'+e; tpBar('数据加载失败，请检查网络','重试',()=>location.reload(),'init',true)}
+  LASTGEN=DB&&(DB.generatedAt||(DB.summary&&DB.summary.generatedAt))||null; startFreshCheck();
 }
 function showView(v){
   if(v==='settle'&&DS!=='all') v='home';
@@ -643,10 +709,10 @@ function render(){
   const host=location.hostname.endsWith('pages.dev')?'Cloudflare Pages 快照，约每10分钟自动更新':(window.__DB__?'离线嵌入版':'本地服务，约每10分钟刷新');
   document.getElementById('cut').innerHTML=(DS==='all'?`<b>${DS_CN}</b> · 旧合约截止 曼谷 ${TBK(s.oldCut&&s.oldCut.time)}（区块 ${s.oldCut&&s.oldCut.block}）· 新合约截止 曼谷 ${TBK(s.newCut&&s.newCut.time)}（区块 ${s.newCut&&s.newCut.block}）· ${host}`:`<b>${DS_CN}</b> · 数据更新至：北京 ${TBJ(s.dataCutTime)} · 曼谷 ${TBK(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`);
   let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 绑定合约入金 ${f(s.nodeUsdt)}`],
-    ['sub','认购入金 (USDT)',f(s.subUsdt),`${s.subCount} 笔 · ${s.subscribers} 个地址`],
-    ['node','绑定合约入金 (USDT)',f(s.nodeUsdt),`${s.nodeCount} 笔（每笔 1000U）`],
+    ['sub','认购入金 (USDT)',f(s.subUsdt),`${f(s.subCount,0)} 笔 · ${f(s.subscribers,0)} 个地址`],
+    ['node','绑定合约入金 (USDT)',f(s.nodeUsdt),`${f(s.nodeCount,0)} 笔（每笔 1000U）`],
     ['tp','TP 已到账',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind)}`],
-    ['registered','注册(绑定)地址',f(s.registered,0),`含根地址共 ${s.addresses} 个`],
+    ['registered','注册(绑定)地址',f(s.registered,0),`含根地址共 ${f(s.addresses,0)} 个`],
     ['withdraw','USDT 已领取',f(s.usdtWithdrawn),`认购合约 ${f(s.usdtWithdrawnSub)} · 绑定合约 ${f(s.usdtWithdrawnBind)}`],
     ['pendingUsdt','USDT 待领取',s.pendingUsdt==null?'—':f(s.pendingUsdt),`${f(s.pendingUsdtCount,0)} 个地址 · 认购合约 pendingUSDT`+(s.pendingUsdtDelta!=null?` · 较今日北京00:00 ${s.pendingUsdtDelta>0?'+':''}${f(s.pendingUsdtDelta)}`:'')],
     ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
@@ -785,7 +851,7 @@ async function loadSnap(){
   const date=document.getElementById('snapDate').value; if(!date) return;
   let snap=null;
   try{snap=await fetchJson(SNAPBASE+'snapshots/'+date+'.core.json')}catch(e){
-    try{snap=await fetchJson(SNAPBASE+'snapshots/'+date+'.json')}catch(e2){alert('无法加载 '+date);return;}
+    try{snap=await fetchJson(SNAPBASE+'snapshots/'+date+'.json')}catch(e2){tpBar('定格数据 '+date+' 加载失败','重试',()=>{tpBar();loadSnap();},'snap',true);return;}
   }
   SNAP=snap; pg.snap=1; pg.snapCum=1; pg.snapTx=1;
   const csv=document.getElementById('snapCsvBtn'), x=document.getElementById('snapXlsxBtn');
@@ -798,7 +864,7 @@ async function loadSnap(){
       if(SNAP&&SNAP.date===date){SNAP.tx=j.tx||[];renderSnapTx()}
     }).catch(()=>fetchJson(SNAPBASE+'snapshots/'+date+'.json').then(j=>{
       if(SNAP&&SNAP.date===date){SNAP.tx=j.tx||[];renderSnapTx()}
-    }).catch(()=>{}));
+    }).catch(()=>{ tpBar('当日交易明细加载失败','重试',()=>{tpBar();SNAP&&SNAP.date===date&&(SNAP.tx=undefined);loadSnap();},'snaptx',true); }));
   }
 }
 function renderSnap(){
@@ -1058,7 +1124,7 @@ async function loadSettle(){
   for(let i=0;i<8;i++){
     let j=null;
     try{ const r=await apiFetch(`/api/settle?from=${encodeURIComponent(a)}&to=${encodeURIComponent(b)}`,{cache:'no-store'}); j=await r.json(); if(!r.ok) throw new Error(j.error||r.status); }
-    catch(e){ if(seq===settleSeq && stat) stat.textContent='加载失败：'+e.message; return; }
+    catch(e){ if(seq===settleSeq && stat){ stat.textContent='加载失败：'+e.message+' '; const b=document.createElement('button'); b.className='btn'; b.type='button'; b.textContent='重试'; b.onclick=()=>loadSettle(); stat.appendChild(b);} return; }
     if(seq!==settleSeq) return;
     SETTLE=j; renderSettle();
     if(!j.pending) break;
