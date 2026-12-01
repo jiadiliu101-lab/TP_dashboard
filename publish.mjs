@@ -13,6 +13,7 @@ import {writeAll} from './exporter.mjs';
 import {buildStandalone} from './standalone.mjs';
 import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
+import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrella.mjs';
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 import {copyPublicAssets} from './lib/public-assets.mjs';
@@ -213,13 +214,15 @@ export function buildBotFiles(db) {
     else if (t.type === 'tp_out') x.tp += t.amount;
     else if (t.type === 'bind') x.bind++;
   }
+  const umbrella = todayUmbrellaByAddress(db);
   const slim = r => r && ({address: r.address, referrer: r.referrer, directCount: r.directCount, teamCount: r.teamCount, personalUsdt: r.personalUsdt, teamUsdt: r.teamUsdt, personalWithdraw: r.personalWithdraw, teamWithdraw: r.teamWithdraw, personalPendingUsdt: r.personalPendingUsdt, teamPendingUsdt: r.teamPendingUsdt, tpReceived: r.tpReceived, teamTpReceived: r.teamTpReceived, personalPendingTp: r.personalPendingTp, teamPendingTp: r.teamPendingTp, personalLockedTp: r.personalLockedTp});
   for (const r of db.rows) {
     const up = []; let x = r.referrer;
     while (x && up.length < 10) { up.push(x); x = byA.get(x)?.referrer; }
     const directs = (db.children[r.address] || []).map(c => slim(byA.get(c))).sort((a, b) => (b.teamUsdt + b.personalUsdt) - (a.teamUsdt + a.personalUsdt));
     const days = Object.values(perDay[r.address] || {}).sort((a, b) => a.date < b.date ? -1 : 1).map(d => ({...d, usdt: +d.usdt.toFixed(6), usdtOut: +d.usdtOut.toFixed(6), tp: +d.tp.toFixed(6)}));
-    const out = {...r, uplines: up, directsTotal: directs.length, directs: directs.slice(0, 50), daily: days,
+    const dayU = umbrella[r.address] || {todayUmbrellaUsdt: 0, todayUmbrellaReg: 0};
+    const out = {...r, ...dayU, uplines: up, directsTotal: directs.length, directs: directs.slice(0, 50), daily: days,
       recentTx: (txBy[r.address] || []).slice(0, 15).map(t => ({time: t.time, type: t.type, typeCn: t.typeCn, amount: t.amount, token: t.token, tx: t.tx}))};
     fs.writeFileSync(`site/bot/a/${r.address}.json`, JSON.stringify(out));
   }
@@ -227,6 +230,7 @@ export function buildBotFiles(db) {
   fs.writeFileSync('site/bot/top.json', JSON.stringify({generatedAt: db.generatedAt, dataCutTime: db.summary.dataCutTime, byTeamUsdt: top('teamUsdt'), byPersonalUsdt: top('personalUsdt'), byTeamCount: top('teamCount'), byDirectCount: top('directCount')}));
   fs.writeFileSync('site/bot/recent.json', JSON.stringify({dataCutTime: db.summary.dataCutTime, tx: db.tx.slice(0, 50).map(t => ({time: t.time, type: t.type, typeCn: t.typeCn, address: t.address, amount: t.amount, token: t.token, tx: t.tx}))}));
   fs.writeFileSync('site/bot/daily.json', JSON.stringify({timezone: 'UTC+8', days: db.dailyBeijing}));
+  fs.writeFileSync('site/bot/today.json', JSON.stringify(buildTodayUmbrellaJson(db)));
   if (db.regions) {
     const slimSeg = s => ({id:s.id,name:s.name,startId:s.startId,endId:s.endId,rows:s.rows,live:s.live,period:s.period});
     fs.writeFileSync('site/bot/regions.json', JSON.stringify({
