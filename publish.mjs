@@ -18,6 +18,7 @@ import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-paylo
 import {copyPublicAssets} from './lib/public-assets.mjs';
 import {siteFigures, deployNeeded, writeRefreshMeta, readRefreshMeta} from './lib/pending-refresh.mjs';
 import {resetRpcStats, logRpcStats} from './lib/rpc-stats.mjs';
+import {applyRpcMode, reportRpcRun} from './lib/rpc-mode-client.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 
@@ -354,7 +355,9 @@ async function lockSettlements() {
 
 export async function publish({force = false, noIndex = false, noDeploy = false} = {}) {
   if(!tryLock()){ console.log('refresh already running, skip'); const db=JSON.parse(fs.readFileSync('data/db.json')); return {db, deploy:null, changed:false, deployErr:null, skipped:true}; }
+  let rpcRes = null, rpcOk = true;
   try {
+  rpcRes = await applyRpcMode({force});
   resetRpcStats();
   if (BUILD_V2) refreshV2({noIndex});
   if (IN_ACTIONS || process.env.TP_INSTALL_SEEDS === '1') installSeeds();
@@ -438,7 +441,11 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
     console.log(noDeploy ? 'site built, deploy skipped' : `skip deploy: ${decision.reason} (cut block ${db.summary.dataCutBlock})`);
   }
   return {db, deploy, changed: !noDeploy && changed, deployErr};
-  } finally { unlock(); }
+  } catch (e) { rpcOk = false; throw e; }
+  finally {
+    await reportRpcRun(rpcRes, {ok: rpcOk, files: [path.join(ROOT, 'data', 'rpc_stats_old.json'), path.join(V2_DIR, 'data', 'rpc_stats_v2.json')]});
+    unlock();
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

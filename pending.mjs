@@ -5,6 +5,7 @@
 import fs from 'fs';
 import {RPCS, C} from './config.mjs';
 import {recordRpc} from './lib/rpc-stats.mjs';
+import * as R from './lib/rpc-router.mjs';
 
 const SEL = {
   pendingUSDT: '0xbcfb498c',
@@ -16,13 +17,17 @@ const START_DIR = 'data/pending_start';
 
 let ri = 0;
 async function rpc(method, params, {timeout = 20000} = {}) {
+  if (R.freeActive()) {
+    try { return await R.freeRpc(method, params, {timeout}); }
+    catch (e) { if (!(e instanceof R.FreeFail)) throw e; }
+  }
   let last;
   for (let i = 0; i < 8; i++) {
     const url = RPCS[(ri + i) % RPCS.length];
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), timeout);
-      recordRpc(method);
+      recordRpc(method, url);
       const r = await fetch(url, {
         method: 'POST',
         headers: {'content-type': 'application/json'},
@@ -44,13 +49,17 @@ async function rpc(method, params, {timeout = 20000} = {}) {
 
 async function rpcBatch(reqs, {timeout = 40000} = {}) {
   // reqs: [{method, params, id}]
+  if (R.freeActive()) {
+    try { return await R.freeBatch(reqs, {timeout}); }
+    catch (e) { if (!(e instanceof R.FreeFail)) throw e; }
+  }
   let last;
   for (let i = 0; i < 6; i++) {
     const url = RPCS[(ri + i) % RPCS.length];
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), timeout);
-      for (const req of reqs) recordRpc(req.method);
+      for (const req of reqs) recordRpc(req.method, url);
       const r = await fetch(url, {
         method: 'POST',
         headers: {'content-type': 'application/json'},
