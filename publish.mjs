@@ -122,6 +122,9 @@ const HEADERS = `/*
 /rows.json
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=30, stale-while-revalidate=300
+/tree.json
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /tx.json
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=30, stale-while-revalidate=300

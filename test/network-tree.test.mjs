@@ -90,3 +90,21 @@ test('inlinePublicScripts embeds public JS so standalone HTML does not 404', () 
   assert.match(out, /formatNoteDisplay/);
   assert.match(out, /NetworkTree/);
 });
+
+test('dashboard hides 网体图 except under 全部, loads tree.json, and keeps 大区 indepUsdt cards', () => {
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  const js = fs.readFileSync('public/network-tree.js', 'utf8');
+  assert.match(html, /function applyTreeNav/);
+  assert.match(html, /if\(v==='tree'&&DS!=='all'\) v='home'/);
+  assert.match(html, /\(hash==='tree'\|\|hash==='wangti'\)&&DS==='all'\?'tree'/);
+  assert.match(html, /wantTree=dest==='tree'&&DS==='all'/);
+  assert.match(js, /tree\.json/);
+  assert.match(js, /TREE_TIMEOUT_MS = 20000/);
+  assert.match(js, /indexedDB/);
+  assert.match(js, /请检查网络后点击重试/);
+  assert.match(js, /DS === 'all'/);
+  // 大区 restore from PR #25 must stay
+  assert.match(html, /f\(x\.indepUsdt\)/);
+  assert.match(html, /名单独立业绩/);
+  assert.equal(html.includes('本段名单地址个人合计'), false);
+});
