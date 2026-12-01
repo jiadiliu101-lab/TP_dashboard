@@ -358,7 +358,21 @@
     return idx;
   }
 
-  function nodeHtml(addr, depth) {
+  const MAX_INDENT = 8;
+  let focusRoot = null;
+
+  function trueLevel(addr) {
+    const x = buildIdx();
+    if (!x) return 1;
+    const path = uplinePath(addr, x.ref, x.by);
+    return path.length || 1;
+  }
+  function visIndent(depth) {
+    const d = Number(depth) || 0;
+    return d < 0 ? 0 : (d > MAX_INDENT ? MAX_INDENT : d);
+  }
+
+  function nodeHtml(addr, depth, level) {
     const x = buildIdx();
     const row = x.by.get(addr) || {address: addr};
     const kids = directChildren(addr, x.kids, x.by);
@@ -383,7 +397,11 @@
     const caret = hasKids
       ? `<button type="button" class="tree-caret" data-act="toggle" data-addr="${esc(addr)}" aria-expanded="${open?'true':'false'}" aria-label="${open?'收起':'展开'}">${open?'▾':'▸'}</button>`
       : `<span class="tree-caret tree-leaf" aria-hidden="true"></span>`;
-    return `<div class="tree-row${hitAddr===addr?' tree-hit':''}${open?' is-open':''}" data-addr="${esc(addr)}" id="tn-${esc(addr)}" style="--d:${depth||0}"${title?` title="${esc(title)}"`:''}>
+    const vd = visIndent(depth);
+    const lv = Number(level) > 0 ? Number(level) : (trueLevel(addr));
+    const badge = `<span class="tree-lv" title="第 ${lv} 层（从根向下）">L${lv}</span>`;
+    return `<div class="tree-row${hitAddr===addr?' tree-hit':''}${open?' is-open':''}" data-addr="${esc(addr)}" data-vd="${vd}" data-level="${lv}" id="tn-${esc(addr)}" style="--vd:${vd}"${title?` title="${esc(title)}"`:''}>
+      ${badge}
       ${caret}
       <div class="tree-main">
         <div class="tree-who">${who}${warnH}</div>
@@ -406,15 +424,25 @@
     return box.querySelector('.tree-kids[data-parent="' + addr + '"]');
   }
 
-  function fillKids(addr, depth) {
+  function fillKids(addr, depth, level) {
     const x = buildIdx();
     const el = kidsEl(addr);
     if (!el) return;
     if (!renderedKids.has(addr)) {
       const kids = directChildren(addr, x.kids, x.by);
-      el.innerHTML = kids.map(c => nodeHtml(c, (depth || 0) + 1)).join('') || '<div class="mut tree-empty">无直推下级</div>';
+      const d = Number(depth) || 0;
+      const lv = Number(level) > 0 ? Number(level) : trueLevel(addr);
+      el.innerHTML = kids.map(c => nodeHtml(c, d + 1, lv + 1)).join('') || '<div class="mut tree-empty">无直推下级</div>';
       renderedKids.add(addr);
     }
+  }
+
+  function rowVis(row) {
+    if (!row) return {vd: 0, lv: 1};
+    return {
+      vd: Number(row.getAttribute('data-vd') || row.style.getPropertyValue('--vd') || 0),
+      lv: Number(row.getAttribute('data-level')) || 1,
+    };
   }
 
   function setOpen(addr, open, depth) {
@@ -428,8 +456,9 @@
     const el = kidsEl(addr);
     if (!el) return;
     if (open) {
-      const d = depth != null ? depth : Number((row && row.style.getPropertyValue('--d')) || 0);
-      fillKids(addr, d);
+      const meta = rowVis(row);
+      const d = depth != null ? depth : meta.vd;
+      fillKids(addr, d, meta.lv);
       el.hidden = false;
     } else {
       el.hidden = true;
@@ -460,20 +489,49 @@
     const row = document.getElementById('tn-' + addr);
     if (row) {
       row.classList.add('tree-hit');
-      try { row.scrollIntoView({block: 'center', behavior: 'smooth'}); } catch (e) { row.scrollIntoView(); }
+      try { row.scrollIntoView({block: 'nearest', inline: 'nearest', behavior: 'smooth'}); } catch (e) {
+        try { row.scrollIntoView(); } catch (e2) {}
+      }
     }
+  }
+
+  function paintForest(rootAddrs) {
+    const x = buildIdx();
+    const box = document.getElementById('treeBox');
+    if (!box || !x) return;
+    const list = rootAddrs || [];
+    box.innerHTML = list.map(function (a) { return nodeHtml(a, 0, trueLevel(a)); }).join('') || '<div class="box note">暂无推荐关系数据。</div>';
+    painted = true;
+    renderedKids.clear();
   }
 
   function paintRoots() {
     const x = buildIdx();
     const box = document.getElementById('treeBox');
     if (!box || !x) return;
-    box.innerHTML = x.roots.map(a => nodeHtml(a, 0)).join('') || '<div class="box note">暂无推荐关系数据。</div>';
-    painted = true;
-    renderedKids.clear();
-    // First paint also expands the main root so direct children are visible immediately.
+    focusRoot = null;
+    expanded.clear();
+    paintForest(x.roots);
     if (x.roots.length) setOpen(x.roots[0], true, 0);
     status('共 ' + x.by.size + ' 个地址 · ' + x.roots.length + ' 个根节点（按需展开直推，不一次画整树）');
+  }
+
+  /** Paint the target as the tree root (breadcrumb shows the upline). */
+  function paintFocus(addr) {
+    const x = buildIdx();
+    const box = document.getElementById('treeBox');
+    const a = lc(addr);
+    if (!box || !x || !x.by.has(a)) return false;
+    focusRoot = a;
+    hitAddr = a;
+    const path = uplinePath(a, x.ref, x.by);
+    expanded.clear();
+    renderedKids.clear();
+    paintForest([a]);
+    setOpen(a, true, 0);
+    setPath(path);
+    markHit(a);
+    return true;
   }
 
   function renderPins() {
@@ -497,24 +555,19 @@
     if (!x) return false;
     const a = lc(addr);
     if (!x.by.has(a)) return false;
-    if (!painted) paintRoots();
-    const path = uplinePath(a, x.ref, x.by);
-    for (let i = 0; i < path.length - 1; i++) setOpen(path[i], true, i);
-    setPath(path);
-    markHit(a);
-    return true;
+    return paintFocus(a);
   }
 
   function search(q) {
     const x = buildIdx();
     if (!x) { status('地址列表加载中…'); return {hits: [], found: false}; }
-    if (!painted) paintRoots();
     const query = (q == null ? (document.getElementById('gq') && document.getElementById('gq').value) : q) || '';
     const trimmed = String(query).trim();
     if (!trimmed) {
       hitAddr = '';
       setPath([]);
       markHit('');
+      if (focusRoot || !painted) paintRoots();
       status('共 ' + x.by.size + ' 个地址 · ' + x.roots.length + ' 个根节点（按需展开直推，不一次画整树）');
       return {hits: [], found: true};
     }
@@ -525,9 +578,9 @@
       status('未找到该地址（未在绑定/认购记录中出现）。');
       return {hits: [], found: false};
     }
-    reveal(hits[0]);
+    paintFocus(hits[0]);
     status(hits.length === 1
-      ? ('已定位 ' + shortAddr(hits[0]) + (noteText(hits[0]) ? ' · ' + displayNote(noteText(hits[0])) : ''))
+      ? ('已定位 ' + shortAddr(hits[0]) + ' · 第 ' + trueLevel(hits[0]) + ' 层' + (noteText(hits[0]) ? ' · ' + displayNote(noteText(hits[0])) : ''))
       : ('找到 ' + hits.length + ' 个匹配，已定位第一个 ' + shortAddr(hits[0])));
     return {hits, found: true};
   }
@@ -574,7 +627,7 @@
     if (act === 'toggle') {
       const open = !expanded.has(addr);
       const row = document.getElementById('tn-' + addr);
-      const d = row ? Number(row.style.getPropertyValue('--d') || 0) : 0;
+      const d = rowVis(row).vd;
       setOpen(addr, open, d);
     } else if (act === 'copy') {
       copyAddr(addr);
