@@ -132,6 +132,20 @@
     const t = typeof g.TBJ === 'function' ? g.TBJ(row.bindTime) : String(row.bindTime);
     return t ? ('绑定 ' + t + '（北京）') : '';
   }
+  function l1Region(addr) {
+    if (typeof g.firstLevelRegionOf !== 'function') return null;
+    const noteOf = typeof g.noteOf === 'function' ? function (a) { return g.noteOf(a) || ''; } : function () { return ''; };
+    const referrerOf = typeof g.referrerOfLive === 'function' ? g.referrerOfLive : function (a) {
+      const row = g.byA && g.byA.get(String(a || '').toLowerCase());
+      return (row && row.referrer) ? String(row.referrer).toLowerCase() : '';
+    };
+    return g.firstLevelRegionOf(addr, noteOf, referrerOf);
+  }
+  function l1RegionName(hit) {
+    if (!hit || !hit.note) return '';
+    if (typeof g.noteBaseName === 'function') return g.noteBaseName(hit.note) || hit.note;
+    return hit.note;
+  }
 
   function buildIdx() {
     const rows = (g.DB && Array.isArray(g.DB.rows)) ? g.DB.rows : null;
@@ -167,6 +181,12 @@
     const title = bindTitle(row);
     const who = shown ? esc(shown) : '<span class="mut">（无备注）</span>';
     const warnH = warn ? ` <span class="note-warn" title="${esc(warn)}">${esc(warn)}</span>` : '';
+    const l1 = l1Region(addr);
+    const l1Name = l1RegionName(l1);
+    const l1Mine = !!(l1 && l1.address === addr);
+    const l1h = l1Name
+      ? `<div class="tree-l1${l1Mine?' is-self':''}">一级大区：${esc(l1Name)}${l1Mine?'（本地址）':''}</div>`
+      : '<div class="tree-l1 mut">一级大区：未归属</div>';
     const caret = hasKids
       ? `<button type="button" class="tree-caret" data-act="toggle" data-addr="${esc(addr)}" aria-expanded="${open?'true':'false'}" aria-label="${open?'收起':'展开'}">${open?'▾':'▸'}</button>`
       : `<span class="tree-caret tree-leaf" aria-hidden="true"></span>`;
@@ -174,6 +194,7 @@
       ${caret}
       <div class="tree-main">
         <div class="tree-who">${who}${warnH}</div>
+        ${l1h}
         <div class="tree-addr">
           <span class="tree-mono" title="${esc(addr)}">${esc(shortAddr(addr))}</span>
           <button type="button" class="tree-copy" data-act="copy" data-addr="${esc(addr)}" title="复制完整地址">复制</button>
@@ -181,9 +202,7 @@
       </div>
       <div class="tree-metrics">
         <span><em>个人</em> ${fmt(personal)}</span>
-        <span><em>伞下</em> ${fmt(team)}</span>
-        <span><em>伞下人数</em> ${fmt(teamCount, 0)}</span>
-        <span><em>直推</em> ${fmt(direct, 0)}</span>
+        <span><em>伞下</em> ${fmt(team)}<small class="mut"> ${fmt(teamCount, 0)} 人</small></span>
       </div>
     </div><div class="tree-kids" data-parent="${esc(addr)}" ${open?'':'hidden'}></div>`;
   }
