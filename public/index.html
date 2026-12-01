@@ -141,6 +141,24 @@ table.tracked .who{display:block;overflow:hidden;text-overflow:ellipsis;white-sp
 table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
 table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
+.tree-box{margin-top:12px;border:1px solid var(--line);border-radius:10px;background:var(--card);overflow:auto;-webkit-overflow-scrolling:touch;max-height:min(76vh,900px);padding:6px 0}
+.tree-row{display:flex;align-items:flex-start;gap:8px;padding:7px 12px 7px calc(10px + var(--d,0) * 18px);border-bottom:1px solid var(--line)}
+.tree-row:hover{background:var(--hover)}
+.tree-row.tree-hit{background:var(--ok-bg);outline:1px solid var(--g);outline-offset:-1px}
+.tree-caret{width:22px;flex:0 0 22px;border:0;background:transparent;color:var(--fg);cursor:pointer;font-size:14px;line-height:1.6;padding:0;text-align:center}
+.tree-caret.tree-leaf{visibility:hidden}
+.tree-main{min-width:0;flex:1}
+.tree-who{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tree-addr{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
+.tree-copy{border:1px solid var(--line);background:var(--btn);color:var(--fg);border-radius:4px;font-size:11px;padding:0 6px;height:20px;cursor:pointer}
+.tree-metrics{display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:flex-end;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;color:var(--fg);flex:0 0 auto;min-width:220px}
+.tree-metrics em{font-style:normal;color:var(--mut);font-size:11px;margin-right:4px;font-weight:400}
+.tree-path{margin-top:8px;line-height:1.8}
+.tree-path a{color:var(--b);text-decoration:none}
+.tree-pins{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.tree-empty{padding:6px 12px 6px calc(28px + var(--d,0) * 18px)}
+@media(max-width:700px){.tree-row{flex-wrap:wrap}.tree-metrics{min-width:0;width:100%;justify-content:flex-start}}
+
 </style>
 </head>
 <body>
@@ -159,13 +177,14 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
       <button class="btn active" id="nav-home" onclick="showView('home')">实时数据</button>
       <button class="btn" id="nav-regions" onclick="showView('regions')">大区</button>
       <button class="btn" id="nav-tracked" onclick="showView('tracked')">重点地址</button>
+      <button class="btn" id="nav-tree" onclick="showView('tree')">网体图</button>
       <button class="btn" id="nav-snap" onclick="showView('snap')">定格数据</button>
       <button class="btn" id="nav-settle" onclick="showView('settle')">结算</button>
       <button class="btn" id="themeToggle" type="button" onclick="toggleTheme()" title="切换浅色 / 深色外观" aria-label="切换浅色或深色">深色</button>
     </nav>
   </div>
   <div class="hrow" style="margin-top:8px">
-    <div class="search"><input id="gq" placeholder="搜索地址 / 上级 / 备注" oninput="onGlobalSearch()"></div>
+    <div class="search"><input id="gq" placeholder="搜索地址 / 上级 / 备注（伞下地址请到网体图）" oninput="onGlobalSearch()"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn" onclick="exportX('all')">导出全部 Excel</button>
       <a class="btn" id="preXlsx" href="exports/tp_dashboard.xlsx">预生成 Excel</a>
@@ -260,9 +279,20 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
   </section>
   <div id="trackedList"></div>
 </div>
+
+<div id="view-tree" class="view">
+  <section class="box">
+    <h2>网体图 <span class="mut" id="treeStatus"></span></h2>
+    <div class="note">这里按链上推荐关系展开<strong>全部地址</strong>（含尚未备注的伞下地址），不是只看你提供过的重点地址。点 ▸ 只加载该地址的直推下级。顶部搜索任意地址（有无备注均可）会展开到根的路径并高亮。备注展示与重点地址相同：二级写成「二级（谦哥）：张三」显示为「张三（谦哥·二级）」，不符时标「大区不符」。数字为个人入金、伞下入金、伞下人数（沿用链上统计），<strong>不改结算口径</strong>。时间按北京时间。</div>
+    <div class="tree-pins" id="treePins"></div>
+    <div class="tree-path mut" id="treePath"></div>
+  </section>
+  <div id="treeBox" class="tree-box"></div>
+</div>
 </main>
 <script id="embed"></script>
 <script src="./note-level.js"></script>
+<script src="./network-tree.js"></script>
 <script>
 let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
 const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1},sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};
@@ -296,8 +326,12 @@ function applySiteConfig(){
   const an=document.getElementById('announce');
   if(c.announcement){ an.textContent=c.announcement; an.style.display=''; } else an.style.display='none';
   const nav=document.querySelector('header nav');
-  if(c.nav){ for(const k of (c.nav.order||[])){ const b=document.getElementById('nav-'+k); if(b) nav.appendChild(b); } { const b=document.getElementById('nav-settle'); if(b) nav.appendChild(b); }
-    for(const k of ['home','regions','tracked','snap']){ const b=document.getElementById('nav-'+k); if(!b) continue; b.style.display=(c.nav.hidden||[]).includes(k)?'none':''; const l=c.nav.labels&&c.nav.labels[k]; if(l) b.textContent=l; } }
+  if(c.nav){ for(const k of (c.nav.order||[])){ const b=document.getElementById('nav-'+k); if(b) nav.appendChild(b); }
+    const treeBtn=document.getElementById('nav-tree'), trackedBtn=document.getElementById('nav-tracked');
+    if(treeBtn && !(c.nav.order||[]).includes('tree')){ if(trackedBtn&&trackedBtn.nextSibling) nav.insertBefore(treeBtn, trackedBtn.nextSibling); else if(trackedBtn) trackedBtn.after(treeBtn); }
+    { const b=document.getElementById('nav-settle'); if(b) nav.appendChild(b); }
+    const theme=document.getElementById('themeToggle'); if(theme) nav.appendChild(theme);
+    for(const k of ['home','regions','tracked','tree','snap']){ const b=document.getElementById('nav-'+k); if(!b) continue; b.style.display=(c.nav.hidden||[]).includes(k)?'none':''; const l=c.nav.labels&&c.nav.labels[k]; if(l) b.textContent=l; } }
   const home=document.getElementById('view-home');
   if(c.homeSections){ for(const k of (c.homeSections.order||[])){ const el=home.querySelector(':scope>[data-sec="'+k+'"]'); if(el) home.appendChild(el); }
     home.querySelectorAll(':scope>[data-sec]').forEach(el=>{ el.style.display=(c.homeSections.hidden||[]).includes(el.dataset.sec)?'none':''; }); }
@@ -477,12 +511,13 @@ async function init(){
     await Promise.all([loadNotes(), loadSiteConfig().then(()=>applySiteConfig()), loadSnapIndex()]);
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
-    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='settle'&&DS==='all')?'settle':dv;
+    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':hash==='tree'||hash==='wangti'?'tree':(hash==='settle'&&DS==='all')?'settle':dv;
     showView(dest);
     await rowsReady;
     if(view==='home') renderAddr();
     else if(view==='regions'){ await loadRegions(); if(view==='regions') renderRegions(); }
     else if(view==='tracked'){ await Promise.all([txReady, loadRegions()]); if(view==='tracked') renderTracked(); }
+    else if(view==='tree'){ await rowsReady; if(view==='tree'&&window.NetworkTree) NetworkTree.show(); }
     txReady.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
   }catch(e){document.getElementById('cut').textContent='数据加载失败：'+e}
 }
@@ -493,12 +528,14 @@ function showView(v){
   document.getElementById('view-snap').classList.toggle('on',v==='snap');
   document.getElementById('view-regions').classList.toggle('on',v==='regions');
   document.getElementById('view-tracked').classList.toggle('on',v==='tracked');
+  document.getElementById('view-tree').classList.toggle('on',v==='tree');
   document.getElementById('view-settle').classList.toggle('on',v==='settle');
   document.getElementById('nav-settle').classList.toggle('active',v==='settle');
   document.getElementById('nav-home').classList.toggle('active',v==='home');
   document.getElementById('nav-snap').classList.toggle('active',v==='snap');
   document.getElementById('nav-regions').classList.toggle('active',v==='regions');
   document.getElementById('nav-tracked').classList.toggle('active',v==='tracked');
+  document.getElementById('nav-tree').classList.toggle('active',v==='tree');
   if(v==='home') render();
   else if(v==='regions'){
     if(DB.regions) renderRegions();
@@ -509,9 +546,13 @@ function showView(v){
     if(ready) renderTracked();
     else Promise.all([loadRows(),loadTx(),loadRegions()]).then(()=>{ if(view==='tracked') renderTracked(); });
   }
+  else if(v==='tree'){
+    const run=()=>{ if(view==='tree'&&window.NetworkTree) NetworkTree.show(); };
+    if(Array.isArray(DB.rows)) run(); else loadRows().then(run);
+  }
   else if(v==='settle'){ if(SETTLE) renderSettle(); loadSettle(); }
   else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
-  history.replaceState(null,'', v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':'#');
+  history.replaceState(null,'', v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':v==='tree'?'#tree':'#');
 }
 let searchTimer=null;
 function onGlobalSearch(){
@@ -522,8 +563,30 @@ function applyGlobalSearch(){
   const q=document.getElementById('gq').value;
   document.getElementById('fa') && (document.getElementById('fa').value=q);
   pg.addresses=1; pg.snap=1; pg.snapCum=1; pg.snapTx=1;
-  if(view==='home'){renderAddr(); renderTx()} else if(view==='regions'){pg.regions=1;renderRegionTable()} else if(view==='tracked'){renderTracked()} else {renderSnapTables(); renderSnapTx();}
+  if(view==='home'){renderAddr(); renderTx()} else if(view==='regions'){pg.regions=1;renderRegionTable()} else if(view==='tracked'){renderTracked()} else if(view==='tree'){ if(window.NetworkTree) NetworkTree.search(); } else {renderSnapTables(); renderSnapTx();}
+  jumpTreeIfUnlisted();
 }
+
+function jumpTreeIfUnlisted(){
+  if(view==='tree' || !window.NetworkTree || !NetworkTree.isAddressQuery) return;
+  const q=(document.getElementById('gq')&&document.getElementById('gq').value||'').trim();
+  if(!NetworkTree.isAddressQuery(q) || q.length<16) return;
+  if(!Array.isArray(DB.rows)||!window.byA){ loadRows().then(()=>{ if(view!=='tree') jumpTreeIfUnlisted(); }); return; }
+  const hits=typeof NetworkTree.findSearchHits==='function'?NetworkTree.findSearchHits(q, DB.rows, a=>noteOf(a), (typeof formatNoteDisplay==='function'?formatNoteDisplay:null)):[];
+  if(!hits.length) return;
+  if(view==='tracked'){
+    const noted=new Set(Object.keys(NOTES||{}).map(a=>String(a).toLowerCase()));
+    if(hits.some(a=>noted.has(a))) return;
+  } else if(view==='regions'){
+    const listed=new Set(((DB.regions&&DB.regions.rows)||[]).map(r=>String(r.address||'').toLowerCase()));
+    if(hits.some(a=>listed.has(a))) return;
+  } else {
+    return;
+  }
+  showView('tree');
+  NetworkTree.search(q);
+}
+
 function matchQ(addr, referrer){
   const q=document.getElementById('gq').value.trim().toLowerCase();
   if(!q) return true;
@@ -631,7 +694,7 @@ function lookup(){
   const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 1000U入金',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人提现 USDT',f(r.personalWithdraw)],['伞下提现 USDT',f(r.teamWithdraw)],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人 TP 到账',f(r.tpReceived,4)],['伞下 TP 到账',f(r.teamTpReceived,4)],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
   if(!Array.isArray(DB.tx)){o.innerHTML='交易明细加载中，请稍候…';loadTx().then(()=>{ if(document.getElementById('qa').value.trim().toLowerCase()===a) lookup(); });return;}
   const my=DB.tx.filter(t=>t.address===a);
-  o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBK(r.bindTime)||'—'}（曼谷）</div>
+  o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBK(r.bindTime)||'—'}（曼谷） <button class="btn" type="button" onclick="showView('tree');window.NetworkTree&&NetworkTree.reveal('${a}')">在网体图中打开</button></div>
     <div>备注：${noteHtml(a,'（无）')} <span class="edit" onclick="editNote('${a}')">编辑✎</span></div>
     <div class="mut">上级链（近→远，共 ${up.length} 层）：${up.slice(0,10).map(AL).join(' → ')}${up.length>10?' …':''}</div>
     <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b></div>`).join('')}</div>
