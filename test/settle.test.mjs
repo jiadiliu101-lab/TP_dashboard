@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {computeDay, compactSnapshot, SETTLE_FIRST_DAY} from '../lib/settle-calc.mjs';
+import {computeDay, compactSnapshot, SETTLE_FIRST_DAY, SETTLE_FIRST_PERIOD_END} from '../lib/settle-calc.mjs';
 
 // root R -> A(noted, seed-like) -> B -> C ; regions: A listed as tp
 const snap = (date, v) => compactSnapshot({date, rows: [
@@ -39,6 +39,7 @@ test('company region is computed but not in the paying total', () => {
   assert.equal(r.totals.company.pay, 0);
 });
 
-test('SETTLE_FIRST_DAY is 2026-11-30; earlier days are excluded by this config', () => {
-  assert.equal(SETTLE_FIRST_DAY, '2026-11-30');
+test('first settlement period is 2026-11-27 through 2026-11-30, then daily', () => {
+  assert.equal(SETTLE_FIRST_DAY, '2026-11-27');
+  assert.equal(SETTLE_FIRST_PERIOD_END, '2026-11-30');
 });

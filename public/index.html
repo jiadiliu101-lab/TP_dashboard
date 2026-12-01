@@ -97,8 +97,8 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .seg-moore{background:var(--seg-moore-bg);color:var(--seg-moore-fg)}
 .seg-company{background:var(--seg-company-bg);color:var(--seg-company-fg)}
 #themeToggle{min-width:64px}
-#settleBox,#settleTotalBox{display:flex;flex-direction:column;gap:14px;margin-top:12px;max-width:540px}
-.settle-filter{margin-top:18px;max-width:540px}
+#settleBox,#settleTotalBox{display:flex;flex-direction:column;gap:14px;margin-top:12px;max-width:560px}
+.settle-filter{margin-top:18px;max-width:560px}
 .settle-filter h2{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .settle-day{
   color:#e8eef8;
@@ -111,14 +111,28 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 }
 .settle-day h3{margin:0 0 2px;font-size:15px;font-weight:700;color:#e8eef8}
 .settle-day .sub{color:#9aa6bd;font-size:11px;margin:0 0 12px}
-.settle-day table{width:100%;border-collapse:collapse;font-size:13px;background:transparent}
-.settle-day th{color:#9aa6bd;font-weight:600;font-size:11px;text-align:right;padding:0 0 6px;border:0;background:transparent;position:static;cursor:default;user-select:text}
-.settle-day th:first-child,.settle-day td:first-child{text-align:left}
-.settle-day td{padding:8px 0;border:0;border-top:1px solid rgba(255,255,255,.1);text-align:right;white-space:nowrap;color:#e8eef8;background:transparent}
+.settle-day table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:13px;background:transparent;font-variant-numeric:tabular-nums}
+.settle-day th{color:#9aa6bd;font-weight:600;font-size:11px;text-align:right;padding:8px 8px 6px;border:0;background:transparent;position:static;cursor:default;user-select:text}
+.settle-day td{padding:8px;border:0;border-top:1px solid rgba(255,255,255,.1);text-align:right;white-space:nowrap;color:#e8eef8;background:transparent;font-variant-numeric:tabular-nums}
+.settle-day th:first-child,.settle-day td:first-child{text-align:left;width:46%}
+.settle-day th:nth-child(n+2),.settle-day td:nth-child(n+2){width:27%;text-align:right}
 .settle-day tr:hover td{background:transparent}
-.settle-day .nm{font-weight:600;text-align:left}
+.settle-day .nm{font-weight:600;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .settle-day .tot td{font-weight:700;border-top:1px solid rgba(240,185,11,.4);color:#f0b90b}
-.settle-day .empty{color:#9aa6bd;font-size:13px;padding:8px 0}
+.settle-day .empty{color:#9aa6bd;font-size:13px;padding:8px 0;text-align:left}
+.tree-lv{display:inline-block;width:2.4em;min-width:2.4em;margin-right:8px;padding:0;border-radius:4px;font-size:10px;font-weight:700;line-height:1.7;text-align:center;vertical-align:middle;background:var(--tag);color:var(--mut);font-variant-numeric:tabular-nums;box-sizing:border-box}
+.settle-day .tree-lv{background:rgba(255,255,255,.1);color:#9aa6bd}
+.tracked-wrap{overflow:auto;-webkit-overflow-scrolling:touch;margin-top:12px;border:1px solid var(--line);border-radius:10px}
+table.tracked{width:100%;min-width:860px;border-collapse:collapse;table-layout:fixed;font-variant-numeric:tabular-nums;font-size:13px}
+table.tracked th{font-size:11px;text-align:right}
+table.tracked th.nm,table.tracked td.nm{text-align:left;width:210px;position:sticky;left:0;background:var(--card);z-index:1}
+table.tracked td.nm{font-weight:600}
+table.tracked .nm-inner{display:flex;align-items:flex-start;gap:8px}
+table.tracked .nm-inner .tree-lv{flex:0 0 2.4em;margin-top:3px}
+table.tracked .nm-inner .meta{min-width:0;flex:1;overflow:hidden}
+table.tracked .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
+table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
 </style>
 </head>
@@ -183,7 +197,7 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 <div id="view-settle" class="view">
   <section class="box">
     <h2>结算</h2>
-    <div class="note">结算从 2026-11-30 起计。上方是从首日到最近已定格日的累计总额；下方可用日期筛选查看某一天。每天泰国时间 00:00 会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。只结算 TP团队、Moore团队（公司账号不结算）。需要截图时请自己截。</div>
+    <div class="note">第一次结算为 2026-11-27 至 2026-11-30 合计（含旧合约+新合约的全部数据）。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。每天泰国时间 00:00 会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。只结算 TP团队、Moore团队（公司账号不结算）。需要截图时请自己截。</div>
     <div class="mut" id="settleStatus"></div>
   </section>
   <div id="settleTotalBox"></div>
@@ -224,7 +238,7 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
-    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。新备注会在刷新本页后立刻入列。</div>
+    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；层级用标签标出，名字对齐。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。新备注会在刷新本页后立刻入列。</div>
   </section>
   <section class="box" id="teamBox" style="margin-top:12px">
     <h2>👥 团队流水
@@ -908,7 +922,8 @@ async function renderSnapRegions(){
 }
 
 // ---- 结算（仅「全部」页）：按日数据框，无表格图片、无发放/导出按钮。记录来自 /api/settle（KV）。 ----
-const SETTLE_FIRST='2026-11-30';
+const SETTLE_FIRST='2026-11-27';
+const SETTLE_FIRST_END='2026-11-30';
 let SETTLE=null, settleSeq=0;
 const stAddDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400e3).toISOString().slice(0,10);
 const stBjToday=()=>new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
@@ -929,13 +944,23 @@ async function loadSettle(){
     if(stat) stat.textContent='正在补生成锁定记录…';
   }
   if(seq===settleSeq && stat){
-    const n=settleVisibleDates().length;
-    const last=n?settleVisibleDates()[n-1]:'';
-    stat.textContent=n?('已定格 '+n+' 天（从 '+SETTLE_FIRST+' 起'+(last?'，最近 '+last:'')+'）'):'暂无已定格结算';
+    const n=settleLockedDates().length;
+    const last=n?settleLockedDates()[n-1]:'';
+    stat.textContent=n?('已定格 '+n+' 天（第一次结算 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+(last&&last>SETTLE_FIRST_END?'，最近 '+last:'')+'）'):'暂无已定格结算';
   }
 }
-function settleVisibleDates(){
+function settleLockedDates(){
   return (SETTLE&&SETTLE.dates||[]).filter(d=>d>=SETTLE_FIRST && SETTLE.days && SETTLE.days[d]).slice().sort();
+}
+/** First filter item is 11-27..11-30 as one period; later days are listed one by one. */
+function settleFilterItems(){
+  const dates=settleLockedDates();
+  const items=[];
+  const first=dates.filter(d=>d<=SETTLE_FIRST_END);
+  const later=dates.filter(d=>d>SETTLE_FIRST_END);
+  if(first.length) items.push({value:SETTLE_FIRST+':'+SETTLE_FIRST_END, label:SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'（第一次结算）', dates:first});
+  for(const d of later) items.push({value:d, label:d, dates:[d]});
+  return items;
 }
 function settleDayRows(rec){
   const rows=(rec.rows||[]).filter(r=>r.region==='tp'||r.region==='moore').map(r=>{
@@ -944,19 +969,24 @@ function settleDayRows(rec){
   });
   return sortNotedTree(rows, referrerMap());
 }
+function settleNameCell(r){
+  const lv=(r.treeDepth||0)+1;
+  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(r.note||'')}</td>`;
+}
 function settleCard(title, sub, rows, tot){
   const body=rows.length
-    ? rows.map(r=>`<tr><td class="nm" style="padding-left:${8+(r.treeDepth||0)*16}px">${esc(r.note||'')}</td><td>${stM(r.indep)}</td><td>${stM(r.pay)}</td></tr>`).join('')
-      + `<tr class="tot"><td>合计</td><td>${stM(tot.indep)}</td><td>${stM(tot.pay)}</td></tr>`
+    ? rows.map(r=>`<tr>${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${stM(r.pay)}</td></tr>`).join('')
+      + `<tr class="tot"><td>合计</td><td class="num">${stM(tot.indep)}</td><td class="num">${stM(tot.pay)}</td></tr>`
     : '<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
   return `<section class="settle-day"><h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div>
-    <table><thead><tr><th>名字</th><th>独立业绩</th><th>应结算</th></tr></thead><tbody>${body}</tbody></table></section>`;
+    <table><colgroup><col><col><col></colgroup><thead><tr><th>名字</th><th>独立业绩</th><th>应结算</th></tr></thead><tbody>${body}</tbody></table></section>`;
 }
 function settleCumulative(dates){
   const by=new Map();
   let indep=0, pay=0;
   for(const d of dates){
     const rec=SETTLE.days[d];
+    if(!rec) continue;
     const t=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
     indep+=Number(t.indep)||0; pay+=Number(t.pay)||0;
     for(const r of rec.rows||[]){
@@ -976,10 +1006,12 @@ function settleCumulative(dates){
     cur.createdAt=meta.createdAt||cur.createdAt||0;
     if(meta.note) cur.note=meta.note;
   }
-  return {rows:sortNotedTree([...by.values()], referrerMap()), tot:{indep,pay}, from:dates[0], to:dates[dates.length-1]};
+  const sorted=dates.filter(Boolean).slice().sort();
+  return {rows:sortNotedTree([...by.values()], referrerMap()), tot:{indep,pay}, from:sorted[0], to:sorted[sorted.length-1]};
 }
 function renderSettle(){
-  const dates=settleVisibleDates();
+  const dates=settleLockedDates();
+  const items=settleFilterItems();
   const totalBox=document.getElementById('settleTotalBox');
   const dayBox=document.getElementById('settleBox');
   const sel=document.getElementById('settleDate');
@@ -991,25 +1023,28 @@ function renderSettle(){
     return;
   }
   const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '从结算首日起至最近已定格日的合计 · 只计 TP团队、Moore团队', cum.rows, cum.tot);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '从第一次结算（'+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'）起至最近已定格日的合计 · 旧合约+新合约（全部数据）· 只计 TP团队、Moore团队', cum.rows, cum.tot);
   if(sel){
     const prev=sel.value;
-    const latest=dates[dates.length-1];
-    sel.innerHTML=dates.map(d=>`<option value="${esc(d)}">${esc(d)}</option>`).join('');
-    sel.value=dates.includes(prev)?prev:latest;
+    sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
+    const latest=items[items.length-1] && items[items.length-1].value;
+    sel.value=items.some(it=>it.value===prev)?prev:latest;
   }
   renderSettleDay();
 }
 function renderSettleDay(){
   const box=document.getElementById('settleBox'); if(!box||!SETTLE) return;
-  const dates=settleVisibleDates();
+  const items=settleFilterItems();
   const sel=document.getElementById('settleDate');
-  const d=(sel&&sel.value&&dates.includes(sel.value))?sel.value:(dates[dates.length-1]||'');
-  if(!d||!SETTLE.days[d]){ box.innerHTML=''; return; }
-  const rec=SETTLE.days[d];
-  const rows=settleDayRows(rec);
-  const tot=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
-  box.innerHTML=settleCard('TP 每日结算 · '+d, '北京时间 00:00–24:00 已定格 · 只计 TP团队、Moore团队', rows, tot);
+  const cur=items.find(it=>sel&&it.value===sel.value)||items[items.length-1];
+  if(!cur){ box.innerHTML=''; return; }
+  const cum=settleCumulative(cur.dates);
+  const isFirst=cur.value===SETTLE_FIRST+':'+SETTLE_FIRST_END || (cur.dates.length>1);
+  const title=isFirst?('第一次结算 · '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END):('TP 每日结算 · '+cur.dates[0]);
+  const sub=isFirst
+    ? ('北京时间 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+' 四日合计 · 旧合约+新合约（全部数据）· 只计 TP团队、Moore团队')
+    : '北京时间 00:00–24:00 已定格 · 旧合约+新合约（全部数据）· 只计 TP团队、Moore团队';
+  box.innerHTML=settleCard(title, sub, cum.rows, cum.tot);
 }
 
 // ---- 自动子备注：手动备注地址 X 的下级按层级自动显示 X1、X2…，遇到下级的手动备注即截断（该地址起用它自己的名字） ----
@@ -1272,25 +1307,20 @@ function renderTracked(){
     return;
   }
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  box.innerHTML=rows.map(x=>`<section class="box" style="margin-top:12px;margin-left:${(x.treeDepth||0)*20}px">
-    <h2 style="margin-top:0">${esc(x.note)} <span class="a">${AL(x.address)}</span> <span class="seg ${segClass(x.region)}">${esc(x.region)}</span> <span class="edit" onclick="editNote('${x.address}')">✎</span></h2>
-    <div class="grid2">
-      <div class="kv"><span class="mut">伞下累计业绩（个人+伞下）</span><b>${f(x.selfTeam)}</b><div class="mut">伞下人数 ${f(x.teamCount,0)}</div></div>
-      <div class="kv"><span class="mut">今日新增</span><b>${f(x.day.usdt)}</b><div class="mut">注册 ${f(x.day.binds,0)} · 提现 ${f(x.day.wd)}</div></div>
-      <div class="kv"><span class="mut">累计提现</span><b>${f(x.wdCum)}</b><div class="mut">今日提现 ${f(x.day.wd)}</div></div>
-      <div class="kv"><span class="mut">待领取</span><b>${f(x.pendingUsdt)} U</b><div class="mut">TP ${f(x.pendingTp,4)}</div></div>
-      <div class="kv"><span class="mut">自备注起新增</span><b>${x.since?f(x.since.usdt):'—'}</b><div class="mut">${x.createdAt?('备注于北京 '+TBJ(x.createdAt)+(x.since?' · 注册 '+f(x.since.binds,0)+' · 提现 '+f(x.since.wd):'')):'无首次备注时间'}</div></div>
-    </div>
-    <div class="mut" style="margin:8px 0 0">团队独立数据（仅在重点地址之间去重，不是大区名单独立口径）</div>
-    <div class="grid2">
-      <div class="kv"><span class="mut">独立业绩</span><b>${f(x.indepUsdt)}</b><div class="mut">${esc(deductedNote(x))}</div></div>
-      <div class="kv"><span class="mut">独立今日新增</span><b>${f(x.indepDay.usdt)}</b><div class="mut">独立注册 ${f(x.indepDay.binds,0)} · 独立提现 ${f(x.indepDay.wd)}</div></div>
-      <div class="kv"><span class="mut">独立注册</span><b>${f(x.indepRegs,0)}</b><div class="mut">个人+伞下注册 ${f(x.selfTeamRegs,0)}</div></div>
-      <div class="kv"><span class="mut">独立提现</span><b>${f(x.indepWithdraw)}</b><div class="mut">独立今日提现 ${f(x.indepDay.wd)}</div></div>
-      <div class="kv"><span class="mut">独立TP</span><b>${f(x.indepTp,4)}</b><div class="mut">独立今日TP ${f(x.indepDay.tp,4)}</div></div>
-      <div class="kv"><span class="mut">独立待领取</span><b>${f(x.indepPendingUsdt)} U</b><div class="mut">TP ${f(x.indepPendingTp,4)}</div></div>
-    </div>
-  </section>`).join('');
+  const head='<thead><tr><th class="nm">名字</th><th>个人+伞下</th><th>独立业绩</th><th>今日新增</th><th>独立今日</th><th>自备注起新增</th><th>待领取</th></tr></thead>';
+  const body=rows.map(x=>{
+    const lv=(x.treeDepth||0)+1;
+    return `<tr>
+      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta"><span class="who">${esc(x.note)} <span class="seg ${segClass(x.region)}">${esc(x.region)}</span> <span class="edit" onclick="editNote('${x.address}')">✎</span></span><span class="addr">${AL(x.address)}</span></span></div></td>
+      <td class="num">${f(x.selfTeam)}<div class="mut">人数 ${f(x.teamCount,0)}</div></td>
+      <td class="num" title="${esc(deductedNote(x))}">${f(x.indepUsdt)}</td>
+      <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
+      <td class="num">${f(x.indepDay.usdt)}</td>
+      <td class="num">${x.since?f(x.since.usdt):'—'}</td>
+      <td class="num">${f(x.pendingUsdt)} U</td>
+    </tr>`;
+  }).join('');
+  box.innerHTML=`<div class="tracked-wrap"><table class="tracked">${head}<tbody>${body}</tbody></table></div>`;
 }
 function trackedExportRows(){
   return trackedRows().map(r=>({
