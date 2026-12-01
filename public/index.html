@@ -186,7 +186,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
     </nav>
   </div>
   <div class="hrow" style="margin-top:8px">
-    <div class="search"><input id="gq" placeholder="搜索地址 / 上级 / 备注（伞下地址请到网体图）" oninput="onGlobalSearch()"></div>
+    <div class="search"><input id="gq" placeholder="搜索地址 / 上级 / 备注（伞下地址请到「全部」中的网体图）" oninput="onGlobalSearch()"></div>
     <div style="display:flex;gap:6px;flex-wrap:wrap">
       <button class="btn" onclick="exportX('all')">导出全部 Excel</button>
       <a class="btn" id="preXlsx" href="exports/tp_dashboard.xlsx">预生成 Excel</a>
@@ -285,7 +285,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <div id="view-tree" class="view">
   <section class="box">
     <h2>网体图 <span class="mut" id="treeStatus"></span></h2>
-    <div class="note">这里按链上推荐关系展开<strong>全部地址</strong>（含尚未备注的伞下地址）。点 ▸ 只加载该地址的直推下级；大区/小区从树的结构就能看出来。每个节点显示它的备注（标签在它所在的位置）和所属<strong>一级大区</strong>（最近的一级备注，或本地址自己就是一级）。二级写成「二级（谦哥）：张三」显示为「张三（谦哥·二级）」，不符时标「大区不符」。业绩口径只有<strong>个人</strong>和<strong>伞下</strong>，没有独立业绩。时间按北京时间。结算数字不变。</div>
+    <div class="note">网体图只在上方选择<strong>全部</strong>时提供。这里按链上推荐关系展开<strong>全部地址</strong>（含尚未备注的伞下地址）。点 ▸ 只加载该地址的直推下级；大区/小区从树的结构就能看出来。每个节点显示它的备注（标签在它所在的位置）和所属<strong>一级大区</strong>（最近的一级备注，或本地址自己就是一级）。二级写成「二级（谦哥）：张三」显示为「张三（谦哥·二级）」，不符时标「大区不符」。业绩口径只有<strong>个人</strong>和<strong>伞下</strong>，没有独立业绩。时间按北京时间。结算数字不变。</div>
     <div class="tree-pins" id="treePins"></div>
     <div class="tree-path mut" id="treePath"></div>
   </section>
@@ -342,6 +342,7 @@ function applySiteConfig(){
   if(pn.tracked) document.getElementById('trackedIntro').textContent=pn.tracked;
   if(pn.snap) document.getElementById('snapIntro').textContent=pn.snap;
   applySettleNav();
+  applyTreeNav();
 }
 const TCOLS={
   addresses:[['address','地址'],['referrer','上级'],['note','备注'],['bindTime','绑定时间(UTC+7)',TBK],['directCount','直推人数'],['directActive','直推有效(已入金)'],['teamCount','伞下总人数'],['personalUsdt','个人业绩(USDT)'],['personalSubUsdt','个人认购(USDT)'],['personalNodeUsdt','个人绑定合约入金(USDT)'],['teamUsdt','伞下业绩(USDT)'],['teamSubUsdt','伞下认购(USDT)'],['teamNodeUsdt','伞下绑定合约入金(USDT)'],['personalWithdraw','个人提现(USDT)'],['teamWithdraw','伞下提现(USDT)'],['personalPendingUsdt','个人待领取(USDT)'],['teamPendingUsdt','伞下待领取(USDT)'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['personalLockedTp','个人尚未释放TP'],['refRewardAccrued','推荐奖励累计(事件,USDT)']],
@@ -408,6 +409,18 @@ const BASE=DS==='new'?'v2/':DS==='all'?'all/':'';
 const SNAPBASE=DS==='old'?'old/':BASE;
 const DS_CN=DS==='new'?'新合约':DS==='all'?'全部数据':'旧合约';
 function switchDS(v){try{localStorage.setItem('tpDS',v)}catch(e){};const u=new URL(location.href);u.searchParams.set('ds',v);location.href=u.toString();}
+function openTree(a){
+  const addr=String(a||'').toLowerCase();
+  if(DS!=='all'){
+    try{sessionStorage.setItem('tpTreeReveal',addr)}catch(e){}
+    try{localStorage.setItem('tpDS','all')}catch(e){}
+    const u=new URL(location.href);u.searchParams.set('ds','all');u.hash='tree';
+    location.href=u.toString();
+    return;
+  }
+  showView('tree');
+  if(window.NetworkTree){ if(NetworkTree.isReady()) NetworkTree.reveal(addr); else NetworkTree.show().then(()=>NetworkTree.reveal(addr)); }
+}
 function applyDS(){
   document.getElementById('ds-old').classList.toggle('active',DS==='old');
   document.getElementById('ds-new').classList.toggle('active',DS==='new');
@@ -416,10 +429,17 @@ function applyDS(){
   const c=document.getElementById('preRegCsv');if(c)c.href=BASE+'exports/regions.csv';
   document.title=document.title.replace(/^(\[[^\]]*\] )?/,'['+DS_CN+'] ');
   applySettleNav();
+  applyTreeNav();
 }
 function applySettleNav(){
   const b=document.getElementById('nav-settle');
   if(b) b.style.display=DS==='all'?'':'none';
+}
+function applyTreeNav(){
+  const b=document.getElementById('nav-tree');
+  if(!b) return;
+  const cfgHidden=SITECFG&&SITECFG.nav&&(SITECFG.nav.hidden||[]).includes('tree');
+  b.style.display=(DS==='all'&&!cfgHidden)?'':'none';
 }
 function dsBanner(s){
   const el=document.getElementById('dsBanner');if(!el)return;
@@ -508,23 +528,32 @@ async function init(){
     DB=await loadDB();
     if(Array.isArray(DB.rows)) indexRows(); else window.byA=new Map();
     dsBanner(DB.summary||{});
-    const rowsReady=loadRows();
-    const txReady=loadTx();
     await Promise.all([loadNotes(), loadSiteConfig().then(()=>applySiteConfig()), loadSnapIndex()]);
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
-    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':hash==='tree'||hash==='wangti'?'tree':(hash==='settle'&&DS==='all')?'settle':dv;
+    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':(hash==='settle'&&DS==='all')?'settle':dv;
+    const wantTree=dest==='tree'&&DS==='all';
+    const rowsReady=wantTree?null:loadRows();
+    const txReady=wantTree?null:loadTx();
     showView(dest);
-    await rowsReady;
-    if(view==='home') renderAddr();
-    else if(view==='regions'){ await loadRegions(); if(view==='regions') renderRegions(); }
-    else if(view==='tracked'){ await Promise.all([txReady, loadRegions()]); if(view==='tracked') renderTracked(); }
-    else if(view==='tree'){ await rowsReady; if(view==='tree'&&window.NetworkTree) NetworkTree.show(); }
-    txReady.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
+    if(wantTree){
+      if(window.NetworkTree) await NetworkTree.show();
+      const laterRows=loadRows();
+      const laterTx=loadTx();
+      laterRows.then(()=>{ if(view==='home') renderAddr(); });
+      laterTx.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
+    } else {
+      await rowsReady;
+      if(view==='home') renderAddr();
+      else if(view==='regions'){ await loadRegions(); if(view==='regions') renderRegions(); }
+      else if(view==='tracked'){ await Promise.all([txReady, loadRegions()]); if(view==='tracked') renderTracked(); }
+      txReady.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
+    }
   }catch(e){document.getElementById('cut').textContent='数据加载失败：'+e}
 }
 function showView(v){
   if(v==='settle'&&DS!=='all') v='home';
+  if(v==='tree'&&DS!=='all') v='home';
   view=v;
   document.getElementById('view-home').classList.toggle('on',v==='home');
   document.getElementById('view-snap').classList.toggle('on',v==='snap');
@@ -549,8 +578,7 @@ function showView(v){
     else Promise.all([loadRows(),loadTx(),loadRegions()]).then(()=>{ if(view==='tracked') renderTracked(); });
   }
   else if(v==='tree'){
-    const run=()=>{ if(view==='tree'&&window.NetworkTree) NetworkTree.show(); };
-    if(Array.isArray(DB.rows)) run(); else loadRows().then(run);
+    if(window.NetworkTree) NetworkTree.show();
   }
   else if(v==='settle'){ if(SETTLE) renderSettle(); loadSettle(); }
   else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
@@ -570,11 +598,11 @@ function applyGlobalSearch(){
 }
 
 function jumpTreeIfUnlisted(){
-  if(view==='tree' || !window.NetworkTree || !NetworkTree.isAddressQuery) return;
+  if(DS!=='all' || view==='tree' || !window.NetworkTree || !NetworkTree.isAddressQuery) return;
   const q=(document.getElementById('gq')&&document.getElementById('gq').value||'').trim();
   if(!NetworkTree.isAddressQuery(q) || q.length<16) return;
-  if(!Array.isArray(DB.rows)||!window.byA){ loadRows().then(()=>{ if(view!=='tree') jumpTreeIfUnlisted(); }); return; }
-  const hits=typeof NetworkTree.findSearchHits==='function'?NetworkTree.findSearchHits(q, DB.rows, a=>noteOf(a), (typeof formatNoteDisplay==='function'?formatNoteDisplay:null)):[];
+  if(!NetworkTree.isReady()){ NetworkTree.show().then(()=>{ if(view!=='tree') jumpTreeIfUnlisted(); }); return; }
+  const hits=typeof NetworkTree.findSearchHits==='function'?NetworkTree.findSearchHits(q, NetworkTree.rows(), a=>noteOf(a), (typeof formatNoteDisplay==='function'?formatNoteDisplay:null)):[];
   if(!hits.length) return;
   if(view==='tracked'){
     const noted=new Set(Object.keys(NOTES||{}).map(a=>String(a).toLowerCase()));
@@ -696,7 +724,7 @@ function lookup(){
   const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 1000U入金',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人提现 USDT',f(r.personalWithdraw)],['伞下提现 USDT',f(r.teamWithdraw)],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人 TP 到账',f(r.tpReceived,4)],['伞下 TP 到账',f(r.teamTpReceived,4)],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
   if(!Array.isArray(DB.tx)){o.innerHTML='交易明细加载中，请稍候…';loadTx().then(()=>{ if(document.getElementById('qa').value.trim().toLowerCase()===a) lookup(); });return;}
   const my=DB.tx.filter(t=>t.address===a);
-  o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBK(r.bindTime)||'—'}（曼谷） <button class="btn" type="button" onclick="showView('tree');window.NetworkTree&&NetworkTree.reveal('${a}')">在网体图中打开</button></div>
+  o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBK(r.bindTime)||'—'}（曼谷） <button class="btn" type="button" onclick="openTree('${a}')">在网体图中打开</button></div>
     <div>备注：${noteHtml(a,'（无）')} <span class="edit" onclick="editNote('${a}')">编辑✎</span></div>
     <div class="mut">上级链（近→远，共 ${up.length} 层）：${up.slice(0,10).map(AL).join(' → ')}${up.length>10?' …':''}</div>
     <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b></div>`).join('')}</div>

@@ -1,4 +1,4 @@
-/* 网体图 UI. Helpers stay in sync with lib/network-tree.mjs (no bundler). */
+/* 网体图 UI. Helpers stay in sync with lib/network-tree.mjs and lib/tree-payload.mjs (no bundler). */
 (function (g) {
   function lc(a) { return String(a || '').toLowerCase(); }
   function referrerMapFromRows(rows) {
@@ -96,9 +96,185 @@
     return hits;
   }
 
+  const TREE_TIMEOUT_MS = 20000;
+  function expandTree(payload) {
+    const rows = (payload && payload.rows) || [];
+    return {
+      generatedAt: payload && payload.generatedAt,
+      rows: rows.map(function (r) {
+        if (Array.isArray(r)) {
+          return {
+            address: String(r[0] || '').toLowerCase(),
+            referrer: String(r[1] || '').toLowerCase(),
+            personalUsdt: Number(r[2]) || 0,
+            teamUsdt: Number(r[3]) || 0,
+            teamCount: Number(r[4]) || 0,
+            directCount: Number(r[5]) || 0,
+            bindTime: Number(r[6]) || 0,
+          };
+        }
+        return {
+          address: String(r.address || '').toLowerCase(),
+          referrer: String(r.referrer || '').toLowerCase(),
+          personalUsdt: Number(r.personalUsdt) || 0,
+          teamUsdt: Number(r.teamUsdt) || 0,
+          teamCount: Number(r.teamCount) || 0,
+          directCount: Number(r.directCount) || 0,
+          bindTime: Number(r.bindTime) || 0,
+        };
+      }),
+    };
+  }
+  function treeLoadMessage(err) {
+    if (err && (err.code === 'TREE_TIMEOUT' || err.name === 'AbortError' || /timeout|超时|aborted/i.test(String(err && err.message || err)))) {
+      const base = (err.code === 'TREE_TIMEOUT' && err.message) ? err.message : ('网体图加载超时（' + Math.round(TREE_TIMEOUT_MS / 1000) + ' 秒）');
+      return base + '。请检查网络后点击重试，无需一直等待。';
+    }
+    const detail = err && (err.message || err);
+    return '网体图加载失败' + (detail ? ('：' + detail) : '') + '。请点击重试。';
+  }
+
   const expanded = new Set();
   const renderedKids = new Set();
   let idx = null, idxKey = '', hitAddr = '', painted = false;
+  let treeRows = null, treeGeneratedAt = 0, treeP = null;
+
+  function treeAllowed() {
+    return g.DS === 'all';
+  }
+  function treeBase() {
+    return g.BASE || 'all/';
+  }
+  function expectedGeneratedAt() {
+    return (g.DB && g.DB.generatedAt) || 0;
+  }
+
+  const IDB_NAME = 'tp-dashboard-tree';
+  const IDB_STORE = 'tree';
+  function idbOpen() {
+    return new Promise(function (resolve) {
+      try {
+        if (!g.indexedDB) return resolve(null);
+        const req = g.indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = function () {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+        };
+        req.onsuccess = function () { resolve(req.result); };
+        req.onerror = function () { resolve(null); };
+      } catch (e) { resolve(null); }
+    });
+  }
+  function cacheKey() {
+    return treeBase() + String(expectedGeneratedAt() || '');
+  }
+  async function cacheGet(key) {
+    try {
+      const db = await idbOpen();
+      if (!db) return null;
+      return await new Promise(function (resolve) {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const r = tx.objectStore(IDB_STORE).get(key);
+        r.onsuccess = function () { resolve(r.result || null); };
+        r.onerror = function () { resolve(null); };
+      });
+    } catch (e) { return null; }
+  }
+  async function cacheSet(key, val) {
+    try {
+      const db = await idbOpen();
+      if (!db) return;
+      await new Promise(function (resolve) {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put(val, key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { resolve(); };
+      });
+    } catch (e) {}
+  }
+
+  async function fetchJsonTimed(url, ms) {
+    const ctrl = typeof AbortController === 'function' ? new AbortController() : null;
+    const msec = ms || TREE_TIMEOUT_MS;
+    let timer = null;
+    if (ctrl) timer = setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, msec);
+    const started = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    try {
+      const r = await fetch(url, {cache: 'default', signal: ctrl ? ctrl.signal : undefined});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      const j = await r.json();
+      j._fetchMs = ((typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now()) - started;
+      j._from = url;
+      return j;
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || (ctrl && ctrl.signal && ctrl.signal.aborted))) {
+        const err = new Error('网体图加载超时（' + Math.round(msec / 1000) + ' 秒）');
+        err.code = 'TREE_TIMEOUT';
+        throw err;
+      }
+      throw e;
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  function adoptPayload(payload, source) {
+    const exp = expandTree(payload || {});
+    treeRows = exp.rows;
+    treeGeneratedAt = exp.generatedAt || expectedGeneratedAt() || 0;
+    idx = null;
+    idxKey = '';
+    painted = false;
+    expanded.clear();
+    renderedKids.clear();
+    exp._source = source;
+    exp._fetchMs = payload && payload._fetchMs;
+    return exp;
+  }
+
+  async function loadTreePayload(opts) {
+    const force = !!(opts && opts.force);
+    const key = cacheKey();
+    if (!force) {
+      const cached = await cacheGet(key);
+      if (cached && Array.isArray(cached.rows) && cached.rows.length) {
+        const exp = adoptPayload(cached, 'cache');
+        // Revalidate in the background; ignore failures so a cache hit still paints.
+        fetchAndStore(key).catch(function () {});
+        return exp;
+      }
+    }
+    return fetchAndStore(key);
+  }
+
+  async function fetchAndStore(key) {
+    const base = treeBase();
+    let payload = null, source = 'tree.json';
+    try {
+      payload = await fetchJsonTimed(base + 'tree.json', TREE_TIMEOUT_MS);
+    } catch (e) {
+      try {
+        const rowsPack = await fetchJsonTimed(base + 'rows.json', TREE_TIMEOUT_MS);
+        payload = {generatedAt: rowsPack.generatedAt, rows: rowsPack.rows || []};
+        source = 'rows.json';
+      } catch (e2) {
+        throw e;
+      }
+    }
+    const exp = adoptPayload(payload, source);
+    cacheSet(key || cacheKey(), {generatedAt: exp.generatedAt, rows: payload.rows}).catch(function () {});
+    return exp;
+  }
+
+  function ensureTree(opts) {
+    if (treeRows && treeRows.length && !(opts && opts.force)) return Promise.resolve({rows: treeRows, generatedAt: treeGeneratedAt});
+    if (treeP && !(opts && opts.force)) return treeP;
+    treeP = loadTreePayload(opts).catch(function (e) {
+      treeP = null;
+      throw e;
+    });
+    return treeP;
+  }
 
   function fmt(n, d) {
     if (typeof g.f === 'function') return g.f(n, d == null ? 2 : d);
@@ -135,8 +311,12 @@
   function l1Region(addr) {
     if (typeof g.firstLevelRegionOf !== 'function') return null;
     const noteOf = typeof g.noteOf === 'function' ? function (a) { return g.noteOf(a) || ''; } : function () { return ''; };
-    const referrerOf = typeof g.referrerOfLive === 'function' ? g.referrerOfLive : function (a) {
-      const row = g.byA && g.byA.get(String(a || '').toLowerCase());
+    const x = idx;
+    const referrerOf = function (a) {
+      const k = lc(a);
+      if (x && x.ref && x.ref.has(k)) return x.ref.get(k);
+      if (typeof g.referrerOfLive === 'function') return g.referrerOfLive(a);
+      const row = g.byA && g.byA.get(k);
       return (row && row.referrer) ? String(row.referrer).toLowerCase() : '';
     };
     return g.firstLevelRegionOf(addr, noteOf, referrerOf);
@@ -148,14 +328,13 @@
   }
 
   function buildIdx() {
-    const rows = (g.DB && Array.isArray(g.DB.rows)) ? g.DB.rows : null;
+    const rows = treeRows;
     if (!rows) return null;
-    const kidsSrc = (g.DB && g.DB.children) || {};
-    const key = rows.length + '#' + Object.keys(kidsSrc).length;
+    const key = rows.length + '#' + (treeGeneratedAt || 0);
     if (idx && idxKey === key) return idx;
     const by = rowIndex(rows);
     const ref = referrerMapFromRows(rows);
-    const kids = childrenMapFrom(rows, kidsSrc);
+    const kids = childrenMapFrom(rows);
     const roots = findRoots(rows, ref);
     idx = {rows, by, ref, kids, roots};
     idxKey = key;
@@ -278,6 +457,8 @@
     box.innerHTML = x.roots.map(a => nodeHtml(a, 0)).join('') || '<div class="box note">暂无推荐关系数据。</div>';
     painted = true;
     renderedKids.clear();
+    // First paint also expands the main root so direct children are visible immediately.
+    if (x.roots.length) setOpen(x.roots[0], true, 0);
     status('共 ' + x.by.size + ' 个地址 · ' + x.roots.length + ' 个根节点（按需展开直推，不一次画整树）');
   }
 
@@ -352,6 +533,24 @@
     }
   }
 
+  function showOnlyAllMessage() {
+    const box = document.getElementById('treeBox');
+    status('仅「全部」数据提供网体图');
+    if (box) {
+      box.innerHTML = '<div class="box note">网体图只在<strong>全部</strong>数据下提供（旧合约 + 新合约合并后的完整推荐关系）。请点上方「全部」后再打开网体图。</div>';
+    }
+  }
+
+  function showError(err) {
+    const box = document.getElementById('treeBox');
+    const msg = treeLoadMessage(err);
+    status('加载失败');
+    if (box) {
+      box.innerHTML = '<div class="box note tree-error">' + esc(msg) +
+        ' <button type="button" class="btn" data-act="retry">重试</button></div>';
+    }
+  }
+
   function onClick(ev) {
     const t = ev.target.closest('[data-act]');
     if (!t) return;
@@ -367,6 +566,8 @@
       copyAddr(addr);
     } else if (act === 'goto') {
       reveal(addr);
+    } else if (act === 'retry') {
+      show({force: true});
     }
   }
 
@@ -379,25 +580,55 @@
     if (pins && !pins._treeBound) { pins.addEventListener('click', onClick); pins._treeBound = true; }
   }
 
-  async function show() {
+  function pendingReveal() {
+    try {
+      const a = g.sessionStorage && g.sessionStorage.getItem('tpTreeReveal');
+      if (a) g.sessionStorage.removeItem('tpTreeReveal');
+      return a || '';
+    } catch (e) { return ''; }
+  }
+
+  async function show(opts) {
     bind();
     const box = document.getElementById('treeBox');
-    if (!Array.isArray(g.DB && g.DB.rows)) {
-      if (box) box.innerHTML = '<div class="box note">地址列表加载中…</div>';
-      status('加载中…');
-      if (typeof g.loadRows === 'function') await g.loadRows();
+    if (!treeAllowed()) { showOnlyAllMessage(); return; }
+    if (treeRows && treeRows.length && painted && !(opts && opts.force)) {
+      renderPins();
+      const pending = pendingReveal();
+      const q = pending || (document.getElementById('gq') && document.getElementById('gq').value);
+      if (pending) reveal(pending);
+      else if (q && String(q).trim()) search(q);
+      else status('共 ' + (idx ? idx.by.size : treeRows.length) + ' 个地址 · ' + ((idx && idx.roots.length) || 0) + ' 个根节点（按需展开直推，不一次画整树）');
+      return;
     }
-    const x = buildIdx();
-    if (!x) { status('无法加载地址列表'); return; }
-    if (!painted) paintRoots();
-    renderPins();
-    const q = document.getElementById('gq') && document.getElementById('gq').value;
-    if (q && q.trim()) search(q);
-    else status('共 ' + x.by.size + ' 个地址 · ' + x.roots.length + ' 个根节点（按需展开直推，不一次画整树）');
+    if (box && !painted) box.innerHTML = '<div class="box note">正在加载网体索引…</div>';
+    status('加载中…');
+    try {
+      const exp = await ensureTree(opts);
+      if (!treeAllowed()) { showOnlyAllMessage(); return; }
+      const x = buildIdx();
+      if (!x) { status('无法加载地址列表'); return; }
+      if (!painted || (opts && opts.force)) paintRoots();
+      renderPins();
+      const pending = pendingReveal();
+      const q = pending || (document.getElementById('gq') && document.getElementById('gq').value);
+      if (pending) reveal(pending);
+      else if (q && String(q).trim()) search(q);
+      else {
+        const ms = exp && exp._fetchMs != null ? (' · 索引 ' + Math.round(exp._fetchMs) + ' ms') : '';
+        status('共 ' + x.by.size + ' 个地址 · ' + x.roots.length + ' 个根节点（按需展开直推，不一次画整树）' + ms);
+      }
+    } catch (e) {
+      showError(e);
+    }
   }
 
   g.NetworkTree = {
     findRoots, uplinePath, directChildren, findSearchHits, isAddressQuery,
     referrerMapFromRows, childrenMapFrom, show, search, reveal, render: paintRoots,
+    ensure: ensureTree,
+    isReady: function () { return !!(treeRows && treeRows.length); },
+    rows: function () { return treeRows || []; },
+    TREE_TIMEOUT_MS,
   };
 })(typeof window !== 'undefined' ? window : globalThis);
