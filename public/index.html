@@ -90,6 +90,8 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .view{display:none}.view.on{display:block}
 .edit{color:var(--acc);cursor:pointer;font-size:12px}
 .anote{color:var(--mut);font-style:italic;opacity:.85}
+.note-warn{margin-left:6px;color:var(--warn-fg);font-weight:400;font-size:11px;line-height:1.35;white-space:normal}
+.nm-inner .note-warn{display:block;margin-left:0;margin-top:2px}
 .warnbox{background:var(--warn-bg);border:1px solid var(--danger);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--warn-fg);font-size:12px}
 .okbox{background:var(--ok-bg);border:1px solid var(--g);border-radius:8px;padding:10px 12px;margin-top:10px;color:var(--ok-fg);font-size:12px}
 .seg{font-size:11px;padding:1px 6px;border-radius:4px;background:var(--seg);color:var(--fg)}
@@ -243,7 +245,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
-    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；层级用标签标出，名字对齐。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。「个人+伞下 / 独立」为累计（截至当前数据的北京时间切点）；「今日」为北京时间当日 00:00 起、尚未定格的增量。已定格数字以结算页为准。新备注会在刷新本页后立刻入列。</div>
+    <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；层级用标签标出，名字对齐。二级/三级备注请写成「二级（谦哥）：张三」，页面显示为「张三（谦哥·二级）」；若括号里的一级与推荐树不符，会标「大区不符」，但不改变查询范围和结算数字。<strong>个人+伞下</strong>是该地址含自己的全部伞下，不去重。<strong>独立</strong>只在重点地址（有备注的地址）之间互斥：独立业绩 = 本人的个人+伞下，减去其下最近一层备注地址各自的个人+伞下；若下层没有其他备注地址，独立业绩就等于个人+伞下。这与大区名单的独立业绩不同（名单独立是按整份名单切段）。独立注册、提现、TP、待领取和今日增量用同一套减法。「自备注起新增」从首次写备注的时间起算。「个人+伞下 / 独立」为累计（截至当前数据的北京时间切点）；「今日」为北京时间当日 00:00 起、尚未定格的增量。已定格数字以结算页为准。新备注会在刷新本页后立刻入列。</div>
   </section>
   <section class="box" id="teamBox" style="margin-top:12px">
     <h2>👥 团队流水
@@ -260,6 +262,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 </div>
 </main>
 <script id="embed"></script>
+<script src="./note-level.js"></script>
 <script>
 let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
 const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1},sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};
@@ -524,8 +527,10 @@ function applyGlobalSearch(){
 function matchQ(addr, referrer){
   const q=document.getElementById('gq').value.trim().toLowerCase();
   if(!q) return true;
+  const raw=(noteOf(addr)||'');
   const n=(labelOf(addr)||'').toLowerCase();
-  return (addr||'').includes(q) || (referrer||'').includes(q) || n.includes(q);
+  const disp=(typeof formatNoteDisplay==='function'?formatNoteDisplay(raw):raw).toLowerCase();
+  return (addr||'').includes(q) || (referrer||'').includes(q) || n.includes(q) || (disp&&disp.includes(q));
 }
 
 function render(){
@@ -590,7 +595,7 @@ function renderAddr(){
   document.getElementById('ta').innerHTML=`<tr>${acols().map(([k,n])=>`<th onclick="sa('${k}')">${esc(n)}${sortA.k==k?(sortA.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>`<tr>${acols().map(([k])=>{
       if(k==='address'||k==='referrer') return `<td class="a">${AL(x[k])}</td>`;
-      if(k==='note') return `<td class="note" title="${esc(labelOf(x.address))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
+      if(k==='note') return `<td class="note" title="${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(labelOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
       if(k==='bindTime') return `<td>${TBK(x[k])}</td>`;
       return `<td>${f(x[k],4)}</td>`;
     }).join('')}</tr>`).join('');
@@ -647,7 +652,7 @@ function getToken(){
 }
 async function editNote(addr){
   const cur=noteOf(addr);
-  const next=prompt(`为 ${addr} 填写备注（留空则删除）`, cur);
+  const next=prompt(`为 ${addr} 填写备注（留空则删除）。二级/三级请写成「二级（谦哥）：张三」`, cur);
   if(next===null) return;
   const token=getToken(); if(!token) return;
   const r=await fetch('/api/notes',{method:'PUT',headers:{'content-type':'application/json','X-Edit-Token':token},body:JSON.stringify({address:addr,note:next})});
@@ -882,7 +887,7 @@ function renderRegionTable(){
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
       return `<tr>${cols.map(([k])=>{
         if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
-        if(k==='note') return `<td class="note" title="${esc(labelOf(x.address))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
+        if(k==='note') return `<td class="note" title="${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(labelOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
         if(k==='label') return `<td>${esc(x.label)||''}</td>`;
         if(k==='segmentName') return `<td><span class="seg ${segClass}">${esc(x.segmentName)||''}</span></td>`;
         if(k==='id'||k==='indepRegs') return `<td>${x[k]??''}</td>`;
@@ -1092,18 +1097,32 @@ function autoLabels(){
     while(stack.length){
       const [a,d]=stack.pop();
       if(set.has(a)||m.has(a)) continue;
-      m.set(a,{label:n.note+d, root:n.address, rootNote:n.note, depth:d});
+      m.set(a,{label:noteRootName(n.note)+d, root:n.address, rootNote:n.note, depth:d});
       for(const c of kids[a]||[]) stack.push([c,d+1]);
     }
   }
   AUTO=m; AUTO_KEY=key; return m;
 }
 function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h;}
+function noteRootName(n){ return (typeof noteBaseName==='function'?noteBaseName(n):n)||n||''; }
+function referrerOfLive(a){
+  const row=window.byA&&window.byA.get(String(a||'').toLowerCase());
+  return (row&&row.referrer)?String(row.referrer).toLowerCase():'';
+}
+function noteWarnText(a, raw){
+  if(typeof noteParentWarning!=='function') return '';
+  return noteParentWarning(a, raw, noteOf, referrerOfLive);
+}
 function autoOf(a){ if(!a) return null; a=String(a).toLowerCase(); if(noteOf(a)) return null; return autoLabels().get(a)||null; }
 function labelOf(a){ return noteOf(a)||(autoOf(a)?.label||''); }
 function exportNote(a){ const n=noteOf(a); if(n) return n; const x=autoOf(a); return x?x.label+'（自动）':''; }
 function noteHtml(a, empty=''){
-  const n=noteOf(a); if(n) return esc(n);
+  const n=noteOf(a);
+  if(n){
+    const shown=(typeof formatNoteDisplay==='function'?formatNoteDisplay(n):n);
+    const w=noteWarnText(a, n);
+    return esc(shown)+(w?` <span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'');
+  }
   const x=autoOf(a); if(x) return `<span class="anote" title="自动子备注：${esc(x.rootNote)} 下第 ${x.depth} 层">${esc(x.label)}</span>`;
   return empty;
 }
@@ -1113,7 +1132,7 @@ function teamInit(){
   const sel=document.getElementById('teamRoot'); if(!sel) return;
   const cur=sel.value;
   const noted=sortAddressTree(notedEntries(), referrerMap());
-  sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+noted.map(n=>`<option value="${n.address}">${esc(n.note)}　${sh(n.address)}</option>`).join('');
+  sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+noted.map(n=>`<option value="${n.address}">${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(n.note):n.note))}　${sh(n.address)}</option>`).join('');
   if(cur&&noted.some(n=>n.address===cur)) sel.value=cur;
   const s=document.getElementById('teamStart'), e=document.getElementById('teamEnd');
   if(!s.value){ const t=new Date(Date.now()+8*3600e3).toISOString().slice(0,10); s.value=t; e.value=t; }
@@ -1354,7 +1373,7 @@ function renderTracked(){
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     return `<tr>
-      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta"><span class="who">${esc(x.note)} <span class="seg ${segClass(x.region)}">${esc(x.region)}</span> <span class="edit" onclick="editNote('${x.address}')">✎</span></span><span class="addr">${AL(x.address)}</span></span></div></td>
+      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta"><span class="who">${esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.note):x.note)} <span class="seg ${segClass(x.region)}">${esc(x.region)}</span> <span class="edit" onclick="editNote('${x.address}')">✎</span></span>${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
       <td class="num">${f(x.selfTeam)}<div class="mut">人数 ${f(x.teamCount,0)}</div></td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.indepUsdt)}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
