@@ -109,13 +109,13 @@ function header(model) {
   const lines = [`TP 链上日报 · ${date}`];
   const clk = clocksHM(model.asOf);
   if (model.preview) {
-    if (clk) lines.push(`截至北京 ${clk.bj}（UTC+7 ${clk.u7}），未定格`);
+    if (clk) lines.push(`截至北京时间 ${clk.bj}，未定格`);
     else lines.push('未定格');
     return lines;
   }
   lines.push('统计区间：北京时间 00:00 至 24:00（UTC+8），已定格');
   if (clk && !isNearBeijingMidnight(model.asOf)) {
-    lines.push(`截至北京 ${clk.bj}（UTC+7 ${clk.u7}）`);
+    lines.push(`截至北京时间 ${clk.bj}`);
   }
   return lines;
 }

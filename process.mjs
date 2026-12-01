@@ -85,7 +85,7 @@ const rows=order.map(a=>{const x=users[a],t=team(a);return {address:a,referrer:x
   refRewardAccrued:+x.refRewardAccrued.toFixed(6),qualified:x.qualified}});
 rows.sort((a,b)=>b.teamUsdt-a.teamUsdt||b.personalUsdt-a.personalUsdt);
 // daily
-const day=ts=>new Date((ts+7*3600)*1000).toISOString().slice(0,10);const hour=ts=>new Date((ts+7*3600)*1000).toISOString().slice(0,13).replace('T',' ')+':00';
+const day=ts=>new Date((ts+8*3600)*1000).toISOString().slice(0,10);const hour=ts=>new Date((ts+8*3600)*1000).toISOString().slice(0,13).replace('T',' ')+':00';  // Beijing UTC+8
 const daily={},hourly={};for(const t of tx){for(const [m,k] of [[daily,day(t.time)],[hourly,hour(t.time)]]){const d=m[k]??={period:k,subUsdt:0,subCount:0,nodeUsdt:0,binds:0,tpOut:0,usdtOut:0,foundationUsdt:0};
   if(t.type==='subscribe'){d.subUsdt+=t.amount;d.subCount++}if(t.type==='node')d.nodeUsdt+=t.amount;if(t.type==='bind')d.binds++;if(t.type==='tp_out')d.tpOut+=t.amount;if(t.type==='usdt_out')d.usdtOut+=t.amount;if(t.type==='foundation'&&t.token==='USDT')d.foundationUsdt+=t.amount;}}
 const {buyOrders,buyOrderStats}=buildBuyOrders(tx);
