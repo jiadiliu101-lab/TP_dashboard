@@ -213,10 +213,21 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 .tree-empty{padding:6px 12px 6px calc(28px + var(--vd,0) * 16px);white-space:nowrap}
 @media(max-width:700px){.tree-row{min-width:480px}.tree-metrics{min-width:160px}}
 
+#rpcSw{display:none;position:absolute;top:5px;right:8px;z-index:25;text-align:right;line-height:1.25;max-width:56vw}
+#rpcSw.on{display:block}
+#rpcSw .seg{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;vertical-align:middle}
+#rpcSw .seg button{border:0;background:var(--btn);color:var(--fg);font-size:10px;padding:1px 6px;cursor:pointer;line-height:1.5}
+#rpcSw .seg button+button{border-left:1px solid var(--line)}
+#rpcSw .seg button.act{background:var(--acc);color:#fff;font-weight:600}
+#rpcSw .seg button[disabled]{opacity:.6}
+#rpcSw .lb{font-size:9px;color:var(--mut);margin-right:3px;cursor:pointer}
+#rpcSw .st{font-size:9px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.rpc-on header h1{padding-right:130px}
 </style>
 </head>
 <body>
 <header>
+  <div id="rpcSw" aria-label="RPC 模式"></div>
   <div class="hrow">
     <div>
       <h1><span>TP</span> 链上业绩看板 · BSC</h1>
@@ -619,6 +630,53 @@ async function checkFresh(){
     if(g&&g!==LASTGEN){ const t=j.todayBeijing&&j.todayBeijing.asOf?TBJ(j.todayBeijing.asOf).slice(5,16):''; tpBar('数据已更新'+(t?'（北京 '+t+'）':''),'刷新',()=>location.reload(),'fresh'); }
   }catch(e){}
 }
+
+/* ---- Owner-only RPC mode switch (付费 / 免费 / 自动). Hidden unless a valid edit password is stored; the API checks it server-side. ---- */
+const RPC_TOK_KEY='tp_rpc_tok';
+const RPC_LBL={paid:'付费',free:'免费',auto:'自动'};
+function rpcToken(){ try{ return localStorage.getItem(RPC_TOK_KEY)||sessionStorage.getItem('tp_notes_token')||''; }catch(e){ return ''; } }
+async function rpcApi(method,body){
+  const t=rpcToken(); if(!t) return null;
+  try{ return await fetch('/api/rpcmode',{method,cache:'no-store',headers:{'content-type':'application/json','X-Edit-Token':t},body:body?JSON.stringify(body):undefined}); }catch(e){ return null; }
+}
+function rpcHide(){ const el=document.getElementById('rpcSw'); if(el){ el.classList.remove('on'); el.innerHTML=''; } document.body.classList.remove('rpc-on'); }
+function rpcRender(st){
+  const el=document.getElementById('rpcSw'); if(!el||!st) return;
+  const hm=ts=>ts?TBJ(ts).slice(5,16):'—';
+  const last=st.last; const applied=last&&st.since&&last.at>=st.since&&last.requested===st.mode;
+  const how=last?`${last.effective==='free'?'免费':'付费'}${last.fallbacks?`，回退${last.fallbacks}次`:''}`:'';
+  const line=`设置 ${hm(st.since)}${last?` · ${applied?'已生效':'上次'} ${hm(last.at)} ${how}`:' · 等待下次刷新'}${!applied&&last?' · 下次刷新生效':''}`;
+  el.innerHTML=`<span class="lb" title="${esc(line)}">RPC</span><span class="seg">${['paid','free','auto'].map(m=>`<button type="button" data-m="${m}" class="${m===st.mode?'act':''}">${RPC_LBL[m]}</button>`).join('')}</span><div class="st" title="${esc(line)}">${esc(line)}</div>`;
+  el.classList.add('on'); document.body.classList.add('rpc-on');
+  el.querySelectorAll('button[data-m]').forEach(b=>b.onclick=async()=>{
+    const m=b.dataset.m; if(m===st.mode) return;
+    el.querySelectorAll('button').forEach(x=>x.disabled=true);
+    const r=await rpcApi('POST',{mode:m});
+    if(r&&r.status===401){ try{localStorage.removeItem(RPC_TOK_KEY)}catch(e){} rpcHide(); return; }
+    if(!r||!r.ok){ el.querySelectorAll('button').forEach(x=>x.disabled=false); tpBar('切换失败，请重试','好',()=>tpBar(),'rpc',true); return; }
+    rpcRender(await r.json());
+  });
+}
+async function rpcRefresh(){
+  if(!rpcToken()) return rpcHide();
+  const r=await rpcApi('GET'); if(!r) return;
+  if(r.status===401||r.status===429){ if(r.status===401){ try{localStorage.removeItem(RPC_TOK_KEY)}catch(e){} } return rpcHide(); }
+  if(r.ok) rpcRender(await r.json());
+}
+function initRpcSwitch(){
+  rpcRefresh();
+  setInterval(()=>{ if(!document.hidden) rpcRefresh(); },120000);
+  // Hidden unlock / lock: tap the title 5 times within 3 seconds.
+  const h=document.querySelector('header h1'); if(!h) return; let n=0,t0=0;
+  h.addEventListener('click',async()=>{
+    const now=Date.now(); if(now-t0>3000) n=0; t0=now; if(++n<5) return; n=0;
+    if(document.getElementById('rpcSw').classList.contains('on')){ try{localStorage.removeItem(RPC_TOK_KEY)}catch(e){} rpcHide(); return; }
+    const pw=prompt('请输入编辑密码以显示 RPC 开关'); if(!pw) return;
+    try{ localStorage.setItem(RPC_TOK_KEY,pw); }catch(e){}
+    const r=await rpcApi('GET');
+    if(r&&r.ok){ rpcRender(await r.json()); } else { try{localStorage.removeItem(RPC_TOK_KEY)}catch(e){} alert('密码错误'); }
+  });
+}
 function startFreshCheck(){
   setInterval(checkFresh,5*60*1000);
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&Date.now()-_freshAt>2*60*1000) checkFresh(); });
@@ -653,6 +711,7 @@ window.addEventListener('resize',()=>{ clearTimeout(window._rzT); window._rzT=se
 _cw=window.innerWidth;
 async function init(){
   initMobileChrome();
+  initRpcSwitch();
   applyTelegram();
   applyDS();
   syncThemeChrome(document.documentElement.getAttribute('data-theme')==='dark'?'dark':'light');
