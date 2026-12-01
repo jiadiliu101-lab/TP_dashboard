@@ -120,6 +120,11 @@ a{color:var(--b)}tr:hover td{background:var(--hover)}
 .settle-day .nm{font-weight:600;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .settle-day .tot td{font-weight:700;border-top:1px solid rgba(240,185,11,.4);color:#f0b90b}
 .settle-day .empty{color:#9aa6bd;font-size:13px;padding:8px 0;text-align:left}
+.settle-day .rg td{text-align:left;font-weight:700;color:#d5deee;border-top:1px solid rgba(255,255,255,.16);padding-top:12px;padding-bottom:4px}
+.settle-day tr.rg:first-child td{border-top:0;padding-top:2px}
+.settle-day .subtot td{font-weight:600;color:#c5d0e2}
+.settle-day .nosettle td{color:#9aa6bd}
+.tag-nosettle{display:inline-block;margin-left:6px;padding:0 6px;border-radius:4px;font-size:10px;font-weight:700;line-height:1.6;background:rgba(240,185,11,.16);color:#f0b90b;vertical-align:middle}
 .tree-lv{display:inline-block;width:2.4em;min-width:2.4em;margin-right:8px;padding:0;border-radius:4px;font-size:10px;font-weight:700;line-height:1.7;text-align:center;vertical-align:middle;background:var(--tag);color:var(--mut);font-variant-numeric:tabular-nums;box-sizing:border-box}
 .settle-day .tree-lv{background:rgba(255,255,255,.1);color:#9aa6bd}
 .tracked-wrap{overflow:auto;-webkit-overflow-scrolling:touch;margin-top:12px;border:1px solid var(--line);border-radius:10px}
@@ -197,7 +202,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 <div id="view-settle" class="view">
   <section class="box">
     <h2>结算</h2>
-    <div class="note">第一次结算为 2026-11-27 至 2026-11-30 合计（含旧合约+新合约的全部数据）。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。每天泰国时间 00:00 会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。只结算 TP团队、Moore团队（公司账号不结算）。需要截图时请自己截。</div>
+    <div class="note">第一次结算为 2026-11-27 至 2026-11-30 合计（含旧合约+新合约的全部数据）。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天泰国时间 00:00 会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。需要截图时请自己截。</div>
     <div class="mut" id="settleStatus"></div>
   </section>
   <div id="settleTotalBox"></div>
@@ -963,21 +968,44 @@ function settleFilterItems(){
   return items;
 }
 function settleDayRows(rec){
-  const rows=(rec.rows||[]).filter(r=>r.region==='tp'||r.region==='moore').map(r=>{
+  const rows=(rec.rows||[]).filter(r=>r.region==='tp'||r.region==='moore'||r.region==='company').map(r=>{
     const cur=(SETTLE&&SETTLE.current&&SETTLE.current[r.address])||{};
     return {...r, createdAt:cur.createdAt||r.createdAt||0, selfTeam:Number(r.selfTeam)||0};
   });
   return sortNotedTree(rows, referrerMap());
 }
+const SETTLE_REGION_ORDER=['tp','moore','company'];
+const SETTLE_REGION_CN={tp:'TP团队',moore:'Moore团队',company:'公司账号'};
 function settleNameCell(r){
   const lv=(r.treeDepth||0)+1;
-  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(r.note||'')}</td>`;
+  const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
+  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(r.note||'')}${tag}</td>`;
+}
+function settleGroups(rows){
+  return SETTLE_REGION_ORDER.map(id=>{
+    const rs=rows.filter(r=>r.region===id);
+    const indep=rs.reduce((s,r)=>s+(Number(r.indep)||0),0);
+    const pay=id==='company'?0:rs.reduce((s,r)=>s+(Number(r.pay)||0),0);
+    return {id, name:SETTLE_REGION_CN[id], nosettle:id==='company', rows:rs, tot:{indep,pay}};
+  }).filter(g=>g.rows.length);
 }
 function settleCard(title, sub, rows, tot){
-  const body=rows.length
-    ? rows.map(r=>`<tr>${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${stM(r.pay)}</td></tr>`).join('')
-      + `<tr class="tot"><td>合计</td><td class="num">${stM(tot.indep)}</td><td class="num">${stM(tot.pay)}</td></tr>`
-    : '<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
+  const groups=settleGroups(rows||[]);
+  let body='';
+  if(!groups.length){
+    body='<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
+  } else {
+    for(const g of groups){
+      const head=g.nosettle?(g.name+'（不结算）'):g.name;
+      body+=`<tr class="rg"><td colspan="3">${esc(head)}</td></tr>`;
+      for(const r of g.rows){
+        const pay=g.nosettle?'—':stM(r.pay);
+        body+=`<tr class="${g.nosettle?'nosettle':''}">${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
+      }
+      body+=`<tr class="subtot${g.nosettle?' nosettle':''}"><td>${esc(g.name)}小计</td><td class="num">${stM(g.tot.indep)}</td><td class="num">${g.nosettle?'—':stM(g.tot.pay)}</td></tr>`;
+    }
+    body+=`<tr class="tot"><td>合计（应结算）</td><td class="num">${stM(tot.indep)}</td><td class="num">${stM(tot.pay)}</td></tr>`;
+  }
   return `<section class="settle-day"><h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div>
     <table><colgroup><col><col><col></colgroup><thead><tr><th>名字</th><th>独立业绩</th><th>应结算</th></tr></thead><tbody>${body}</tbody></table></section>`;
 }
@@ -990,7 +1018,7 @@ function settleCumulative(dates){
     const t=(rec.totals&&rec.totals.paying)||{indep:0,pay:0};
     indep+=Number(t.indep)||0; pay+=Number(t.pay)||0;
     for(const r of rec.rows||[]){
-      if(r.region!=='tp'&&r.region!=='moore') continue;
+      if(r.region!=='tp'&&r.region!=='moore'&&r.region!=='company') continue;
       const a=String(r.address||'').toLowerCase(); if(!a) continue;
       const cur=by.get(a)||{address:a,note:'',region:r.region,indep:0,pay:0,selfTeam:0,createdAt:0};
       cur.note=r.note||cur.note;
@@ -1009,6 +1037,7 @@ function settleCumulative(dates){
   const sorted=dates.filter(Boolean).slice().sort();
   return {rows:sortNotedTree([...by.values()], referrerMap()), tot:{indep,pay}, from:sorted[0], to:sorted[sorted.length-1]};
 }
+
 function renderSettle(){
   const dates=settleLockedDates();
   const items=settleFilterItems();
@@ -1023,7 +1052,7 @@ function renderSettle(){
     return;
   }
   const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '从第一次结算（'+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'）起至最近已定格日的合计 · 旧合约+新合约（全部数据）· 只计 TP团队、Moore团队', cum.rows, cum.tot);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '从第一次结算（'+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'）起至最近已定格日的合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算', cum.rows, cum.tot);
   if(sel){
     const prev=sel.value;
     sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
@@ -1042,8 +1071,8 @@ function renderSettleDay(){
   const isFirst=cur.value===SETTLE_FIRST+':'+SETTLE_FIRST_END || (cur.dates.length>1);
   const title=isFirst?('第一次结算 · '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END):('TP 每日结算 · '+cur.dates[0]);
   const sub=isFirst
-    ? ('北京时间 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+' 四日合计 · 旧合约+新合约（全部数据）· 只计 TP团队、Moore团队')
-    : '北京时间 00:00–24:00 已定格 · 旧合约+新合约（全部数据）· 只计 TP团队、Moore团队';
+    ? ('北京时间 '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+' 四日合计 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算')
+    : '北京时间 00:00–24:00 已定格 · 旧合约+新合约（全部数据）· 按三大区列示，公司账号不结算';
   box.innerHTML=settleCard(title, sub, cum.rows, cum.tot);
 }
 
