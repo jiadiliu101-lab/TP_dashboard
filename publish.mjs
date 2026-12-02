@@ -14,6 +14,7 @@ import {buildStandalone} from './standalone.mjs';
 import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
 import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrella.mjs';
+import {writePendingSidecars} from './lib/pending-sidecar.mjs';
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 import {copyPublicAssets} from './lib/public-assets.mjs';
@@ -191,6 +192,7 @@ export function buildSite(db, snapInfo) {
   } else console.error('WARN: v2 site missing at ' + V2_SITE + ' — /v2 not included');
   fs.writeFileSync('site/_headers', HEADERS);
   buildAllView({v2Dir: V2_SITE}); // 全部数据 (旧合约 + 新合约真实新增) -> site/all/*, never throws
+  try { const w = writePendingSidecars('site'); console.log('pending sidecars', JSON.stringify(w)); } catch (e) { console.error('WARN pending sidecars failed (定格 待领取 shows —):', e?.message || e); }
 }
 
 
