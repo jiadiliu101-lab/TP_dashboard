@@ -381,6 +381,32 @@
     return d < 0 ? 0 : (d > MAX_INDENT ? MAX_INDENT : d);
   }
 
+  function nodeCountParts(row, addr) {
+    const full = (g.byA && typeof g.byA.get === 'function' && g.byA.get(addr || (row && row.address))) || row || {};
+    const selfV = full.selfNodeCount != null ? full.selfNodeCount : full.personalNodeCount;
+    const self = (selfV != null && selfV !== '') ? (Number(selfV) || 0) : Math.round((Number(full.personalNodeUsdt) || 0) / 1000);
+    const teamV = full.teamNodeCount;
+    const team = (teamV != null && teamV !== '') ? (Number(teamV) || 0) : Math.round((Number(full.teamNodeUsdt) || 0) / 1000);
+    return {self: self, team: team, n: self + team};
+  }
+  function metricsHtml(row, addr) {
+    const personal = Number(row.personalUsdt) || 0;
+    const team = Number(row.teamUsdt) || 0;
+    const teamCount = Number(row.teamCount) || 0;
+    const p = nodeCountParts(row, addr);
+    return `<span><em>个人</em> ${fmt(personal)}</span><span><em>伞下</em> ${fmt(team)}<small class="mut"> ${fmt(teamCount, 0)} 人</small></span><span><em>1000U节点</em> ${fmt(p.n, 0)} 个<small class="mut"> 本人 ${fmt(p.self, 0)}</small></span>`;
+  }
+  function refreshMetrics() {
+    const box = document.getElementById('treeBox');
+    if (!box) return;
+    const x = buildIdx();
+    box.querySelectorAll('.tree-row[data-addr]').forEach(function (el) {
+      const addr = lc(el.getAttribute('data-addr'));
+      const row = (x && x.by.get(addr)) || {address: addr};
+      const metrics = el.querySelector('.tree-metrics');
+      if (metrics) metrics.innerHTML = metricsHtml(row, addr);
+    });
+  }
   function nodeHtml(addr, depth, level) {
     const x = buildIdx();
     const row = x.by.get(addr) || {address: addr};
@@ -410,10 +436,7 @@
           <button type="button" class="tree-copy" data-act="copy" data-addr="${esc(addr)}" title="复制完整地址">复制</button>
         </div>
       </div>
-      <div class="tree-metrics">
-        <span><em>个人</em> ${fmt(personal)}</span>
-        <span><em>伞下</em> ${fmt(team)}<small class="mut"> ${fmt(teamCount, 0)} 人</small></span>
-      </div>
+      <div class="tree-metrics">${metricsHtml(row, addr)}</div>
     </div><div class="tree-kids" data-parent="${esc(addr)}" ${open?'':'hidden'}></div>`;
   }
 
@@ -731,7 +754,7 @@
   g.NetworkTree = {
     findRoots, uplinePath, directChildren, findSearchHits, isAddressQuery,
     referrerMapFromRows, childrenMapFrom, show, search, reveal, render: paintRoots,
-    refreshNotes, ensure: ensureTree,
+    refreshNotes, refreshMetrics, ensure: ensureTree,
     isReady: function () { return !!(treeRows && treeRows.length); },
     rows: function () { return treeRows || []; },
     TREE_TIMEOUT_MS,

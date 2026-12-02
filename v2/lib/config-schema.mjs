@@ -14,7 +14,7 @@ const LABEL_KEYS = [...new Set([...REPORT_LINES, ...TRACKED_LINES])];
 export const SITE_VIEWS = ['home', 'regions', 'tracked', 'snap'];
 export const SITE_CARDS = ['total', 'sub', 'node', 'tp', 'registered', 'withdraw', 'pendingUsdt', 'pendingTp', 'wdContract', 'foundation'];
 export const SITE_HOME_SECTIONS = ['cards', 'today', 'chart', 'lookup', 'addresses', 'transactions', 'daily', 'notes'];
-export const SITE_ADDR_COLS = ['address', 'referrer', 'note', 'directCount', 'teamCount', 'personalUsdt', 'teamUsdt', 'personalWithdraw', 'teamWithdraw', 'personalPendingUsdt', 'teamPendingUsdt', 'tpReceived', 'teamTpReceived', 'personalPendingTp', 'teamPendingTp', 'directActive', 'personalSubUsdt', 'personalNodeUsdt', 'bindTime'];
+export const SITE_ADDR_COLS = ['address', 'referrer', 'note', 'directCount', 'teamCount', 'personalUsdt', 'teamUsdt', 'personalWithdraw', 'teamWithdraw', 'personalPendingUsdt', 'teamPendingUsdt', 'tpReceived', 'teamTpReceived', 'personalPendingTp', 'teamPendingTp', 'directActive', 'personalSubUsdt', 'personalNodeUsdt', 'umbrellaNodeCount', 'bindTime'];
 
 export const DEFAULTS = {
   report: {

@@ -112,7 +112,7 @@ export function buildBotFiles(db) {
     else if (t.type === 'bind') x.bind++;
   }
   const umbrella = todayUmbrellaByAddress(db);
-  const slim = r => r && ({address: r.address, referrer: r.referrer, directCount: r.directCount, teamCount: r.teamCount, personalUsdt: r.personalUsdt, teamUsdt: r.teamUsdt, personalWithdraw: r.personalWithdraw, teamWithdraw: r.teamWithdraw, personalPendingUsdt: r.personalPendingUsdt, teamPendingUsdt: r.teamPendingUsdt, tpReceived: r.tpReceived, teamTpReceived: r.teamTpReceived, personalPendingTp: r.personalPendingTp, teamPendingTp: r.teamPendingTp, personalLockedTp: r.personalLockedTp});
+  const slim = r => r && ({address: r.address, referrer: r.referrer, directCount: r.directCount, teamCount: r.teamCount, personalUsdt: r.personalUsdt, teamUsdt: r.teamUsdt, personalNodeUsdt: r.personalNodeUsdt, teamNodeUsdt: r.teamNodeUsdt, personalNodeCount: r.personalNodeCount, selfNodeCount: r.selfNodeCount ?? r.personalNodeCount, teamNodeCount: r.teamNodeCount, umbrellaNodeCount: r.umbrellaNodeCount, personalWithdraw: r.personalWithdraw, teamWithdraw: r.teamWithdraw, personalPendingUsdt: r.personalPendingUsdt, teamPendingUsdt: r.teamPendingUsdt, tpReceived: r.tpReceived, teamTpReceived: r.teamTpReceived, personalPendingTp: r.personalPendingTp, teamPendingTp: r.teamPendingTp, personalLockedTp: r.personalLockedTp});
   for (const r of db.rows) {
     const up = []; let x = r.referrer;
     while (x && up.length < 10) { up.push(x); x = byA.get(x)?.referrer; }
