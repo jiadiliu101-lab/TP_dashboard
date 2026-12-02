@@ -280,6 +280,14 @@ body.rpc-on header h1{padding-right:130px}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
+  <section id="snapL2Box" class="box" style="margin-top:18px">
+    <h2>二级地址 · 重点地址定格
+      <select id="l2Filter" onchange="pg.snapL2=1;renderSnapL2(true)"><option value="second">二级地址</option><option value="all">全部重点地址</option><option value="first">非二级</option></select>
+      <button class="btn" id="l2CsvBtn" onclick="exportSnapL2()">CSV</button>
+    </h2>
+    <div class="note" id="l2Note"></div>
+    <div class="tw"><table id="l2t"></table></div><div class="pager" id="pl2"></div>
+  </section>
   <section><h2>当日有活动的地址 <span class="mut" id="scount"></span></h2><div class="tw"><table id="st"></table></div><div class="pager" id="ps"></div></section>
   <section><h2>切日累计地址表 <span class="mut" id="sccount"></span></h2><div class="tw"><table id="sct"></table></div><div class="pager" id="psc"></div></section>
   <section><h2>当日交易 <span class="mut" id="stcount"></span></h2><div class="tw"><table id="stx"></table></div><div class="pager" id="pst"></div></section>
@@ -359,9 +367,10 @@ body.rpc-on header h1{padding-right:130px}
 <script id="embed"></script>
 <script src="./note-level.js"></script>
 <script src="./network-tree.js"></script>
+<script src="./l2-frozen.js"></script>
 <script>
 let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
-const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1};
+const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1,snapL2:1};
 let sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};   // reassigned by sa()/ss()/sr(); const made column sorting throw
 const PS=50;
 const f=(n,d=2)=>n==null||n===''?'':Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d});
@@ -617,6 +626,7 @@ async function loadNotes(){
   try{let r=null; const pn=window.__pre&&window.__pre.notes; if(pn){ window.__pre.notes=null; r=await pn; }
     if(!r) r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok){applyNotes(NOTES); return;} const j=await r.json(); applyNotes(j.notes||j||{});}catch(e){applyNotes({})}
   if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
+  if(view==='snap'&&typeof renderSnapL2==='function') renderSnapL2();
 }
 async function loadSnapIndex(){
   try{const j=await fetchJson(SNAPBASE+'snapshots/index.json'); SNAPIDX=j.days||[]; fillSnapDates(); fillRegionSnapDates();}catch(e){}
@@ -950,7 +960,7 @@ async function editNote(addr){
   if(j.item) NOTES[addr]=j.item; else delete NOTES[addr];
   window.NOTES=NOTES;
   renderAddr(); if(document.getElementById('qa').value.trim().toLowerCase()===addr) lookup();
-  if(view==='snap') renderSnapTables();
+  if(view==='snap'){ renderSnapTables(); renderSnapL2(); }
   if(view==='regions') renderRegionTable();
   if(view==='tracked'||document.getElementById('trackedList')) renderTracked();
   if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
@@ -977,9 +987,9 @@ async function loadSnap(){
   renderSnap();
   if(!Array.isArray(SNAP.tx)){
     fetchJson(SNAPBASE+'snapshots/'+date+'.tx.json').then(j=>{
-      if(SNAP&&SNAP.date===date){SNAP.tx=j.tx||[];renderSnapTx()}
+      if(SNAP&&SNAP.date===date){SNAP.tx=j.tx||[];renderSnapTx();renderSnapL2()}
     }).catch(()=>fetchJson(SNAPBASE+'snapshots/'+date+'.json').then(j=>{
-      if(SNAP&&SNAP.date===date){SNAP.tx=j.tx||[];renderSnapTx()}
+      if(SNAP&&SNAP.date===date){SNAP.tx=j.tx||[];renderSnapTx();renderSnapL2()}
     }).catch(()=>{ tpBar('当日交易明细加载失败','重试',()=>{tpBar();SNAP&&SNAP.date===date&&(SNAP.tx=undefined);loadSnap();},'snaptx',true); }));
   }
 }
@@ -1002,6 +1012,7 @@ function renderSnap(){
     cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   renderSnapTables();
   renderSnapRegions();
+  renderSnapL2();
   renderSnapTx();
 }
 function renderSnapTx(){
@@ -1708,6 +1719,74 @@ async function exportTrackedX(){
   const aoa=[head, ...rows.map(r=>TRACKED_EXPORT_COLS.map(([k])=>r[k]??''))];
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'重点地址');
   XLSX.writeFile(wb,'tp_tracked.xlsx');
+}
+
+// ---- 二级地址 · 重点地址定格：每个已定格日、每个备注地址自己的口径（与大区去重规则无关）。数据 = 当日定格行 + 当日交易 + 待领取旁路文件。 ----
+const SNAPPEND={}; let L2SEQ=0, L2RES=null;
+async function loadSnapPending(date){
+  const k=SNAPBASE+date;
+  if(k in SNAPPEND) return SNAPPEND[k];
+  let v=null;
+  try{ const r=await fetch(SNAPBASE+'snapshots/'+date+'.pending.json',{cache:'default'}); if(r.ok){ const j=await r.json(); v=j&&j.rows?j.rows:null; } }catch(e){}
+  SNAPPEND[k]=v; return v;
+}
+function l2LevelLabel(x){
+  const nm=x.level===3?'三级':x.level===2?'二级':'一级';
+  return `${nm}<div class="mut">L${x.depth}${x.level!==2&&x.depth===2?' · 链上二级':''}</div>`;
+}
+async function renderSnapL2(refilterOnly){
+  const box=document.getElementById('snapL2Box'); if(!box) return;
+  const tbl=document.getElementById('l2t'), note=document.getElementById('l2Note');
+  if(!SNAP||!window.L2Frozen){ tbl.innerHTML=''; note.textContent=''; return; }
+  if(refilterOnly===true && L2RES && L2RES.date===SNAP.date){ drawSnapL2(); return; }
+  if(!Array.isArray(SNAP.tx)){ note.textContent='加载中…'; tbl.innerHTML=''; return; }
+  const seq=++L2SEQ, date=SNAP.date;
+  const dates=(SNAPIDX||[]).map(d=>d.date).sort(); const i=dates.indexOf(date);
+  const [pe, pp]=await Promise.all([loadSnapPending(date), i>0?loadSnapPending(dates[i-1]):Promise.resolve(i===0?{}:null)]);
+  if(seq!==L2SEQ||!SNAP||SNAP.date!==date) return;
+  const res=L2Frozen.compute({rows:SNAP.rows||[], tx:SNAP.tx, notes:notedEntries(), pendEnd:pe, pendPrev:pp});
+  L2RES={date, res, hasPend:!!pe, hasPrev:!!pp};
+  drawSnapL2();
+}
+function l2Visible(){
+  const flt=document.getElementById('l2Filter').value;
+  const all=L2RES.res.rows;
+  let rows=flt==='all'?all:flt==='first'?all.filter(x=>!x.isSecond):all.filter(x=>x.isSecond);
+  let fell=false;
+  if(flt==='second'&&!rows.length&&all.length){ rows=all; fell=true; }
+  const q=document.getElementById('gq')?.value.trim().toLowerCase()||'';
+  if(q) rows=rows.filter(x=>x.note.toLowerCase().includes(q)||x.address.includes(q));
+  return {rows,fell,all};
+}
+function drawSnapL2(){
+  if(!L2RES) return;
+  const tbl=document.getElementById('l2t'), note=document.getElementById('l2Note');
+  const {rows,fell,all}=l2Visible();
+  const pend=L2RES.hasPend, prev=L2RES.hasPrev;
+  const nSecond=all.filter(x=>x.isSecond).length;
+  note.innerHTML=`${esc(L2RES.date)} 北京时间 00:00–24:00 已定格。二级地址 = 备注写成「二级（谦哥）：张三」的地址，以及在重点地址里挂在顶层重点地址下一层（L2）的地址；当前共 ${nSecond} 个，重点地址共 ${all.length} 个。每个地址按<strong>自己</strong>的口径：伞下 = 全部下级（不去重）；大区 = 其下最近一层重点地址（个人+伞下）之和，小区 = 伞下 − 大区，去重业绩 = 个人 + 小区。与三大区（TP团队/Moore团队/公司账号）的规则和数字无关。「当日」为当日增量；待领取为切日余额，待领取变动 = 切日 − 前一日切日。`+(fell?' <b>当前没有二级地址，已显示全部重点地址。</b>':'')+(L2RES.res.checks.ok?'':' <b>校验未通过：链上去重合计与顶层伞下不符。</b>')+(pend?'':' 该日没有待领取数据，显示「—」。')+(pend&&!prev?' 前一日待领取缺失，待领取变动显示「—」。':'');
+  const n=rows.length;
+  const pr=rows.slice((pg.snapL2-1)*PS,pg.snapL2*PS);
+  const d=(v,dg=2,sign)=>v==null?'—':((sign&&v>0?'+':'')+f(v,dg));
+  const head='<tr><th>名称</th><th>级别</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计 · 人数</div></th><th>大区</th><th>小区</th><th>去重业绩<div class="mut">个人+小区</div></th><th>当日新增<div class="mut">伞下 · 认购 / 入金</div></th><th>当日新增<div class="mut">去重</div></th><th>当日注册<div class="mut">伞下 · 去重</div></th><th>当日USDT领取</th><th>当日TP领取</th><th>待领取USDT<div class="mut">切日 · 变动</div></th><th>待领取TP<div class="mut">切日 · 变动</div></th></tr>';
+  tbl.innerHTML=head+(pr.map(x=>`<tr>
+    <td class="note">${noteHtml(x.address)} <span class="edit" onclick="editNote('${x.address}')">✎</span><div class="a">${AL(x.address)}</div></td>
+    <td>${l2LevelLabel(x)}</td>
+    <td>${f(x.personalUsdt)}</td><td>${f(x.selfTeam)}<div class="mut">人数 ${f(x.teamCount,0)}</div></td>
+    <td>${f(x.daquUsdt)}</td><td>${f(x.xiaoquUsdt)}</td><td>${f(x.indepUsdt)}</td>
+    <td>${f(x.dayUsdt)}<div class="mut">${f(x.daySub)} / ${f(x.dayNode)}</div></td>
+    <td>${f(x.indepDayUsdt)}<div class="mut">${f(x.indepDaySub)} / ${f(x.indepDayNode)}</div></td>
+    <td>${f(x.dayRegs,0)}<div class="mut">去重 ${f(x.indepDayRegs,0)}</div></td>
+    <td>${f(x.dayWd)}<div class="mut">去重 ${f(x.indepDayWd)}</div></td><td>${f(x.dayTp,4)}<div class="mut">去重 ${f(x.indepDayTp,4)}</div></td>
+    <td>${d(x.pendUsdt)}<div class="mut">${d(x.pendUsdtDelta,2,true)}</div></td><td>${d(x.pendTp,4)}<div class="mut">${d(x.pendTpDelta,4,true)}</div></td>
+  </tr>`).join('')||'<tr><td class="mut" colspan="14">暂无重点地址。在任一地址上点 ✎ 添加备注即可。</td></tr>');
+  pager('pl2',n,'snapL2','drawSnapL2');
+}
+function exportSnapL2(){
+  if(!L2RES) return;
+  const {rows}=l2Visible();
+  const cols=[['note','备注'],['address','地址'],['lv','级别'],['depth','层级L'],['personalUsdt','个人累计'],['selfTeam','伞下累计(个人+伞下)'],['teamCount','伞下人数'],['daquUsdt','大区'],['xiaoquUsdt','小区'],['indepUsdt','去重业绩'],['dayUsdt','当日新增(伞下)'],['daySub','当日认购'],['dayNode','当日入金'],['indepDayUsdt','当日新增(去重)'],['dayRegs','当日注册'],['indepDayRegs','当日注册(去重)'],['dayWd','当日USDT领取'],['dayTp','当日TP领取'],['pendUsdt','待领取USDT'],['pendUsdtDelta','待领取USDT变动'],['pendTp','待领取TP'],['pendTpDelta','待领取TP变动']];
+  dl(`tp_l2_${L2RES.date}.csv`, toCsv(cols.map(c=>[c[0],c[1]]), rows.map(x=>({...x,note:exportNote(x.address),lv:x.level===3?'三级':x.level===2?'二级':'一级'}))),'text/csv;charset=utf-8');
 }
 
 
