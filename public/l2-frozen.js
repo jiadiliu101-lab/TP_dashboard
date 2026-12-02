@@ -1,5 +1,6 @@
-/* 重点地址 / 二级地址 定格数据 (frozen per-day stats). Pure functions; browser global L2Frozen and CommonJS export.
- * Same rules as the live 重点地址 tab: 伞下 = all downlines (不去重); 大区 = Σ (个人+伞下) of the nearest noted addresses below;
+/* 二级地址定格 (separate module, 全部 view only). Unrelated to 大区/结算 first-level rules.
+ * 一级名单 = notes that are not 二级/三级. Every other noted address is a lower-level address.
+ * Same 伞下/大区/小区 arithmetic as the live 重点地址 tab, but only for this panel: 伞下 = all downlines (不去重); 大区 = Σ (个人+伞下) of the nearest noted addresses below;
  * 小区 = 伞下 − 大区; 去重业绩 = 个人 + 小区. Independent of the 大区 (TP团队/Moore团队/公司账号) rules and numbers.
  * Inputs are the frozen snapshot rows at the Beijing 00:00 cut, that day's tx, and optional per-address pending maps. */
 (function (g) {
@@ -84,12 +85,27 @@
       r.indepPendUsdt = anyNull('pendUsdt') ? null : sub('pendUsdt'); r.indepPendTp = anyNull('pendTp') ? null : sub('pendTp');
       r.indepPendUsdtDelta = anyNull('pendUsdtDelta') ? null : sub('pendUsdtDelta'); r.indepPendTpDelta = anyNull('pendTpDelta') ? null : sub('pendTpDelta');
     });
-    // chain depth (L1 = no noted upline), same as the 重点地址 tab
+    // 一级名单 = notes with a first-level label (not 二级/三级). Independent of 大区/结算 lists.
+    // Any other noted address is a lower-level (二级/三级) address.
+    function firstLevelUp(addr) {
+      var x = notedUp(addr), seen = new Set(), g2 = 0;
+      while (x && g2++ < 20000 && !seen.has(x)) {
+        var row = by.get(x);
+        if (row && row.level === 1) return row;
+        seen.add(x);
+        x = notedUp(x);
+      }
+      return null;
+    }
     out.forEach(function (r) {
       var d = 1, x = notedUp(r.address), seen = new Set();
       while (x && !seen.has(x)) { d++; seen.add(x); x = notedUp(x); }
       r.depth = d; r.upline = notedUp(r.address);
-      r.isSecond = r.level === 2 || d === 2;
+      r.isFirstLevel = r.level === 1;
+      r.isSecond = !r.isFirstLevel; // not in the user's first-level / key-address list
+      var anc = firstLevelUp(r.address);
+      r.l1Ancestor = anc ? anc.address : null;
+      r.l1Name = anc ? anc.note : (r.isFirstLevel ? r.note : '');
     });
     // tree order: upline first, siblings by 个人+伞下 desc
     var children = {}, roots = [];

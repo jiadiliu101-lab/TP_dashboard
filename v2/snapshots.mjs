@@ -3,6 +3,7 @@
 import fs from 'fs';
 import XLSX from 'xlsx';
 import {fetchPendingMap, findBlockAtOrBefore, summarizePending, getPending} from './pending.mjs';
+import {previousCutPending} from '../lib/pending-sidecar.mjs';
 
 export const BJ_OFFSET = 8 * 3600;
 export const SNAP_START = '2026-11-30'; // V2: new contracts deployed 2026-11-30 04:59 UTC+7
@@ -198,7 +199,7 @@ export function generateSnapshots(db, {force = false} = {}) {
 }
 
 
-export async function attachPendingToSnapshot(snap, {blockTimes = {}} = {}) {
+export async function attachPendingToSnapshot(snap, {blockTimes = {}, snapDir = 'data/snapshots'} = {}) {
   if (!snap?.rows?.length || !snap.dayEnd) return snap;
   const addrs = snap.rows.map(r => r.address);
   const giftAddresses = snap.rows.filter(r => r.personalNodeUsdt > 0).map(r => r.address);
@@ -206,9 +207,17 @@ export async function attachPendingToSnapshot(snap, {blockTimes = {}} = {}) {
   const live = await fetchPendingMap(addrs, {block: end.block, giftAddresses});
   let start = null;
   try {
-    const s = await findBlockAtOrBefore(snap.dayStart - 1, {blockTimes, hint: Math.max(1, (end.block || 1) - 30000)});
-    start = await fetchPendingMap(addrs, {block: s.block, giftAddresses});
-    snap.pendingStartBlock = s.block;
+    // Start = previous Beijing 00:00 cut (stored end-of-yesterday). Never hint end-30000:
+    // at ~0.45s/block that lands mid-afternoon and the old 8×2000 walk could not reach 00:00.
+    const prev = previousCutPending(snap.date, snapDir, {emptyIfMissing: true});
+    if (prev) {
+      start = prev;
+      snap.pendingStartBlock = prev.block ?? null;
+    } else {
+      const s = await findBlockAtOrBefore(snap.dayStart - 1, {blockTimes, hint: Math.max(1, (end.block || 1) - 250000)});
+      start = await fetchPendingMap(addrs, {block: s.block, giftAddresses});
+      snap.pendingStartBlock = s.block;
+    }
   } catch (e) {
     console.error('snapshot pending start failed', snap.date, e.message || e);
   }
