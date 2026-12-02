@@ -33,12 +33,19 @@ export function mergeDbs(oldDb, newDb) {
   const nRow = new Map(newDb.rows.map(r => [r.address, r]));
   const addrs = [...new Set([...oRow.keys(), ...nRow.keys()])];
   // personal totals: old + new REAL (v2 rows' personal* fields already exclude migrated subs/nodes)
-  const PF = ['personalSubUsdt', 'personalNodeUsdt', 'subCount', 'personalWithdraw', 'tpReceived', 'personalPendingUsdt', 'personalPendingTp', 'personalLockedTp', 'pendingTpSub', 'pendingGiftTp', 'claimedGiftTp', 'refRewardAccrued'];
+  const PF = ['personalSubUsdt', 'personalNodeUsdt', 'personalNodeCount', 'subCount', 'personalWithdraw', 'tpReceived', 'personalPendingUsdt', 'personalPendingTp', 'personalLockedTp', 'pendingTpSub', 'pendingGiftTp', 'claimedGiftTp', 'refRewardAccrued'];
   const users = {};
   for (const a of addrs) {
     const o = oRow.get(a), n = nRow.get(a);
     const x = {address: a, inOld: !!o, inNew: !!n};
     for (const k of PF) x[k] = (o?.[k] || 0) + (n?.[k] || 0);
+    const nodeN = (row) => {
+      if (!row) return 0;
+      if (row.personalNodeCount != null && row.personalNodeCount !== '') return Number(row.personalNodeCount) || 0;
+      if (row.selfNodeCount != null && row.selfNodeCount !== '') return Number(row.selfNodeCount) || 0;
+      return Math.round((Number(row.personalNodeUsdt) || 0) / 1000);
+    };
+    x.personalNodeCount = nodeN(o) + nodeN(n);
     // tree: new contract binding tree (migrated tree == old tree, plus new binds); fall back to old for addresses not migrated
     x.referrer = (n && n.referrer) || (o && o.referrer) || null;
     x.bindTime = o?.bindTime || n?.bindTime || n?.migratedBindTime || null;
@@ -61,12 +68,12 @@ export function mergeDbs(oldDb, newDb) {
   const memo = {}, visiting = new Set();
   function team(a) {
     if (memo[a]) return memo[a];
-    const s = {count: 0, usdt: 0, sub: 0, node: 0, wd: 0, tp: 0, depth: 0, pendU: 0, pendTp: 0, lockTp: 0};
+    const s = {count: 0, usdt: 0, sub: 0, node: 0, nodes: 0, wd: 0, tp: 0, depth: 0, pendU: 0, pendTp: 0, lockTp: 0};
     if (visiting.has(a)) return s;
     visiting.add(a);
     for (const ch of children[a] || []) {
       const x = users[ch], t = team(ch);
-      s.count += 1 + t.count; s.sub += x.personalSubUsdt + t.sub; s.node += x.personalNodeUsdt + t.node;
+      s.count += 1 + t.count; s.sub += x.personalSubUsdt + t.sub; s.node += x.personalNodeUsdt + t.node; s.nodes += (x.personalNodeCount || 0) + t.nodes;
       s.usdt += x.personalSubUsdt + x.personalNodeUsdt + t.usdt; s.wd += x.personalWithdraw + t.wd; s.tp += x.tpReceived + t.tp;
       s.pendU += x.personalPendingUsdt + t.pendU; s.pendTp += x.personalPendingTp + t.pendTp; s.lockTp += x.personalLockedTp + t.lockTp;
       s.depth = Math.max(s.depth, 1 + t.depth);
@@ -78,8 +85,10 @@ export function mergeDbs(oldDb, newDb) {
     const x = users[a], t = team(a), ch = children[a] || [];
     return {address: a, referrer: x.referrer, bindTime: x.bindTime, directCount: ch.length,
       directActive: ch.filter(c => users[c].personalSubUsdt + users[c].personalNodeUsdt > 0).length, teamCount: t.count, teamDepth: t.depth,
-      personalUsdt: R6(x.personalSubUsdt + x.personalNodeUsdt), personalSubUsdt: R6(x.personalSubUsdt), personalNodeUsdt: R6(x.personalNodeUsdt), subCount: x.subCount,
+      personalUsdt: R6(x.personalSubUsdt + x.personalNodeUsdt), personalSubUsdt: R6(x.personalSubUsdt), personalNodeUsdt: R6(x.personalNodeUsdt),
+      personalNodeCount: x.personalNodeCount || 0, selfNodeCount: x.personalNodeCount || 0, subCount: x.subCount,
       teamUsdt: R6(t.usdt), teamSubUsdt: R6(t.sub), teamNodeUsdt: R6(t.node),
+      teamNodeCount: t.nodes || 0, umbrellaNodeCount: (x.personalNodeCount || 0) + (t.nodes || 0),
       personalWithdraw: R6(x.personalWithdraw), teamWithdraw: R6(t.wd), tpReceived: R6(x.tpReceived), teamTpReceived: R6(t.tp),
       personalPendingUsdt: R6(x.personalPendingUsdt), teamPendingUsdt: R6(t.pendU),
       personalPendingTp: R6(x.personalPendingTp), teamPendingTp: R6(t.pendTp),
@@ -312,7 +321,7 @@ export function writeBotFiles(db, dir, snapDir) {
     else if (t.type === 'bind') x.bind++;
   }
   const umbrella = todayUmbrellaByAddress(db);
-  const slim = r => r && ({address: r.address, referrer: r.referrer, directCount: r.directCount, teamCount: r.teamCount, personalUsdt: r.personalUsdt, teamUsdt: r.teamUsdt, personalWithdraw: r.personalWithdraw, teamWithdraw: r.teamWithdraw, personalPendingUsdt: r.personalPendingUsdt, teamPendingUsdt: r.teamPendingUsdt, tpReceived: r.tpReceived, teamTpReceived: r.teamTpReceived, personalPendingTp: r.personalPendingTp, teamPendingTp: r.teamPendingTp, personalLockedTp: r.personalLockedTp});
+  const slim = r => r && ({address: r.address, referrer: r.referrer, directCount: r.directCount, teamCount: r.teamCount, personalUsdt: r.personalUsdt, teamUsdt: r.teamUsdt, personalNodeUsdt: r.personalNodeUsdt, teamNodeUsdt: r.teamNodeUsdt, personalNodeCount: r.personalNodeCount, selfNodeCount: r.selfNodeCount ?? r.personalNodeCount, teamNodeCount: r.teamNodeCount, umbrellaNodeCount: r.umbrellaNodeCount, personalWithdraw: r.personalWithdraw, teamWithdraw: r.teamWithdraw, personalPendingUsdt: r.personalPendingUsdt, teamPendingUsdt: r.teamPendingUsdt, tpReceived: r.tpReceived, teamTpReceived: r.teamTpReceived, personalPendingTp: r.personalPendingTp, teamPendingTp: r.teamPendingTp, personalLockedTp: r.personalLockedTp});
   for (const r of db.rows) {
     const up = []; let x = r.referrer;
     while (x && up.length < 10) { up.push(x); x = byA.get(x)?.referrer; }

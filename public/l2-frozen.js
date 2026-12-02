@@ -56,9 +56,12 @@
       set.forEach(function (a) { var s = perA.get(a); if (s) { day.sub += s.sub; day.node += s.node; day.wd += s.wd; day.tp += s.tp; day.binds += s.binds; } });
       var personal = r ? (r.personalUsdt || 0) : 0, team = r ? (r.teamUsdt || 0) : 0;
       var pe = sumPending(opts.pendEnd, set), pp = sumPending(opts.pendPrev, set);
+      var selfN = r ? ((r.selfNodeCount != null && r.selfNodeCount !== '') ? Number(r.selfNodeCount) || 0 : ((r.personalNodeCount != null && r.personalNodeCount !== '') ? Number(r.personalNodeCount) || 0 : Math.round((Number(r.personalNodeUsdt) || 0) / 1000))) : 0;
+      var teamN = r ? ((r.teamNodeCount != null && r.teamNodeCount !== '') ? Number(r.teamNodeCount) || 0 : Math.round((Number(r.teamNodeUsdt) || 0) / 1000)) : 0;
       return {
         address: n.address, note: n.note, createdAt: n.createdAt, level: parseLevel(n.note), found: !!r,
         personalUsdt: rnd(personal), teamUsdt: rnd(team), selfTeam: rnd(personal + team), teamCount: r ? (r.teamCount || 0) : 0,
+        personalNodeCount: selfN, selfNodeCount: selfN, teamNodeCount: teamN, umbrellaNodeCount: selfN + teamN,
         regsCum: r ? ((r.bindTime || r.referrer ? 1 : 0) + (r.teamCount || 0)) : 0,
         wdCum: rnd(r ? (r.personalWithdraw || 0) + (r.teamWithdraw || 0) : 0), tpCum: rnd(r ? (r.tpReceived || 0) + (r.teamTpReceived || 0) : 0),
         dayUsdt: rnd(day.sub + day.node), daySub: rnd(day.sub), dayNode: rnd(day.node), dayRegs: day.binds, dayWd: rnd(day.wd), dayTp: rnd(day.tp),

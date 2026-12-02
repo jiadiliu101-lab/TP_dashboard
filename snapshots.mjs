@@ -41,11 +41,11 @@ export function todayBeijing(db, now = Math.floor(Date.now() / 1000)) {
 
 function rowsAsOf(txs) {
   const users = {}, ref = {};
-  const u = a => users[a] ??= {address: a, referrer: null, bindTime: null, subUsdt: 0, subCount: 0, nodeUsdt: 0, refRewardAccrued: 0, usdtWithdrawn: 0, tpReceived: 0, qualified: false};
+  const u = a => users[a] ??= {address: a, referrer: null, bindTime: null, subUsdt: 0, subCount: 0, nodeUsdt: 0, nodeCount: 0, refRewardAccrued: 0, usdtWithdrawn: 0, tpReceived: 0, qualified: false};
   for (const t of txs) {
     if (t.type === 'bind') { const x = u(t.address); x.referrer = t.counterparty; x.bindTime = t.time; u(t.counterparty); ref[t.address] = t.counterparty; }
     else if (t.type === 'subscribe') { const x = u(t.address); x.subUsdt += t.amount; x.subCount++; }
-    else if (t.type === 'node') { u(t.address).nodeUsdt += t.amount; }
+    else if (t.type === 'node') { const x = u(t.address); x.nodeUsdt += t.amount; x.nodeCount++; }
     else if (t.type === 'tp_out') { u(t.address).tpReceived += t.amount; }
     else if (t.type === 'usdt_out') { u(t.address).usdtWithdrawn += t.amount; }
   }
@@ -54,11 +54,11 @@ function rowsAsOf(txs) {
   const memo = {};
   function team(a) {
     if (memo[a]) return memo[a];
-    const s = {count: 0, usdt: 0, sub: 0, node: 0, wd: 0, tp: 0, depth: 0};
+    const s = {count: 0, usdt: 0, sub: 0, node: 0, nodes: 0, wd: 0, tp: 0, depth: 0};
     memo[a] = s;
     for (const ch of children[a] || []) {
       const x = users[ch], t = team(ch);
-      s.count += 1 + t.count; s.sub += x.subUsdt + t.sub; s.node += x.nodeUsdt + t.node;
+      s.count += 1 + t.count; s.sub += x.subUsdt + t.sub; s.node += x.nodeUsdt + t.node; s.nodes += (x.nodeCount || 0) + t.nodes;
       s.usdt += x.subUsdt + x.nodeUsdt + t.usdt; s.wd += x.usdtWithdrawn + t.wd; s.tp += x.tpReceived + t.tp;
       s.depth = Math.max(s.depth, 1 + t.depth);
     }
@@ -73,8 +73,10 @@ function rowsAsOf(txs) {
       teamCount: t.count, teamDepth: t.depth,
       personalUsdt: +(x.subUsdt + x.nodeUsdt).toFixed(6),
       personalSubUsdt: +x.subUsdt.toFixed(6), personalNodeUsdt: +x.nodeUsdt.toFixed(6),
+      personalNodeCount: x.nodeCount || 0, selfNodeCount: x.nodeCount || 0,
       subCount: x.subCount, teamUsdt: +t.usdt.toFixed(6),
       teamSubUsdt: +t.sub.toFixed(6), teamNodeUsdt: +t.node.toFixed(6),
+      teamNodeCount: t.nodes || 0, umbrellaNodeCount: (x.nodeCount || 0) + (t.nodes || 0),
       personalWithdraw: +x.usdtWithdrawn.toFixed(6), teamWithdraw: +t.wd.toFixed(6),
       tpReceived: +x.tpReceived.toFixed(6), teamTpReceived: +t.tp.toFixed(6),
     };
@@ -173,6 +175,12 @@ export function snapshotAmountKey(snap) {
   return [d.nodeUsdt, d.totalUsdt, n.nodeUsdt, n.totalUsdt, n.nodeCount, d.nodeCount].join('|');
 }
 
+export function rowsMissingNodeCounts(snap) {
+  const rows = snap?.rows || [];
+  if (!rows.length) return false;
+  return rows.some(r => r.teamNodeCount == null && r.personalNodeCount == null && r.umbrellaNodeCount == null);
+}
+
 // Recompute USDT / row / tx figures from the current db (so a cached snapshot
 // picks up paid-in BIND amounts) while keeping the frozen cutoff and pending stock.
 export function refreshSnapshotAmounts(snap, db) {
@@ -208,7 +216,7 @@ export function generateSnapshots(db, {force = false} = {}) {
     if (fs.existsSync(jsonPath) && !force) {
       snap = JSON.parse(fs.readFileSync(jsonPath));
       const refreshed = refreshSnapshotAmounts(snap, db);
-      if (snapshotAmountKey(refreshed) !== snapshotAmountKey(snap)) {
+      if (snapshotAmountKey(refreshed) !== snapshotAmountKey(snap) || rowsMissingNodeCounts(snap)) {
         console.log(`refreshed snapshot amounts ${d}: nodeUsdt ${snap.cumulative?.nodeUsdt} -> ${refreshed.cumulative?.nodeUsdt}`);
         snap = refreshed;
         fs.writeFileSync(jsonPath, JSON.stringify(snap));
