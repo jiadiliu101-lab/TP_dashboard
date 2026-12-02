@@ -43,6 +43,26 @@ test('own-terms stats, dedup, day split, pending delta', () => {
   assert.equal(res.checks.ok, true);
 });
 
+
+test('二级 = not in the first-level key list; nearest 一级 ancestor and 股东数量', () => {
+  const extra = [...notes, {address: '0xb', note: '路人'}]; // 路人 is 一级 (no 二级 prefix)
+  const more = L2.compute({
+    rows: rows.map(r => r.address==='0xa' ? {...r, personalNodeUsdt: 1000, teamNodeUsdt: 1010, selfNodeCount: 1, teamNodeCount: 1, personalNodeCount: 1} : r),
+    tx, notes: extra,
+  });
+  const by = Object.fromEntries(more.rows.map(r => [r.address, r]));
+  assert.equal(by['0xr'].isFirstLevel, true);
+  assert.equal(by['0xr'].isSecond, false);
+  assert.equal(by['0xa'].isSecond, true);
+  assert.equal(by['0xa'].l1Ancestor, '0xr');
+  assert.equal(by['0xa'].l1Name, '根');
+  assert.equal(by['0xa'].umbrellaNodeCount, 2);
+  assert.equal(by['0xa'].selfNodeCount, 1);
+  assert.equal(by['0xb'].isSecond, false); // 一级备注, even though chain L2
+  assert.equal(by['0xc'].isSecond, false);
+  assert.equal(by['0xc'].l1Ancestor, '0xb'); // nearest 一级 upline is 路人, not 根
+});
+
 test('missing pending data shows null, never 0', () => {
   const res = L2.compute({rows, tx, notes, pendEnd: null, pendPrev: null});
   assert.equal(res.rows[0].pendUsdt, null); assert.equal(res.rows[0].indepPendUsdt, null);

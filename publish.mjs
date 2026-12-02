@@ -15,6 +15,7 @@ import {generateSnapshots, attachPendingToNewSnapshots} from './snapshots.mjs';
 import {writeSnapshotRegions} from './regions.mjs';
 import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrella.mjs';
 import {writePendingSidecars} from './lib/pending-sidecar.mjs';
+import {correctPendingDeltas} from './lib/correct-pending-deltas.mjs';
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 import {copyPublicAssets} from './lib/public-assets.mjs';
@@ -193,6 +194,10 @@ export function buildSite(db, snapInfo) {
   fs.writeFileSync('site/_headers', HEADERS);
   buildAllView({v2Dir: V2_SITE}); // 全部数据 (旧合约 + 新合约真实新增) -> site/all/*, never throws
   try { const w = writePendingSidecars('site'); console.log('pending sidecars', JSON.stringify(w)); } catch (e) { console.error('WARN pending sidecars failed (定格 待领取 shows —):', e?.message || e); }
+  try {
+    const rep = correctPendingDeltas({dataDir: null, v2DataDir: null, v2SiteDir: null, siteDir: 'site'});
+    console.log('pending deltas corrected', rep.map(r => `${r.date}:${r.before?.pendingUsdtDelta}->${r.after?.pendingUsdtDelta}`).slice(0, 30).join(', ') || 'none');
+  } catch (e) { console.error('WARN pending delta correction failed:', e?.message || e); }
 }
 
 
@@ -386,6 +391,10 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   }
   const regionSnaps = writeSnapshotRegions();
   if (regionSnaps.length) console.log('region snapshots', regionSnaps.join(','));
+  try {
+    const src = correctPendingDeltas({siteDir: null});
+    if (src.length) console.log('pending deltas (source snaps)', src.map(r => `${r.date}:${r.before?.pendingUsdtDelta}->${r.after?.pendingUsdtDelta}`).join(', '));
+  } catch (e) { console.error('WARN source pending delta correction failed:', e?.message || e); }
   buildSite(db, snapInfo);
   const prev = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE)) : {};
   const v2cut = v2Summary()?.dataCutBlock ?? null;

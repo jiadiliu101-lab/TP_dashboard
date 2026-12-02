@@ -280,9 +280,9 @@ body.rpc-on header h1{padding-right:130px}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
-  <section id="snapL2Box" class="box" style="margin-top:18px">
+  <section id="snapL2Box" class="box" style="margin-top:18px;display:none">
     <h2>二级地址 · 重点地址定格
-      <select id="l2Filter" onchange="pg.snapL2=1;renderSnapL2(true)"><option value="second">二级地址</option><option value="all">全部重点地址</option><option value="first">非二级</option></select>
+      <select id="l2Filter" onchange="pg.snapL2=1;renderSnapL2(true)"><option value="second">二级地址</option><option value="all">全部重点地址</option><option value="first">一级地址</option></select>
       <button class="btn" id="l2CsvBtn" onclick="exportSnapL2()">CSV</button>
     </h2>
     <div class="note" id="l2Note"></div>
@@ -1739,11 +1739,14 @@ async function loadSnapPending(date){
   SNAPPEND[k]=v; return v;
 }
 function l2LevelLabel(x){
-  const nm=x.level===3?'三级':x.level===2?'二级':'一级';
-  return `${nm}<div class="mut">L${x.depth}${x.level!==2&&x.depth===2?' · 链上二级':''}</div>`;
+  const nm=x.level===3?'三级':x.isSecond?'二级':'一级';
+  return `${nm}<div class="mut">L${x.depth||''}</div>`;
 }
 async function renderSnapL2(refilterOnly){
   const box=document.getElementById('snapL2Box'); if(!box) return;
+  // 二级面板是独立模块，只在「全部」视图提供；旧/新合约页保持原样。
+  if(typeof DS!=='undefined' && DS!=='all'){ box.style.display='none'; return; }
+  box.style.display='';
   const tbl=document.getElementById('l2t'), note=document.getElementById('l2Note');
   if(!SNAP||!window.L2Frozen){ tbl.innerHTML=''; note.textContent=''; return; }
   if(refilterOnly===true && L2RES && L2RES.date===SNAP.date){ drawSnapL2(); return; }
@@ -1772,28 +1775,30 @@ function drawSnapL2(){
   const {rows,fell,all}=l2Visible();
   const pend=L2RES.hasPend, prev=L2RES.hasPrev;
   const nSecond=all.filter(x=>x.isSecond).length;
-  note.innerHTML=`${esc(L2RES.date)} 北京时间 00:00–24:00 已定格。二级地址 = 备注写成「二级（谦哥）：张三」的地址，以及在重点地址里挂在顶层重点地址下一层（L2）的地址；当前共 ${nSecond} 个，重点地址共 ${all.length} 个。每个地址按<strong>自己</strong>的口径：伞下 = 全部下级（不去重）；大区 = 其下最近一层重点地址（个人+伞下）之和，小区 = 伞下 − 大区，去重业绩 = 个人 + 小区。与三大区（TP团队/Moore团队/公司账号）的规则和数字无关。「当日」为当日增量；待领取为切日余额，待领取变动 = 切日 − 前一日切日。`+(fell?' <b>当前没有二级地址，已显示全部重点地址。</b>':'')+(L2RES.res.checks.ok?'':' <b>校验未通过：链上去重合计与顶层伞下不符。</b>')+(pend?'':' 该日没有待领取数据，显示「—」。')+(pend&&!prev?' 前一日待领取缺失，待领取变动显示「—」。':'');
+  note.innerHTML=`${esc(L2RES.date)} 北京时间 00:00–24:00 已定格。这是独立的二级地址模块，只在「全部」页使用，与三大区（TP团队/Moore团队/公司账号）和结算的一级规则无关。一级名单 = 你自己备注的一级重点地址（备注不是「二级」「三级」开头的）。不在这份名单里、但已写备注的地址都算下级（二级/三级）。每个下级显示最近的一级上级名称，以及股东数量（伞下 1000U 节点，含本人）。当前二级 ${nSecond} 个，重点地址共 ${all.length} 个。每个地址按<strong>自己</strong>的口径：伞下 = 全部下级（不去重）；大区 = 其下最近一层重点地址（个人+伞下）之和，小区 = 伞下 − 大区，去重业绩 = 个人 + 小区。「当日」为当日增量；待领取变动 = 切日余额 − 前一日北京 00:00 余额。`+(fell?' <b>当前没有二级地址，已显示全部重点地址。把下级备注写成「二级（一级名称）：名字」后会自动出现在这里。</b>':'')+(L2RES.res.checks.ok?'':' <b>校验未通过：链上去重合计与顶层伞下不符。</b>')+(pend?'':' 该日没有待领取数据，显示「—」。')+(pend&&!prev?' 前一日待领取缺失，待领取变动显示「—」。':'');
   const n=rows.length;
   const pr=rows.slice((pg.snapL2-1)*PS,pg.snapL2*PS);
   const d=(v,dg=2,sign)=>v==null?'—':((sign&&v>0?'+':'')+f(v,dg));
-  const head='<tr><th>名称</th><th>级别</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计 · 人数</div></th><th>大区</th><th>小区</th><th>去重业绩<div class="mut">个人+小区</div></th><th>当日新增<div class="mut">伞下 · 认购 / 入金</div></th><th>当日新增<div class="mut">去重</div></th><th>当日注册<div class="mut">伞下 · 去重</div></th><th>当日USDT领取</th><th>当日TP领取</th><th>待领取USDT<div class="mut">切日 · 变动</div></th><th>待领取TP<div class="mut">切日 · 变动</div></th></tr>';
+  const head='<tr><th>名称</th><th>级别</th><th>所属一级</th><th>股东数量<div class="mut">伞下1000U · 含本人</div></th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计 · 人数</div></th><th>大区</th><th>小区</th><th>去重业绩<div class="mut">个人+小区</div></th><th>当日新增<div class="mut">伞下 · 认购 / 入金</div></th><th>当日新增<div class="mut">去重</div></th><th>当日注册<div class="mut">伞下 · 去重</div></th><th>当日USDT领取</th><th>当日TP领取</th><th>待领取USDT<div class="mut">切日 · 变动</div></th><th>待领取TP<div class="mut">切日 · 变动</div></th></tr>';
   tbl.innerHTML=head+(pr.map(x=>`<tr>
     <td class="note">${noteHtml(x.address)} <span class="edit" onclick="editNote('${x.address}')">✎</span><div class="a">${AL(x.address)}</div></td>
     <td>${l2LevelLabel(x)}</td>
-    <td>${f(x.personalUsdt)}</td><td>${f(x.selfTeam)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">1000U节点 ${f(x.umbrellaNodeCount!=null?x.umbrellaNodeCount:umbrellaNodeN(x),0)}（本人 ${f(x.personalNodeCount!=null?x.personalNodeCount:selfNodeN(x),0)}）</div></td>
+    <td>${x.isFirstLevel?'<span class="mut">（本地址）</span>':(x.l1Name?esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.l1Name):x.l1Name):'<span class="mut">未找到一级上级</span>')}${x.l1Ancestor&&!x.isFirstLevel?`<div class="a">${AL(x.l1Ancestor)}</div>`:''}</td>
+    <td>${f(x.umbrellaNodeCount!=null?x.umbrellaNodeCount:umbrellaNodeN(x),0)}<div class="mut">本人 ${f(x.selfNodeCount!=null?x.selfNodeCount:selfNodeN(x),0)} · 伞下 ${f(x.teamNodeCount!=null?x.teamNodeCount:teamNodeN(x),0)}</div></td>
+    <td>${f(x.personalUsdt)}</td><td>${f(x.selfTeam)}<div class="mut">人数 ${f(x.teamCount,0)}</div></td>
     <td>${f(x.daquUsdt)}</td><td>${f(x.xiaoquUsdt)}</td><td>${f(x.indepUsdt)}</td>
     <td>${f(x.dayUsdt)}<div class="mut">${f(x.daySub)} / ${f(x.dayNode)}</div></td>
     <td>${f(x.indepDayUsdt)}<div class="mut">${f(x.indepDaySub)} / ${f(x.indepDayNode)}</div></td>
     <td>${f(x.dayRegs,0)}<div class="mut">去重 ${f(x.indepDayRegs,0)}</div></td>
     <td>${f(x.dayWd)}<div class="mut">去重 ${f(x.indepDayWd)}</div></td><td>${f(x.dayTp,4)}<div class="mut">去重 ${f(x.indepDayTp,4)}</div></td>
     <td>${d(x.pendUsdt)}<div class="mut">${d(x.pendUsdtDelta,2,true)}</div></td><td>${d(x.pendTp,4)}<div class="mut">${d(x.pendTpDelta,4,true)}</div></td>
-  </tr>`).join('')||'<tr><td class="mut" colspan="14">暂无重点地址。在任一地址上点 ✎ 添加备注即可。</td></tr>');
+  </tr>`).join('')||'<tr><td class="mut" colspan="16">暂无重点地址。在任一地址上点 ✎ 添加备注即可。</td></tr>');
   pager('pl2',n,'snapL2','drawSnapL2');
 }
 function exportSnapL2(){
   if(!L2RES) return;
   const {rows}=l2Visible();
-  const cols=[['note','备注'],['address','地址'],['lv','级别'],['depth','层级L'],['personalUsdt','个人累计'],['selfTeam','伞下累计(个人+伞下)'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['daquUsdt','大区'],['xiaoquUsdt','小区'],['indepUsdt','去重业绩'],['dayUsdt','当日新增(伞下)'],['daySub','当日认购'],['dayNode','当日入金'],['indepDayUsdt','当日新增(去重)'],['dayRegs','当日注册'],['indepDayRegs','当日注册(去重)'],['dayWd','当日USDT领取'],['dayTp','当日TP领取'],['pendUsdt','待领取USDT'],['pendUsdtDelta','待领取USDT变动'],['pendTp','待领取TP'],['pendTpDelta','待领取TP变动']];
+  const cols=[['note','备注'],['address','地址'],['lv','级别'],['depth','层级L'],['l1Name','所属一级'],['l1Ancestor','一级上级地址'],['umbrellaNodeCount','股东数量(伞下1000U含本人)'],['selfNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['personalUsdt','个人累计'],['selfTeam','伞下累计(个人+伞下)'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['daquUsdt','大区'],['xiaoquUsdt','小区'],['indepUsdt','去重业绩'],['dayUsdt','当日新增(伞下)'],['daySub','当日认购'],['dayNode','当日入金'],['indepDayUsdt','当日新增(去重)'],['dayRegs','当日注册'],['indepDayRegs','当日注册(去重)'],['dayWd','当日USDT领取'],['dayTp','当日TP领取'],['pendUsdt','待领取USDT'],['pendUsdtDelta','待领取USDT变动'],['pendTp','待领取TP'],['pendTpDelta','待领取TP变动']];
   dl(`tp_l2_${L2RES.date}.csv`, toCsv(cols.map(c=>[c[0],c[1]]), rows.map(x=>({...x,note:exportNote(x.address),lv:x.level===3?'三级':x.level===2?'二级':'一级'}))),'text/csv;charset=utf-8');
 }
 

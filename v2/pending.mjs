@@ -5,6 +5,7 @@
 import fs from 'fs';
 import {CALL_RPCS as RPCS, C} from './config.mjs'; // v2: call list includes publicnode (see config.mjs)
 import {recordRpc} from '../lib/rpc-stats.mjs';
+import {previousCutPending} from '../lib/pending-sidecar.mjs';
 import * as R from '../lib/rpc-router.mjs';
 
 const SEL = {
@@ -221,16 +222,32 @@ export function blockFromTimes(ts, blockTimes) {
   return best == null ? null : {block: best, time: bestTs};
 }
 
+// Cached pending_start is only reusable if its block time is the Beijing 00:00 cut (startTs).
+export const PENDING_START_TOLERANCE_SEC = 120;
+export function isPendingStartFresh(pack, startTs, tol = PENDING_START_TOLERANCE_SEC) {
+  if (!pack?.byAddress || !pack.block || pack.time == null || startTs == null) return false;
+  return Math.abs(Number(pack.time) - Number(startTs)) <= tol;
+}
+
+// BSC is ~0.45s/block (~192k blocks/day). A late hint must walk back a full day, not 8×2000.
+export function nextBackStep(lo, step) {
+  return {lo: Math.max(1, lo - step), step: Math.min(step * 2, 200000)};
+}
+
 export async function findBlockAtOrBefore(ts, {blockTimes = {}, hint} = {}) {
   const known = blockFromTimes(ts, blockTimes);
-  let lo = hint || known?.block;
+  // Prefer a known block already at-or-before ts. A late hint (e.g. end-30000) must not win.
+  let lo = null;
+  if (known && known.time <= ts) lo = known.block;
+  else if (hint != null) lo = hint;
+  else if (known) lo = known.block;
   if (lo == null) throw new Error('no hint block for ' + ts);
   let loBlk = await rpc('eth_getBlockByNumber', [tag(lo), false]);
   let loTs = parseInt(loBlk.timestamp, 16);
   if (loTs > ts) {
-    // walk backwards
-    for (let i = 0; i < 8 && loTs > ts; i++) {
-      lo = Math.max(1, lo - 2000);
+    let step = 2000;
+    while (loTs > ts && lo > 1) {
+      ({lo, step} = nextBackStep(lo, step));
       loBlk = await rpc('eth_getBlockByNumber', [tag(lo), false]);
       loTs = parseInt(loBlk.timestamp, 16);
     }
@@ -274,11 +291,30 @@ export function savePendingStart(date, pack) {
   fs.writeFileSync(startPath(date), JSON.stringify(pack));
 }
 
-export async function loadOrFetchPendingStart(date, addresses, {startTs, blockTimes, giftAddresses} = {}) {
+export async function loadOrFetchPendingStart(date, addresses, {startTs, blockTimes, giftAddresses, snapDir = 'data/snapshots', emptyIfMissing = false} = {}) {
   const existing = loadPendingStart(date);
-  if (existing?.byAddress && existing.block) {
-    // If we already have a full map, reuse. New addresses get 0 (they didn't exist or had 0 at cut).
+  if (isPendingStartFresh(existing, startTs)) {
+    // Reuse only when the cached block is the Beijing 00:00 cut. New addresses get 0.
     return existing;
+  }
+  if (existing?.byAddress && existing.block) {
+    console.warn(`pending start ${date} cached block ${existing.block} time ${existing.time} != startTs ${startTs}, ignoring`);
+  }
+  try {
+    const prev = previousCutPending(date, snapDir, {emptyIfMissing});
+    if (prev) {
+      const pack = {
+        date, startTs, block: prev.block ?? null, time: startTs,
+        fetchedAt: Math.floor(Date.now() / 1000),
+        byAddress: prev.byAddress || {},
+        source: 'previous-cut:' + (prev.source || ''),
+      };
+      savePendingStart(date, pack);
+      console.log(`pending start ${date} from previous cut (${pack.source}) block ${pack.block}`);
+      return pack;
+    }
+  } catch (e) {
+    console.warn('previous cut pending failed', date, e?.message || e);
   }
   const found = await findBlockAtOrBefore(startTs, {blockTimes, hint: existing?.block});
   console.log(`pending start ${date} block ${found.block} time ${found.time}`);
