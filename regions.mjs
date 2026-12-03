@@ -634,8 +634,8 @@ export const REGION_COLS = [
   ['teamUsdt', '伞下业绩'],
   ['indepUsdt', '独立业绩'],
   ['indepRegs', '独立注册'],
-  ['indepWithdraw', '独立提现'],
-  ['indepTp', '独立TP'],
+  ['indepWithdraw', '独立已领U'],
+  ['indepTp', '独立已领TP'],
   ['indepPendingUsdt', '独立待领取USDT'],
   ['indepPendingTp', '独立待领取TP'],
 ];
@@ -649,8 +649,8 @@ export const REGION_PERIOD_COLS = [
   ['teamUsdt', '当日伞下业绩'],
   ['indepUsdt', '当日独立业绩'],
   ['indepRegs', '当日独立注册'],
-  ['indepWithdraw', '当日独立提现'],
-  ['indepTp', '当日独立TP'],
+  ['indepWithdraw', '当日独立已领U'],
+  ['indepTp', '当日独立已领TP'],
 
   ['indepPendingUsdt', '待领取变动USDT'],
   ['indepPendingTp', '待领取变动TP'],
@@ -659,12 +659,12 @@ export const REGION_PERIOD_COLS = [
 // 认购 / 1000U 股东拆分列：只在「全部」视图（merge-all.mjs）导出，旧合约、新合约不加。
 export const REGION_SUBNODE_COLS = [
   ['indepSubUsdt', '独立认购USDT'],
-  ['indepNodeCount', '独立1000U股东(个)'],
+  ['indepNodeCount', '独立股东(个)'],
   ['indepNodeUsdt', '独立购买股东USDT'],
 ];
 export const REGION_PERIOD_SUBNODE_COLS = [
   ['indepSubUsdt', '当日新增认购USDT(去重)'],
-  ['indepNodeCount', '当日新增1000U股东(去重,个)'],
+  ['indepNodeCount', '当日新增股东(去重,个)'],
   ['indepNodeUsdt', '当日新增购买股东USDT(去重)'],
 ];
 
@@ -692,7 +692,7 @@ export function regionAoa(rows, {period = false, notes = {}, subNode = false} = 
 }
 
 export function segmentAoa(segments, {period = false, subNode = false} = {}) {
-  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', ...(subNode ? [period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增1000U股东(个)' : '独立1000U股东(个)', period ? '当日新增购买股东USDT' : '独立购买股东USDT'] : [])];
+  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立已领U(当日)' : '独立已领U', period ? '独立已领TP(当日)' : '独立已领TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', ...(subNode ? [period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增股东(个)' : '独立股东(个)', period ? '当日新增购买股东USDT' : '独立购买股东USDT'] : [])];
   return [head, ...segments.map(s => {
     const x = period ? (s.period || {}) : (s.live || s);
     return [s.name, s.startId, s.endId, s.rows, x.indepUsdt, x.indepRegs, x.indepWithdraw, x.indepTp, x.indepPendingUsdt, x.indepPendingTp, x.equalsFirstSelfTeam ? '是' : '否', ...(subNode ? [x.indepSubUsdt ?? '', x.indepNodeCount ?? '', x.indepNodeUsdt ?? ''] : [])];
