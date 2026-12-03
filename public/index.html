@@ -1907,5 +1907,18 @@ function exportSnapL2(){
 
 init();
 </script>
+<script>
+// 测试版标识：只在非正式域名（如 test.tp-dashboard-aeg.pages.dev）显示，正式站 tp-dashboard-aeg.pages.dev 不显示。
+(function(){
+  var h=location.hostname;
+  if(h==='tp-dashboard-aeg.pages.dev'||h==='localhost'||h==='127.0.0.1') return;
+  document.title='【测试版】'+document.title;
+  var b=document.createElement('div');
+  b.id='testBanner';
+  b.textContent='⚠ 测试版本（'+h+'）· 仅供预览确认，数字与正式站同源；正式站：tp-dashboard-aeg.pages.dev';
+  b.style.cssText='position:sticky;top:0;z-index:9999;background:#c0392b;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:14px;letter-spacing:1px';
+  document.body.insertBefore(b,document.body.firstChild);
+})();
+</script>
 </body>
 </html>

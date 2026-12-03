@@ -36,9 +36,9 @@ jobs:
       RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
       BSC_RPC_V2: "https://1rpc.io/bnb,https://bsc-dataseed.bnbchain.org"
       CI: "true"
-      # 预览：在非 main 分支上手动运行时，部署到 Pages 预览别名 preview（https://preview.tp-dashboard-aeg.pages.dev），
+      # 预览：在非 main 分支上手动运行时，部署到 Pages 测试别名 test（https://test.tp-dashboard-aeg.pages.dev，页面顶部显示「测试版本」横幅），
       # 不写回索引缓存/产物，不触发结算锁定，正式站不受影响。main 上一切照旧。
-      PAGES_BRANCH: ${{ github.ref_name == 'main' && 'main' || 'preview' }}
+      PAGES_BRANCH: ${{ github.ref_name == 'main' && 'main' || 'test' }}
       TP_SETTLE_TICK: ${{ github.ref_name == 'main' && '1' || '0' }}
     steps:
       - name: Check out the repo
