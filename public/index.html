@@ -165,6 +165,20 @@ table.tracked .nm-inner{display:flex;align-items:flex-start;gap:8px}
 table.tracked .nm-inner .tree-lv{flex:0 0 2.4em;margin-top:3px}
 table.tracked .nm-inner .meta{min-width:0;flex:1;overflow:hidden}
 table.tracked .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.tracked .who2{display:flex;align-items:center;gap:6px;overflow:visible}
+table.tracked .who-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.tracked .who2 .lvb,table.tracked .who2 .edit{flex:none}
+.lvb{font-size:11px;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--mut)}
+.lvb.lv1{color:var(--acc);border-color:var(--acc)}
+table.tracked .chain{display:block;font-size:12px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nd-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center}
+.nd-box{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:10px;padding:16px;width:min(420px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.nd-h{font-weight:700;margin-bottom:10px}
+.nd-lv{display:flex;gap:6px;margin-bottom:10px}.nd-lv button{flex:1;padding:6px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.nd-lv button.on{border-color:var(--acc);color:var(--acc);font-weight:700}
+.nd-name{width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;font-size:15px}
+.nd-prev{margin-top:8px;font-size:13px}.nd-old{margin-top:4px;font-size:12px}
+.nd-btns{display:flex;gap:8px;margin-top:14px;align-items:center}
 table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
 table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
@@ -337,6 +351,7 @@ body.rpc-on header h1{padding-right:130px}
   <section class="box">
     <h2>📌 重点地址
       <span class="mut" id="trackedCount"></span>
+      <label class="mut" id="trackedLowerWrap" style="display:none;font-size:13px;font-weight:400;margin-left:6px"><input type="checkbox" id="trackedShowLower" onchange="try{localStorage.setItem('tp_tracked_lower',this.checked?'1':'0')}catch(e){};renderTracked()"> 显示二级/三级</label>
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
@@ -958,11 +973,58 @@ function getToken(){
   if(!t){ t=prompt('请输入备注编辑密码（NOTES_EDIT_TOKEN）')||''; if(t) sessionStorage.setItem('tp_notes_token',t); }
   return t;
 }
+function noteDialog(addr, cur){
+  // 「全部」页：选级别 + 填名字；上级按推荐关系自动标出，不用手写。返回要保存的备注文字，取消返回 null。
+  return new Promise(res=>{
+    const p=cur?parseNoteLabel(cur):null;
+    const ci=cur?noteChainInfo(addr,cur,noteOf,referrerOfLive):null;
+    const anc=noteAncestorsOf(addr,noteOf,referrerOfLive);
+    let lv=p?p.level:(anc.l2?3:(anc.l1?2:1));
+    const wrap=document.createElement('div');
+    wrap.className='nd-mask';
+    wrap.innerHTML=`<div class="nd-box" role="dialog" aria-label="编辑备注">
+      <div class="nd-h">编辑备注 <span class="mut">${esc(addr.slice(0,6)+'…'+addr.slice(-4))}</span></div>
+      <div class="nd-lv">${[1,2,3].map(n=>`<button type="button" data-lv="${n}">${['','一级','二级','三级'][n]}</button>`).join('')}</div>
+      <input class="nd-name" placeholder="名字，例如 Steve" value="${esc(ci?ci.name:(cur||''))}">
+      <div class="nd-prev mut"></div>
+      ${cur?`<div class="nd-old mut">原备注：${esc(cur)}</div>`:''}
+      <div class="nd-btns"><button type="button" class="btn nd-del">删除备注</button><span style="flex:1"></span><button type="button" class="btn nd-cancel">取消</button><button type="button" class="btn nd-ok">保存</button></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const name=wrap.querySelector('.nd-name'), prev=wrap.querySelector('.nd-prev');
+    const chainOf=l=>l===1?[]:[anc.l1&&anc.l1.name, l===3&&anc.l2&&anc.l2.name].filter(Boolean);
+    const paint=()=>{
+      wrap.querySelectorAll('[data-lv]').forEach(b=>b.classList.toggle('on',+b.dataset.lv===lv));
+      const ch=chainOf(lv), nm=name.value.trim()||'名字';
+      let tip='';
+      if(lv>=2&&!anc.l1) tip='　⚠ 往上没有找到一级备注';
+      else if(lv===3&&!anc.l2) tip='　⚠ 往上没有找到二级备注';
+      prev.textContent='显示为：'+(lv===1?nm:`${nm}（${ch.length?ch.join(' › ')+'·':''}${['','一级','二级','三级'][lv]}）`)+tip;
+    };
+    wrap.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{lv=+b.dataset.lv;paint();});
+    name.oninput=paint;
+    const done=v=>{wrap.remove();res(v);};
+    wrap.querySelector('.nd-cancel').onclick=()=>done(null);
+    wrap.querySelector('.nd-del').onclick=()=>done('');
+    wrap.querySelector('.nd-ok').onclick=()=>{
+      const v=composeNote(lv,name.value);
+      // 名字和级别都没变时保留原来的写法，避免无意义改动
+      if(cur&&ci&&ci.level===lv&&ci.name===name.value.trim()) return done(cur);
+      done(v);
+    };
+    name.onkeydown=e=>{ if(e.key==='Enter') wrap.querySelector('.nd-ok').click(); if(e.key==='Escape') done(null); };
+    wrap.onclick=e=>{ if(e.target===wrap) done(null); };
+    paint(); name.focus(); name.select();
+  });
+}
 async function editNote(addr){
   addr=String(addr||'').toLowerCase();
   const cur=noteOf(addr);
-  const next=prompt(`为 ${addr} 填写备注（留空则删除）。二级/三级请写成「二级（谦哥）：张三」`, cur);
+  const next=CHAIN_UI()
+    ? await noteDialog(addr, cur)
+    : prompt(`为 ${addr} 填写备注（留空则删除）。二级/三级请写成「二级（谦哥）：张三」`, cur);
   if(next===null) return;
+  if(next===cur) return;
   const token=getToken(); if(!token) return;
   const r=await fetch('/api/notes',{method:'PUT',headers:{'content-type':'application/json','X-Edit-Token':token},body:JSON.stringify({address:addr,note:next})});
   if(r.status===401){ sessionStorage.removeItem('tp_notes_token'); alert('密码错误'); return; }
@@ -1447,9 +1509,17 @@ function referrerOfLive(a){
   const row=window.byA&&window.byA.get(String(a||'').toLowerCase());
   return (row&&row.referrer)?String(row.referrer).toLowerCase():'';
 }
+// 「全部」页：备注按推荐关系自动带出上级（一级 › 二级），只在结构不对时提示；旧合约 / 新合约保持原来的写法和提示。
+const CHAIN_UI=()=>window.DS==='all'&&typeof noteChainInfo==='function';
+function chainInfo(a, raw){ return CHAIN_UI()&&raw?noteChainInfo(String(a||'').toLowerCase(), raw, noteOf, referrerOfLive):null; }
 function noteWarnText(a, raw){
+  const c=chainInfo(a, raw); if(c) return c.warning||'';
   if(typeof noteParentWarning!=='function') return '';
   return noteParentWarning(a, raw, noteOf, referrerOfLive);
+}
+function noteShown(a, raw){
+  if(CHAIN_UI()&&raw) return noteChainDisplay(String(a||'').toLowerCase(), raw, noteOf, referrerOfLive);
+  return typeof formatNoteDisplay==='function'?formatNoteDisplay(raw):raw;
 }
 function autoOf(a){ if(!a) return null; a=String(a).toLowerCase(); if(noteOf(a)) return null; return autoLabels().get(a)||null; }
 function labelOf(a){ return noteOf(a)||(autoOf(a)?.label||''); }
@@ -1457,7 +1527,7 @@ function exportNote(a){ const n=noteOf(a); if(n) return n; const x=autoOf(a); re
 function noteHtml(a, empty=''){
   const n=noteOf(a);
   if(n){
-    const shown=(typeof formatNoteDisplay==='function'?formatNoteDisplay(n):n);
+    const shown=noteShown(a, n);
     const w=noteWarnText(a, n);
     return esc(shown)+(w?` <span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'');
   }
@@ -1471,7 +1541,7 @@ function teamInit(){
   const cur=sel.value;
   const noted=sortAddressTree(notedEntries(), referrerMap());
   const l1Opt=DS==='all'?`<option value="${TEAM_L1}">★ 全部一级（分别统计，去重）</option>`:'';
-  sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+l1Opt+noted.map(n=>`<option value="${n.address}">${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(n.note):n.note))}　${sh(n.address)}</option>`).join('');
+  sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+l1Opt+noted.map(n=>`<option value="${n.address}">${esc(noteShown(n.address,n.note))}　${sh(n.address)}</option>`).join('');
   if(cur&&noted.some(n=>n.address===cur)) sel.value=cur;
   else if(DS==='all'&&(cur===TEAM_L1||!window._teamL1Init)) sel.value=TEAM_L1;
   window._teamL1Init=true;
@@ -1766,10 +1836,23 @@ function exportTeamL1Csv(){
   const list=[...rows.map(r=>out({...r,name:(typeof noteBaseName==='function'?noteBaseName(r.note):r.note)})), out({...none,name:'未归属任何一级'}), out({...tot,name:'合计'})];
   dl(`团队流水_全部一级_${TEAM.s}_${TEAM.e}.csv`, toCsv(cols, list), 'text/csv;charset=utf-8');
 }
-function renderTracked(){
-  if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
+function trackedShowLower(){
+  if(DS!=='all') return true;
+  const el=document.getElementById('trackedShowLower');
+  if(el&&!el.dataset.init){ el.dataset.init='1'; try{ el.checked=localStorage.getItem('tp_tracked_lower')==='1'; }catch(e){} }
+  return !!(el&&el.checked);
+}
+function trackedVisibleRows(){
   const rows=trackedRows();
-  document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`;
+  if(trackedShowLower()) return rows;
+  return rows.filter(x=>isFirstLevelLabel(x.note));
+}
+function renderTracked(){
+  { const w=document.getElementById('trackedLowerWrap'); if(w) w.style.display=DS==='all'?'':'none'; }
+  if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
+  const rows=trackedVisibleRows();
+  const hiddenN=DS==='all'&&!trackedShowLower()?trackedRows().length-rows.length:0;
+  document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`+(hiddenN?`（另有二级/三级 ${hiddenN} 个已隐藏）`:'');
   renderTeam();
   const box=document.getElementById('trackedList');
   if(!rows.length){
@@ -1785,8 +1868,12 @@ function renderTracked(){
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     const l1=x.l1Name?`<span class="seg ${x.l1Self?'seg-tp':''}" title="一级大区">${esc(x.l1Name)}${x.l1Self?'（本地址）':''}</span>`:'<span class="mut">未归属大区</span>';
+    const ci=chainInfo(x.address,x.note);
+    const nameCell=ci
+      ? `<span class="who who2"><span class="who-name" title="${esc(x.note)}">${esc(ci.name)}</span><span class="lvb lv${ci.level}">${ci.levelLabel}</span><span class="edit" onclick="editNote('${x.address}')" title="修改备注">✎</span></span>${ci.chain.length?`<span class="chain" title="上级（按推荐关系自动标出）">${ci.chain.map(esc).join(' › ')}</span>`:''}`
+      : `<span class="who">${esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.note):x.note)} ${l1} <span class="edit" onclick="editNote('${x.address}')">✎</span></span>`;
     return `<tr>
-      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta"><span class="who">${esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.note):x.note)} ${l1} <span class="edit" onclick="editNote('${x.address}')">✎</span></span>${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
+      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta">${nameCell}${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
       <td class="num">${f(x.personalUsdt)}</td>
       <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">1000U节点 ${f(umbrellaNodeN(x),0)}（本人 ${f(selfNodeN(x),0)}）</div></td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}</td>
@@ -1800,7 +1887,7 @@ function renderTracked(){
   box.innerHTML=`<div class="note" style="margin:0 0 8px">${esc(period)}</div><div class="tracked-wrap"><table class="tracked">${head}<tbody>${body}</tbody></table></div>`;
 }
 function trackedExportRows(){
-  return trackedRows().map(r=>({
+  return trackedVisibleRows().map(r=>({
     note:r.note, address:r.address, l1Name:r.l1Name||'',
     personalUsdt:r.personalUsdt, teamUsdt:r.teamUsdt, daquUsdt:r.daquUsdt, xiaoquUsdt:r.xiaoquUsdt, teamCount:r.teamCount, umbrellaNodeCount:umbrellaNodeN(r), personalNodeCount:selfNodeN(r), teamNodeCount:teamNodeN(r),
     'day.usdt':r.day.usdt, 'day.binds':r.day.binds,
