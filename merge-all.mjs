@@ -222,9 +222,9 @@ function writeExports(db, dir) {
   fs.writeFileSync(path.join(dir, 'daily.csv'), csv('daily', db.daily));
   const R = db.regions;
   if (R) {
-    fs.writeFileSync(path.join(dir, 'regions.csv'), csvAoa(regionAoa(R.rows)));
-    fs.writeFileSync(path.join(dir, 'regions-today.csv'), csvAoa(regionAoa(R.rows, {period: true})));
-    fs.writeFileSync(path.join(dir, 'regions-segments.csv'), csvAoa(segmentAoa(R.segments)));
+    fs.writeFileSync(path.join(dir, 'regions.csv'), csvAoa(regionAoa(R.rows, {subNode: true})));
+    fs.writeFileSync(path.join(dir, 'regions-today.csv'), csvAoa(regionAoa(R.rows, {period: true, subNode: true})));
+    fs.writeFileSync(path.join(dir, 'regions-segments.csv'), csvAoa(segmentAoa(R.segments, {subNode: true})));
   }
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([...headAoa(db.summary), ...summaryAoa(db.summary)]), '汇总');
@@ -232,10 +232,10 @@ function writeExports(db, dir) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txAoa(db.tx)), '交易明细');
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(toAoa('daily', db.daily)), '每日统计');
   if (R) {
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(segmentAoa(R.segments)), '大区分段');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(regionAoa(R.rows)), '大区名单');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(segmentAoa(R.segments, {period: true})), '大区今日分段');
-    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(regionAoa(R.rows, {period: true})), '大区今日名单');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(segmentAoa(R.segments, {subNode: true})), '大区分段');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(regionAoa(R.rows, {subNode: true})), '大区名单');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(segmentAoa(R.segments, {period: true, subNode: true})), '大区今日分段');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(regionAoa(R.rows, {period: true, subNode: true})), '大区今日名单');
   }
   fs.writeFileSync(path.join(dir, 'tp_dashboard.xlsx'), XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}));
 }
@@ -277,13 +277,13 @@ function writeSnapshots(db, v2Dir, outDir) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dayAoa), '当日地址');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txAoa(snap.tx)), '当日交易');
     fs.writeFileSync(path.join(outDir, `${d.date}.xlsx`), XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}));
-    fs.writeFileSync(path.join(outDir, `${d.date}-regions.csv`), csvAoa(regionAoa(stats.rows)));
-    fs.writeFileSync(path.join(outDir, `${d.date}-regions-day.csv`), csvAoa(regionAoa(stats.rows, {period: true})));
+    fs.writeFileSync(path.join(outDir, `${d.date}-regions.csv`), csvAoa(regionAoa(stats.rows, {subNode: true})));
+    fs.writeFileSync(path.join(outDir, `${d.date}-regions-day.csv`), csvAoa(regionAoa(stats.rows, {period: true, subNode: true})));
     const rwb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(segmentAoa(stats.segments)), '切日累计分段');
-    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(regionAoa(stats.rows)), '切日累计名单');
-    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(segmentAoa(stats.segments, {period: true})), '当日增量分段');
-    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(regionAoa(stats.rows, {period: true})), '当日增量名单');
+    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(segmentAoa(stats.segments, {subNode: true})), '切日累计分段');
+    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(regionAoa(stats.rows, {subNode: true})), '切日累计名单');
+    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(segmentAoa(stats.segments, {period: true, subNode: true})), '当日增量分段');
+    XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(regionAoa(stats.rows, {period: true, subNode: true})), '当日增量名单');
     fs.writeFileSync(path.join(outDir, `${d.date}-regions.xlsx`), XLSX.write(rwb, {type: 'buffer', bookType: 'xlsx'}));
     days.push({date: d.date, cutLabel: snap.cutLabel, frozenAt: snap.frozenAt, lastBlock: snap.lastBlock, lastTime: snap.lastTime,
       totalUsdt: snap.day.totalUsdt, subUsdt: snap.day.subUsdt, nodeUsdt: snap.day.nodeUsdt, binds: snap.day.binds, usdtOut: snap.day.usdtOut, tpOut: snap.day.tpOut,
