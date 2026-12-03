@@ -974,7 +974,8 @@ function lookup(){
     <div>备注：${noteHtml(a,'（无）')} <span class="edit" onclick="editNote('${a}')">编辑✎</span></div>
     <div class="mut">上级链（近→远，共 ${up.length} 层）：${up.slice(0,10).map(AL).join(' → ')}${up.length>10?' …':''}</div>
     <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b>${k[2]?`<div class="mut">${k[2]}</div>`:''}</div>`).join('')}</div>
-    <div><b>直推列表（${dl.length}）</b></div>
+    ${rewardHtml(a, r)}
+    <div style="margin-top:8px"><b>直推列表（${dl.length}）</b></div>
     <div class="tw" style="max-height:300px"><table><tr><th>地址</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>伞下股东</th><th>个人已领U</th><th>伞下已领U</th><th>待领取U</th><th>已领TP</th><th>待领取TP</th></tr>${dl.map(d=>`<tr><td class="a">${AL(d.address)}</td><td class="note">${noteHtml(d.address)}</td><td>${d.directCount}</td><td>${d.teamCount}</td><td>${f(d.personalUsdt)}</td><td>${f(d.teamUsdt)}</td><td>${f(umbrellaNodeN(d),0)}<div class="mut">本人 ${f(selfNodeN(d),0)}</div></td><td>${f(d.personalWithdraw)}</td><td>${f(d.teamWithdraw)}</td><td>${f(d.personalPendingUsdt)}</td><td>${f(d.tpReceived,4)}</td><td>${f(d.personalPendingTp,4)}</td></tr>`).join('')}</table></div>
     <div style="margin-top:8px"><b>该地址交易（${my.length}）</b></div>
     <div class="tw" style="max-height:220px"><table><tr><th>时间(北京时间)</th><th>类型</th><th>数量</th><th>币种</th><th>交易</th></tr>${my.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.typeCn}${t.buyer===a&&t.address!==a?'（买方）':t.seller===a?'（卖方）':''}</td><td>${t.amount?f(t.amount,4):''}</td><td>${t.token||''}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')}</table></div>`;
@@ -1839,6 +1840,32 @@ function tpLine(x){
   const parts=[['SUB','认购领取'],['BIND','赠送领取'],['BUY','求购市场']].map(([k,n])=>`${n} ${f(x[k],4)}`);
   if(x.OTHER>0.000001) parts.push('其他 '+f(x.OTHER,4));
   return parts.join(' · ');
+}
+// 地址查询 · 奖励明细（全部页）：这个地址收到的全部 USDT / TP（按三类），直推奖励标出是哪个下级购买股东触发的（同一笔交易里的购买股东）。
+let TX_BY_HASH=null, TX_BY_HASH_SRC=null;
+function txByHash(){
+  if(TX_BY_HASH_SRC===DB.tx) return TX_BY_HASH;
+  const m=new Map(); for(const t of DB.tx||[]){ if(!t.tx) continue; (m.get(t.tx)||m.set(t.tx,[]).get(t.tx)).push(t); }
+  TX_BY_HASH=m; TX_BY_HASH_SRC=DB.tx; return m;
+}
+function rewardHtml(a, r){
+  if(window.DS!=='all'||!Array.isArray(DB.tx)) return '';
+  const U_CN={BIND:'直推奖励',SUB:'推荐奖励领取',BUY:'求购市场',OTHER:'其他'}, T_CN={SUB:'认购领取',BIND:'赠送领取',BUY:'求购市场',OTHER:'其他'};
+  const list=DB.tx.filter(t=>t.address===a&&(t.type==='usdt_out'||t.type==='tp_out')).sort((x,y)=>y.time-x.time);
+  const w=wdSum([a]), tp=tpSum([a]);
+  const hx=txByHash();
+  const src=t=>{
+    if(t.type==='usdt_out'&&wdCat(t)==='BIND'){ const n=(hx.get(t.tx)||[]).find(x=>x.type==='node'); return n?`购买股东：${AL(n.address)} ${noteHtml(n.address)}`:''; }
+    return '';
+  };
+  const pend=`待领取 U ${f(r.personalPendingUsdt)}（推荐奖励未领取） · 待领取 TP ${f(r.personalPendingTp,4)}（认购返还 ${f(r.pendingTpSub||0,4)} · 赠送可领 ${f(r.pendingGiftTp||0,4)}${r.personalLockedTp?` · 尚未释放 ${f(r.personalLockedTp,4)}`:''}）`;
+  return `<div style="margin-top:8px"><b>奖励明细</b> <span class="mut">${list.length} 笔</span></div>
+    <div class="grid2">
+      <div class="kv"><span class="mut">已领 U</span><b>${f(w.BIND+w.SUB+w.BUY+w.OTHER)}</b><div class="mut">${wdLine(w)}</div></div>
+      <div class="kv"><span class="mut">已领 TP</span><b>${f(tp.BIND+tp.SUB+tp.BUY+tp.OTHER,4)}</b><div class="mut">${tpLine(tp)}</div></div>
+    </div>
+    <div class="mut" style="margin:4px 0">${pend}</div>
+    <div class="tw" style="max-height:260px"><table><tr><th>时间(北京时间)</th><th>奖励</th><th>数量</th><th>币种</th><th>来源</th><th>交易</th></tr>${list.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.type==='usdt_out'?U_CN[wdCat(t)]:T_CN[wdCat(t)]}<span class="mut">${t.csCn?' · '+t.csCn:''}</span></td><td>${f(t.amount,4)}</td><td>${t.type==='usdt_out'?'USDT':'TP'}</td><td>${src(t)}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">没有奖励记录</td></tr>'}</table></div>`;
 }
 function subtreeOf(addr){
   const out=[]; const walk=a=>{out.push(a); (DB.children?.[a]||[]).forEach(walk)}; walk(addr); return out;
