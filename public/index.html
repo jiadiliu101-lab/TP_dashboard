@@ -993,8 +993,8 @@ function noteDialog(addr, cur){
   // 「全部」页：选级别 + 填名字；上级按推荐关系自动标出，不用手写。返回要保存的备注文字，取消返回 null。
   return new Promise(res=>{
     const p=cur?parseNoteLabel(cur):null;
-    const ci=cur?noteChainInfo(addr,cur,noteOf,referrerOfLive):null;
-    const anc=noteAncestorsOf(addr,noteOf,referrerOfLive);
+    const ci=cur?noteChainInfo(addr,cur,noteOfH,referrerOfLive):null;
+    const anc=noteAncestorsOf(addr,noteOfH,referrerOfLive);
     let lv=p?p.level:(anc.l2?3:(anc.l1?2:1));
     const wrap=document.createElement('div');
     wrap.className='nd-mask';
@@ -1520,7 +1520,7 @@ function settleRollupToL1(rows, range){
     const raw=noteNow(r);
     const p=raw?parseNoteLabel(raw):null;
     if(p&&p.level>=2){
-      const l1=firstLevelRegionOf(a, noteOf, referrerOfLive);
+      const l1=firstLevelRegionOf(a, noteOfH, referrerOfLive);
       const top=l1&&byAddr.get(l1.address);
       if(top&&top.region===r.region){ (kids.get(l1.address)||kids.set(l1.address,[]).get(l1.address)).push(r); continue; }
     }
@@ -1676,14 +1676,14 @@ function referrerOfLive(a){
 }
 // 「全部」页：备注按推荐关系自动带出上级（一级 › 二级），只在结构不对时提示；旧合约 / 新合约保持原来的写法和提示。
 const CHAIN_UI=()=>window.DS==='all'&&typeof noteChainInfo==='function';
-function chainInfo(a, raw){ return CHAIN_UI()&&raw?noteChainInfo(String(a||'').toLowerCase(), raw, noteOf, referrerOfLive):null; }
+function chainInfo(a, raw){ return CHAIN_UI()&&raw?noteChainInfo(String(a||'').toLowerCase(), raw, noteOfH, referrerOfLive):null; }
 function noteWarnText(a, raw){
   const c=chainInfo(a, raw); if(c) return c.warning||'';
   if(typeof noteParentWarning!=='function') return '';
   return noteParentWarning(a, raw, noteOf, referrerOfLive);
 }
 function noteShown(a, raw){
-  if(CHAIN_UI()&&raw) return noteChainDisplay(String(a||'').toLowerCase(), raw, noteOf, referrerOfLive);
+  if(CHAIN_UI()&&raw) return noteChainDisplay(String(a||'').toLowerCase(), raw, noteOfH, referrerOfLive);
   return typeof formatNoteDisplay==='function'?formatNoteDisplay(raw):raw;
 }
 function autoOf(a){ if(!a) return null; a=String(a).toLowerCase(); if(noteOf(a)) return null; return autoLabels().get(a)||null; }
@@ -1781,6 +1781,11 @@ function exportTeamCsv(){
   dl(`团队流水_${TEAM.name}_${TEAM.s}_${TEAM.e}.csv`,'\ufeff'+lines.join('\n'),'text/csv;charset=utf-8');
 }
 
+// 「全部」页：根地址只在大区名单里展示，不当作重点地址 / 一级（否则结算的一级归属会算到根地址上）。备注本身不改。
+const ROOT_ADDR_DEFAULT='0x91af615af7eb28370b1e419cce75ab55f1094437';
+function rootAddr(){ try{ const r=(typeof DB!=='undefined'&&DB&&DB.regions&&DB.regions.root)||''; return String(r||ROOT_ADDR_DEFAULT).toLowerCase(); }catch(e){ return ROOT_ADDR_DEFAULT; } }
+function isHiddenRoot(a){ return window.DS==='all'&&String(a||'').toLowerCase()===rootAddr(); }
+function noteOfH(a){ return isHiddenRoot(a)?'':noteOf(a); }
 function notedEntries(){
   return Object.entries(NOTES||{}).map(([a,v])=>{
     const item=v&&typeof v==='object'?v:{note:String(v||'')};
@@ -1789,7 +1794,7 @@ function notedEntries(){
     const addr=(item.address||a||'').toLowerCase();
     const created=item.createdAt||item.updatedAt||null;
     return {address:addr, note, createdAt:created?Number(created):null, updatedAt:item.updatedAt?Number(item.updatedAt):null};
-  }).filter(Boolean);
+  }).filter(Boolean).filter(x=>!isHiddenRoot(x.address));
 }
 // 已领 U = 合约实际转进钱包的 USDT，分三类：直推奖励（绑定合约自动下发）、推荐奖励领取（用户自己领）、求购市场（卖 TP 收到的 USDT / 撤单退回）。
 function wdCat(t){
@@ -1890,7 +1895,7 @@ function trackedRows(){
     const day=sumTxSet(set, todayStart, now);
     const since=n.createdAt?sumTxSet(set, n.createdAt, now):null;
     const region=regionOfAddr(n.address);
-    const l1=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(n.address, noteOf, referrerOfLive):null;
+    const l1=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(n.address, noteOfH, referrerOfLive):null;
     const l1Name=l1?(typeof noteBaseName==='function'?noteBaseName(l1.note):l1.note):'';
     return {...n, found:!!r, personalUsdt, teamUsdt, selfTeam, wdCum, pendingUsdt, pendingTp, tpCum, teamCount, bound, selfTeamRegs:(bound?1:0)+teamCount, day, since, region, l1Name, l1Self:!!(l1&&l1.address===n.address), personalNodeUsdt:r?.personalNodeUsdt||0, teamNodeUsdt:r?.teamNodeUsdt||0, personalNodeCount:r?.personalNodeCount, selfNodeCount:r?.selfNodeCount, teamNodeCount:r?.teamNodeCount, umbrellaNodeCount:r?.umbrellaNodeCount};
   });
@@ -1991,7 +1996,7 @@ function deductedNote(x){
 const TEAM_L1='__L1__';
 function l1RangeStats(from, to){
   const cache=new Map();
-  const l1Of=a=>{ if(cache.has(a)) return cache.get(a); const r=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(a, noteOf, referrerOfLive):null; cache.set(a,r); return r; };
+  const l1Of=a=>{ if(cache.has(a)) return cache.get(a); const r=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(a, noteOfH, referrerOfLive):null; cache.set(a,r); return r; };
   const by=new Map();
   const blank=()=>({sub:0,subN:0,node:0,nodeN:0,wd:0,wdN:0,tp:0,tpN:0,binds:0});
   const none=blank(), tot=blank();
