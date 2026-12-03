@@ -1352,11 +1352,12 @@ function rRows(){
   const {k,d}=sortR;
   const sorted=[...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
   // 「全部」页：根地址固定在最上面，便于观察（不计入名单合计，不参与排序）。
-  if(SUBNODE_UI()&&src.rootRow) return [regionRowView({...src.rootRow, isRoot:true}, period), ...sorted];
+  // 根地址作为名单序号 1 显示（名单配置从 2 开始）；计算口径不变，不计入名单合计。
+  if(SUBNODE_UI()&&src.rootRow) return [regionRowView({...src.rootRow, id:1, isRoot:true, segmentName:'根地址'}, period), ...sorted];
   return sorted;
 }
 function renderRegionTable(){
-  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.filter(x=>!x.isRoot).length} 个`+(r.some(x=>x.isRoot)?'（另加根地址 1 行）':'');
+  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`+(r.some(x=>x.isRoot)?'（序号 1 为根地址，不计入名单合计）':'');
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
   const cols=regionCols(regionUsePeriod());
   document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: ('${k}'==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
@@ -1365,7 +1366,6 @@ function renderRegionTable(){
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
       return `<tr${x.isRoot?' class="root-row"':''}>${cols.map(([k])=>{
         if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
-        if(x.isRoot&&k==='id') return `<td>根</td>`;
         if(x.isRoot&&k==='segmentName') return `<td><span class="seg">根地址</span></td>`;
         if(k==='note') return `<td class="note" title="${esc((noteOf(x.address)?noteShown(x.address,noteOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
         if(k==='label') return `<td>${esc(x.label)||''}</td>`;
