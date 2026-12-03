@@ -95,6 +95,7 @@ main{padding:14px 16px 40px;max-width:1500px;margin:auto}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
 .card .v{font-size:20px;font-weight:700;margin-top:2px}
 .subnode{display:flex;gap:16px;margin:6px 0 4px;font-size:12px}.subnode>div{white-space:nowrap}.subnode .mut{display:block;font-size:11px}.subnode .u{color:var(--mut);font-size:11px}.subnode b{font-size:16px;margin-right:2px}.subnode.big b{font-size:22px;color:var(--acc)}
+table.tracked tr.sum td{font-weight:700;border-top:2px solid var(--line)}
 .card-hl{grid-column:span 2;border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.card .s{color:var(--mut);font-size:11px;margin-top:2px}
 .card.today{border-color:var(--acc)}
 section{margin-top:18px}h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
@@ -341,6 +342,7 @@ body.rpc-on header h1{padding-right:130px}
     </h2>
     <div class="note" id="trackedIntro">任何带备注的地址会自动出现在这里（看板或机器人添加均可），按推荐关系从上到下排列（上级在前，其下重点地址紧跟其后）；标签显示在该地址所在的位置，并标出所属一级大区。二级/三级备注请写成「二级（谦哥）：张三」，页面显示为「张三（谦哥·二级）」；若括号里的一级与推荐树不符，会标「大区不符」，但不改变查询范围和结算数字。业绩列<strong>个人</strong>、<strong>伞下</strong>、<strong>大区</strong>和<strong>小区</strong>。伞下含全部下级、不去重，且<strong>伞下 = 大区 + 小区</strong>。大区业绩 = 其下最近一层备注地址各自的（个人+伞下）之和；小区业绩 = 伞下减去大区。本人个人已单列，故个人+小区=独立业绩。一条链上「顶层小区 + 下级各重点地址的独立业绩」等于顶层伞下。要看某个地址挂在谁下面，请用「网体图」。结算和大区数字不变。「自备注起新增」从首次写备注的时间起算。「今日」为北京时间当日 00:00 起、尚未定格的增量。已定格数字以结算页为准。新备注会在刷新本页后立刻入列。</div>
   </section>
+  <div id="l1TodayBox"></div>
   <section class="box" id="teamBox" style="margin-top:12px">
     <h2>👥 团队流水
       <select id="teamRoot" onchange="renderTeam()"></select>
@@ -1550,11 +1552,13 @@ function subtreeOf(addr){
   const out=[]; const walk=a=>{out.push(a); (DB.children?.[a]||[]).forEach(walk)}; walk(addr); return out;
 }
 function sumTxSet(set, since, until){
-  const s={usdt:0,wd:0,tp:0,binds:0};
+  const s={usdt:0,wd:0,tp:0,binds:0,sub:0,node:0,nodeN:0};
   for(const t of (DB.tx||[])){
     if(!set.has(t.address)) continue;
     if(t.time<since || t.time>=until) continue;
     if(t.type==='subscribe'||t.type==='node') s.usdt+=t.amount||0;
+    if(t.type==='subscribe') s.sub+=t.amount||0;
+    else if(t.type==='node'){ s.node+=t.amount||0; s.nodeN++; }
     else if(t.type==='usdt_out') s.wd+=t.amount||0;
     else if(t.type==='tp_out') s.tp+=t.amount||0;
     else if(t.type==='bind') s.binds++;
@@ -1631,7 +1635,9 @@ function trackedRows(){
       usdt:sub(x=>x.day?.usdt||0),
       wd:sub(x=>x.day?.wd||0),
       tp:sub(x=>x.day?.tp||0),
-      binds:(r.day?.binds||0)-ch.reduce((s,a)=>s+(by.get(a)?.day?.binds||0),0)
+      binds:(r.day?.binds||0)-ch.reduce((s,a)=>s+(by.get(a)?.day?.binds||0),0),
+      sub:sub(x=>x.day?.sub||0),
+      nodeN:(r.day?.nodeN||0)-ch.reduce((s,a)=>s+(by.get(a)?.day?.nodeN||0),0)
     };
   }
   const shown=rows.filter(x=>!q || x.note.toLowerCase().includes(q) || x.address.includes(q) || (x.region||'').toLowerCase().includes(q) || (x.l1Name||'').toLowerCase().includes(q));
@@ -1698,7 +1704,58 @@ function deductedNote(x){
   if(!ch.length) return '下层无重点地址，大区为 0，小区等于伞下（不含本人个人）';
   return '大区 = '+ch.map(c=>c.note||c.address.slice(0,10)).join('、')+' 的个人+伞下；小区 = 伞下 − 大区';
 }
+// ---- 「全部」页专用：今日各一级新增（去重）。每笔今日交易只归到离它最近的一级地址（本人是一级就归本人），
+// 一级下面嵌套的另一个一级单独计算，不重复。认购 = 10/50/100 档；1000U 股东 = 绑定合约 1000U 入金笔数。 ----
+function l1TodayStats(){
+  const start=DB.todayBeijing?.start||0;
+  const until=(DB.summary?.dataCutTime||Math.floor(Date.now()/1000))+1;
+  const cache=new Map();
+  const l1Of=a=>{ if(cache.has(a)) return cache.get(a); const r=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(a, noteOf, referrerOfLive):null; cache.set(a,r); return r; };
+  const by=new Map();
+  const blank=()=>({sub:0,subN:0,node:0,nodeN:0,binds:0});
+  const none=blank(), tot=blank();
+  for(const t of (DB.tx||[])){
+    if(t.time<start||t.time>=until) continue;
+    if(t.type!=='subscribe'&&t.type!=='node'&&t.type!=='bind') continue;
+    const l1=l1Of(String(t.address||'').toLowerCase());
+    let x=none;
+    if(l1){ x=by.get(l1.address); if(!x){ x={address:l1.address, note:l1.note, ...blank()}; by.set(l1.address,x); } }
+    for(const y of [x,tot]){
+      if(t.type==='subscribe'){ y.sub+=t.amount||0; y.subN++; }
+      else if(t.type==='node'){ y.node+=t.amount||0; y.nodeN++; }
+      else y.binds++;
+    }
+  }
+  // 没有今日交易的一级也列出来（显示 0）。
+  for(const n of notedEntries()){ if(isFirstLevelLabel(n.note)&&!by.has(n.address)) by.set(n.address,{address:n.address, note:n.note, ...blank()}); }
+  return {rows:[...by.values()], none, tot};
+}
+function renderL1Today(){
+  const box=document.getElementById('l1TodayBox'); if(!box) return;
+  if(DS!=='all'||!Array.isArray(DB.tx)||!Array.isArray(DB.rows)){ box.innerHTML=''; return; }
+  const {rows, none, tot}=l1TodayStats();
+  rows.sort((a,b)=>(b.sub+b.node)-(a.sub+a.node)||b.nodeN-a.nodeN||String(a.note).localeCompare(String(b.note),'zh'));
+  const asOf=DB.todayBeijing?.asOf?TBJ(DB.todayBeijing.asOf).slice(5,16):'';
+  const nm=x=>esc(typeof noteBaseName==='function'?noteBaseName(x.note):x.note);
+  const tr=(name,x,cls='')=>`<tr class="${cls}"><td class="nm">${name}</td><td class="num">${f(x.sub)}<div class="mut">${f(x.subN,0)} 笔</div></td><td class="num"><b>${x.nodeN?'+':''}${f(x.nodeN,0)}</b> 个<div class="mut">${f(x.node)} U</div></td><td class="num">${f(x.sub+x.node)}</td><td class="num">${f(x.binds,0)}</td></tr>`;
+  box.innerHTML=`<section class="box" style="margin-top:12px"><h2>今日各一级新增（去重）<span class="mut"> ${esc(DB.todayBeijing?.label||'')}${asOf?' · 截至 '+asOf+'（北京）':''}</span>
+      <button class="btn" onclick="exportL1TodayCsv()">CSV</button></h2>
+    <div class="note">每笔今日交易只算给离它最近的一级地址（地址本人是一级就算本人），一级下面另有一级时各算各的，所以各行相加 = 合计，不重复。二级/三级的新增都算进所属一级。认购 = 10/50/100 档认购；1000U 股东 = 绑定合约 1000U 入金笔数。</div>
+    <div class="tw"><table class="tracked"><thead><tr><th class="nm">一级</th><th>今日新增认购<div class="mut">USDT</div></th><th>今日新增1000U股东</th><th>今日新增合计<div class="mut">认购 + 1000U</div></th><th>今日注册</th></tr></thead><tbody>
+    ${rows.map(x=>tr(`${nm(x)}<div class="addr">${AL(x.address)}</div>`,x)).join('')}
+    ${(none.sub||none.node||none.binds)?tr('<span class="mut">未归属任何一级</span>',none):''}
+    ${tr('<b>合计</b>',tot,'sum')}
+    </tbody></table></div></section>`;
+}
+function exportL1TodayCsv(){
+  const {rows, none, tot}=l1TodayStats();
+  const cols=[['name','一级'],['address','地址'],['sub','今日新增认购USDT'],['subN','认购笔数'],['nodeN','今日新增1000U股东(个)'],['node','1000U入金USDT'],['total','今日新增合计'],['binds','今日注册']];
+  const out=r=>({name:r.name, address:r.address||'', sub:r.sub, subN:r.subN, nodeN:r.nodeN, node:r.node, total:+(r.sub+r.node).toFixed(6), binds:r.binds});
+  const list=[...rows.map(r=>out({...r,name:(typeof noteBaseName==='function'?noteBaseName(r.note):r.note)})), out({...none,name:'未归属任何一级'}), out({...tot,name:'合计'})];
+  dl(`tp_l1_today_${DB.todayBeijing?.date||'today'}.csv`, toCsv(cols, list), 'text/csv;charset=utf-8');
+}
 function renderTracked(){
+  renderL1Today();
   if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
   const rows=trackedRows();
   document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`;
@@ -1712,7 +1769,8 @@ function renderTracked(){
   const lastFrozen=(SNAPIDX||[]).map(d=>d.date).filter(Boolean).sort().at(-1);
   const period=`累计截至北京时间 ${cut?TBJ(cut):'—'}；已定格至 ${lastFrozen||'—'}。「今日」为北京时间当日 00:00 起（尚未定格）。`;
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th><th>自备注起新增</th><th>待领取</th></tr></thead>';
+  const AL1=DS==='all';
+  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th>'+(AL1?'<th>今日认购 / 1000U股东<div class="mut">伞下 · 去重</div></th>':'')+'<th>自备注起新增</th><th>待领取</th></tr></thead>';
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     const l1=x.l1Name?`<span class="seg ${x.l1Self?'seg-tp':''}" title="一级大区">${esc(x.l1Name)}${x.l1Self?'（本地址）':''}</span>`:'<span class="mut">未归属大区</span>';
@@ -1723,6 +1781,7 @@ function renderTracked(){
       <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}</td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
+      ${AL1?`<td class="num">${f(x.day.sub)} U · ${f(x.day.nodeN,0)} 个<div class="mut">去重 ${f(x.indepDay.sub)} U · ${f(x.indepDay.nodeN,0)} 个</div></td>`:''}
       <td class="num">${x.since?f(x.since.usdt):'—'}</td>
       <td class="num">${f(x.pendingUsdt)} U</td>
     </tr>`;
@@ -1734,15 +1793,18 @@ function trackedExportRows(){
     note:r.note, address:r.address, l1Name:r.l1Name||'',
     personalUsdt:r.personalUsdt, teamUsdt:r.teamUsdt, daquUsdt:r.daquUsdt, xiaoquUsdt:r.xiaoquUsdt, teamCount:r.teamCount, umbrellaNodeCount:umbrellaNodeN(r), personalNodeCount:selfNodeN(r), teamNodeCount:teamNodeN(r),
     'day.usdt':r.day.usdt, 'day.binds':r.day.binds,
+    'day.sub':r.day.sub, 'day.nodeN':r.day.nodeN, 'indepDay.sub':r.indepDay.sub, 'indepDay.nodeN':r.indepDay.nodeN,
     wdCum:r.wdCum, 'day.wd':r.day.wd,
     pendingUsdt:r.pendingUsdt, pendingTp:r.pendingTp,
     'since.usdt':r.since?r.since.usdt:'',
     createdAt:r.createdAt?TBJ(r.createdAt):''
   }));
 }
+const TRACKED_EXPORT_COLS_ALL_EXTRA=[['day.sub','今日新增认购(伞下)'],['day.nodeN','今日新增1000U股东(伞下,个)'],['indepDay.sub','今日新增认购(去重)'],['indepDay.nodeN','今日新增1000U股东(去重,个)']];
+const trackedExportCols=()=>{ if(DS!=='all') return TRACKED_EXPORT_COLS; const i=TRACKED_EXPORT_COLS.findIndex(c=>c[0]==='day.binds')+1; return [...TRACKED_EXPORT_COLS.slice(0,i),...TRACKED_EXPORT_COLS_ALL_EXTRA,...TRACKED_EXPORT_COLS.slice(i)]; };
 const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计提现'],['day.wd','今日提现'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
 function exportTrackedCsv(){
-  const cols=TRACKED_EXPORT_COLS;
+  const cols=trackedExportCols();
   const rows=trackedExportRows();
   dl('tp_tracked.csv', toCsv(cols.map(([k,n])=>[k,n]), rows.map(r=>{
     const o={}; for(const [k] of cols) o[k]=r[k]??''; return o;
@@ -1751,8 +1813,9 @@ function exportTrackedCsv(){
 async function exportTrackedX(){
   if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const rows=trackedExportRows();
-  const head=TRACKED_EXPORT_COLS.map(c=>c[1]);
-  const aoa=[head, ...rows.map(r=>TRACKED_EXPORT_COLS.map(([k])=>r[k]??''))];
+  const XC=trackedExportCols();
+  const head=XC.map(c=>c[1]);
+  const aoa=[head, ...rows.map(r=>XC.map(([k])=>r[k]??''))];
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),'重点地址');
   XLSX.writeFile(wb,'tp_tracked.xlsx');
 }
