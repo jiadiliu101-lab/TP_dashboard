@@ -1751,8 +1751,6 @@ function renderTeamL1(box, s, e, from, to){
   const tr=(name,x,cls='')=>`<tr class="${cls}"><td class="nm">${name}</td><td class="num">${f(x.sub)}<div class="mut">${f(x.subN,0)} 笔</div></td><td class="num"><b>${x.nodeN?'+':''}${f(x.nodeN,0)}</b> 个<div class="mut">${f(x.node)} U</div></td><td class="num">${f(x.sub+x.node)}</td><td class="num">${f(x.wd)}</td><td class="num">${f(x.binds,0)}</td></tr>`;
   box.innerHTML=`<div class="cards" style="margin-top:8px">
       <div class="card card-hl"><div class="mut">${esc(s)}${e&&e!==s?' 至 '+esc(e):''} 新增（各一级去重合计）${cut?' · 截至 '+TBJ(cut).slice(5,16):''}</div><div class="subnode big"><div><span class="mut">新增认购</span><b>${f(T.sub)}</b><span class="u">U</span></div><div><span class="mut">新增1000U股东</span><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">入金合计 ${f(T.sub+T.node)} U（认购 ${f(T.subN,0)} 笔 + 1000U ${f(T.node)} U）</div></div>
-      <div class="card"><div class="mut">USDT 提现合计</div><div class="v">${f(T.wd)}</div></div>
-      <div class="card"><div class="mut">TP 到账</div><div class="v">${f(T.tp,4)}</div><div class="s">新注册 ${f(T.binds,0)}</div></div>
     </div>
     <div class="note" style="margin-top:8px">每笔交易只算给离它最近的一级地址（本人是一级就算本人）；二级/三级算进所属一级；一级下面另有一级时各算各的，所以各行相加 = 合计。要看某个一级的成员和明细，在下拉框里选那个一级；勾选「含下级备注团队」会把它下面的二级/三级连同嵌套的其他一级一起算进去。</div>
     <div class="tw"><table class="tracked"><thead><tr><th class="nm">一级</th><th>新增认购<div class="mut">USDT</div></th><th>新增1000U股东</th><th>入金合计<div class="mut">认购 + 1000U</div></th><th>USDT提现</th><th>新注册</th></tr></thead><tbody>
