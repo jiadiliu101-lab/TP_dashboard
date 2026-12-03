@@ -1780,7 +1780,8 @@ function renderTracked(){
   const lastFrozen=(SNAPIDX||[]).map(d=>d.date).filter(Boolean).sort().at(-1);
   const period=`累计截至北京时间 ${cut?TBJ(cut):'—'}；已定格至 ${lastFrozen||'—'}。「今日」为北京时间当日 00:00 起（尚未定格）。`;
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th><th>自备注起新增</th><th>待领取</th></tr></thead>';
+  const AL1=DS==='all';
+  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th>'+(AL1?'<th>今日认购 / 1000U股东<div class="mut">伞下 · 去重</div></th>':'')+'<th>自备注起新增</th><th>待领取</th></tr></thead>';
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     const l1=x.l1Name?`<span class="seg ${x.l1Self?'seg-tp':''}" title="一级大区">${esc(x.l1Name)}${x.l1Self?'（本地址）':''}</span>`:'<span class="mut">未归属大区</span>';
@@ -1791,6 +1792,7 @@ function renderTracked(){
       <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}</td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
+      ${AL1?`<td class="num">${f(x.day.sub)} U · ${f(x.day.nodeN,0)} 个<div class="mut">去重 ${f(x.indepDay.sub)} U · ${f(x.indepDay.nodeN,0)} 个</div></td>`:''}
       <td class="num">${x.since?f(x.since.usdt):'—'}</td>
       <td class="num">${f(x.pendingUsdt)} U</td>
     </tr>`;
@@ -1802,13 +1804,15 @@ function trackedExportRows(){
     note:r.note, address:r.address, l1Name:r.l1Name||'',
     personalUsdt:r.personalUsdt, teamUsdt:r.teamUsdt, daquUsdt:r.daquUsdt, xiaoquUsdt:r.xiaoquUsdt, teamCount:r.teamCount, umbrellaNodeCount:umbrellaNodeN(r), personalNodeCount:selfNodeN(r), teamNodeCount:teamNodeN(r),
     'day.usdt':r.day.usdt, 'day.binds':r.day.binds,
+    'day.sub':r.day.sub, 'day.nodeN':r.day.nodeN, 'indepDay.sub':r.indepDay.sub, 'indepDay.nodeN':r.indepDay.nodeN,
     wdCum:r.wdCum, 'day.wd':r.day.wd,
     pendingUsdt:r.pendingUsdt, pendingTp:r.pendingTp,
     'since.usdt':r.since?r.since.usdt:'',
     createdAt:r.createdAt?TBJ(r.createdAt):''
   }));
 }
-const trackedExportCols=()=>TRACKED_EXPORT_COLS;
+const TRACKED_EXPORT_COLS_ALL_EXTRA=[['day.sub','今日新增认购(伞下)'],['day.nodeN','今日新增1000U股东(伞下,个)'],['indepDay.sub','今日新增认购(去重)'],['indepDay.nodeN','今日新增1000U股东(去重,个)']];
+const trackedExportCols=()=>{ if(DS!=='all') return TRACKED_EXPORT_COLS; const i=TRACKED_EXPORT_COLS.findIndex(c=>c[0]==='day.binds')+1; return [...TRACKED_EXPORT_COLS.slice(0,i),...TRACKED_EXPORT_COLS_ALL_EXTRA,...TRACKED_EXPORT_COLS.slice(i)]; };
 const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计提现'],['day.wd','今日提现'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
 function exportTrackedCsv(){
   const cols=trackedExportCols();
