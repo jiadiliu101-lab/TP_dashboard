@@ -197,7 +197,12 @@ export function mergeDbs(oldDb, newDb) {
     todayBeijing.pendingStartBlock = to.pendingStartBlock;
   }
 
-  const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, buyOrders, tx,
+  // 推荐奖励逐笔记录（ReferralReward 事件）：新合约里迁移导入认购带出的奖励是旧合约的副本，去掉。
+  const refRewards = [
+    ...(oldDb.refRewards || []).map(r => ({...r, cs: 'old'})),
+    ...(newDb.refRewards || []).filter(r => !r.migrated).map(r => ({...r, cs: 'new'})),
+  ].sort((a, b) => b.block - a.block || b.logIndex - a.logIndex);
+  const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, buyOrders, tx, refRewards,
     daily: bucket(dayBJ), hourly: bucket(hourBJ), todayBeijing, dailyBeijing: bucket(dayBJ)};
   attachRegions(out);
   return out;
