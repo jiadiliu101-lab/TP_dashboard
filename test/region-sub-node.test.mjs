@@ -84,3 +84,15 @@ test('只统计北京 00:00 之后的交易时，今日数字只含当天', () =
   assert.equal(stats.segments[0].period.indepSubUsdt, 10);
   assert.equal(stats.rows[0].period.indepNodeCount, 0);
 });
+
+test('大区 A 方案：每行带本人认购 / 购买股东，小区 = 去重 − 本人', () => {
+  const stats = computeRegionStats({rows: rowsFromTx(tx), list, segments, root: R, periodTx: tx});
+  const [ra, rb] = stats.rows;
+  assert.equal(ra.personalSubUsdt, 100);
+  assert.equal(ra.personalNodeCount, 1);
+  assert.equal(ra.indepSubUsdt - ra.personalSubUsdt, 0);              // A 的小区认购
+  assert.equal(rb.indepSubUsdt - rb.personalSubUsdt, 10);             // B 的小区认购 = C 的 10
+  assert.equal(rb.indepNodeCount - rb.personalNodeCount, 2);          // B 的小区股东 = C 的 2 个
+  assert.equal(rb.period.personalSubUsdt, 50);
+  assert.equal(rb.period.personalNodeCount, 0);
+});

@@ -75,6 +75,9 @@ function metricsOf(row) {
     selfTeamSubUsdt: (row.personalSubUsdt || 0) + (row.teamSubUsdt || 0),
     selfTeamNodeUsdt: (row.personalNodeUsdt || 0) + (row.teamNodeUsdt || 0),
     selfTeamNodeCount: (row.personalNodeCount ?? row.selfNodeCount ?? 0) + (row.teamNodeCount || 0),
+    personalSubUsdt: row.personalSubUsdt || 0,
+    personalNodeUsdt: row.personalNodeUsdt || 0,
+    personalNodeCount: row.personalNodeCount ?? row.selfNodeCount ?? 0,
     personalPendingUsdtStart: row.personalPendingUsdtStart ?? null,
     personalPendingTpStart: row.personalPendingTpStart ?? null,
   };
@@ -231,6 +234,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
       teamUsdt: num(m.teamUsdt),
       selfTeamUsdt: num(m.selfTeamUsdt),
       teamCount: m.teamCount,
+      personalSubUsdt: num(m.personalSubUsdt),
+      personalNodeUsdt: num(m.personalNodeUsdt),
+      personalNodeCount: m.personalNodeCount,
       personalWithdraw: num(m.personalWithdraw),
       teamWithdraw: num(m.teamWithdraw),
       tpReceived: num(m.tpReceived, 6),
@@ -265,6 +271,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
       const nPendT = (np.pendingTp || 0) + (np.teamPendingTp || 0);
       row.period = {
         personalUsdt: num(p.personalUsdt),
+        personalSubUsdt: num(p.subUsdt || 0),
+        personalNodeUsdt: num(p.nodeUsdt || 0),
+        personalNodeCount: p.nodeCount || 0,
         teamUsdt: num(p.teamUsdt),
         selfTeamUsdt: num(p.personalUsdt + p.teamUsdt),
         personalWithdraw: num(p.personalWithdraw),
