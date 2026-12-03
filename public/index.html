@@ -1406,7 +1406,18 @@ function settleGroups(rows){
 // 公司只和一级结算：二级 / 三级的金额并入它所属的一级（按推荐关系找最近的一级备注），
 // 一级那一行可以展开看账单明细（本人及未备注伞下 + 各二级 / 三级），明细只是账单，不单独结算。
 // 只改显示分组，每日锁定的结算记录和合计金额都不变。
-function settleRollupToL1(rows){
+// 账单明细按推荐关系算：所选结算日期内，二级 / 三级伞下（到更下一层备注为止）的 1000U 入金，
+// 和这个地址什么时候加的备注无关；一级「本人及未备注伞下」= 一级合计 − 各二级 / 三级账单。一级合计仍以锁定记录为准。
+let SETTLE_TX_WAIT=false;
+function settleBillByTree(addr, range){
+  if(!range||!Array.isArray(DB.tx)) return null;
+  const from=Date.parse(range.from+'T00:00:00+08:00')/1000, to=Date.parse(range.to+'T00:00:00+08:00')/1000+86400;
+  const mem=new Set(teamMembers(String(addr).toLowerCase(),false).map(x=>x.address));
+  let indep=0;
+  for(const t of DB.tx){ if(t.type==='node'&&t.time>=from&&t.time<to&&mem.has(t.address)) indep+=Number(t.amount)||0; }
+  return indep;
+}
+function settleRollupToL1(rows, range){
   const cur=a=>((SETTLE&&SETTLE.current&&SETTLE.current[a])||{}).note;
   const noteNow=r=>noteOf(r.address)||cur(r.address)||r.note||'';
   const byAddr=new Map(rows.map(r=>[String(r.address).toLowerCase(),r]));
@@ -1423,12 +1434,23 @@ function settleRollupToL1(rows){
     }
     out.push(r);
   }
+  if(range&&!Array.isArray(DB.tx)&&!SETTLE_TX_WAIT&&typeof loadTx==='function'){
+    SETTLE_TX_WAIT=true; loadTx().then(()=>{ SETTLE_TX_WAIT=false; renderSettle(); }).catch(()=>{ SETTLE_TX_WAIT=false; });
+  }
   return out.map(r=>{
     const a=String(r.address).toLowerCase();
     const ch=kids.get(a)||[];
     if(!ch.length) return r;
     const sum=k=>ch.reduce((s,x)=>s+(Number(x[k])||0),0);
-    return {...r, own:{indep:Number(r.indep)||0, pay:Number(r.pay)||0}, children:ch, indep:(Number(r.indep)||0)+sum('indep'), pay:(Number(r.pay)||0)+sum('pay')};
+    const indep=(Number(r.indep)||0)+sum('indep'), pay=(Number(r.pay)||0)+sum('pay');
+    const rate=indep?pay/indep:0;
+    const tree=ch.map(c=>settleBillByTree(c.address, range));
+    if(tree.every(v=>v!=null)){
+      const bills=ch.map((c,i)=>({...c, indep:tree[i], pay:Math.round(tree[i]*rate*100)/100}));
+      const billSum=bills.reduce((s,x)=>s+x.indep,0);
+      return {...r, byTree:true, own:{indep:indep-billSum, pay:Math.round((pay-bills.reduce((s,x)=>s+x.pay,0))*100)/100}, children:bills, indep, pay};
+    }
+    return {...r, byTree:false, own:{indep:Number(r.indep)||0, pay:Number(r.pay)||0}, children:ch, indep, pay};
   });
 }
 let SETTLE_SEQ=0;
@@ -1438,8 +1460,8 @@ function settleToggle(id, el){
   el.querySelector('.st-caret').textContent=open?'▾':'▸';
   document.querySelectorAll('tr[data-st-parent="'+id+'"]').forEach(tr=>tr.style.display=open?'':'none');
 }
-function settleCard(title, sub, rows, tot){
-  const groups=settleGroups(settleRollupToL1(rows||[]));
+function settleCard(title, sub, rows, tot, range){
+  const groups=settleGroups(settleRollupToL1(rows||[], range));
   let body='';
   if(!groups.length){
     body='<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
@@ -1457,7 +1479,7 @@ function settleCard(title, sub, rows, tot){
           const bill=(name,x,cls)=>`<tr class="st-bill ${cls||''}" data-st-parent="${id}" style="display:none"><td class="nm">${name}</td><td class="num">${stM(x.indep)}</td><td class="num">${g.nosettle?'—':stM(x.pay)}</td></tr>`;
           body+=bill('本人及未备注伞下', r.own);
           for(const c of r.children) body+=bill(`${esc(noteShown(c.address, noteOf(c.address)||c.note||''))} <span class="mut">${esc(String(c.address).slice(0,6)+'…'+String(c.address).slice(-4))}</span>`, c);
-          body+=`<tr class="st-bill st-bill-note" data-st-parent="${id}" style="display:none"><td colspan="3">以上为账单明细，合计即上面这一行；公司只和一级结算，二级 / 三级由一级自行结算。</td></tr>`;
+          body+=`<tr class="st-bill st-bill-note" data-st-parent="${id}" style="display:none"><td colspan="3">以上为账单明细，合计即上面这一行；公司只和一级结算，二级 / 三级由一级自行结算。${r.byTree?'二级 / 三级账单按推荐关系计算本期内其伞下（到下一层备注为止）的 1000U 入金，与备注添加时间无关。':'（交易明细加载中，暂按备注时间拆分）'}</td></tr>`;
           continue;
         }
         body+=`<tr class="${g.nosettle?'nosettle':''}">${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
@@ -1512,7 +1534,7 @@ function renderSettle(){
     return;
   }
   const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot, {from:cum.from, to:cum.to});
   if(sel){
     const prev=sel.value;
     sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
@@ -1533,7 +1555,7 @@ function renderSettleDay(){
   const sub=isFirst
     ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算')
     : '北京时间 00:00:00 至 23:59:59 已定格 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算';
-  box.innerHTML=settleCard(title, sub, cum.rows, cum.tot);
+  box.innerHTML=settleCard(title, sub, cum.rows, cum.tot, {from:cum.from, to:cum.to});
 }
 
 // ---- 自动子备注：手动备注地址 X 的下级按层级自动显示 X1、X2…，遇到下级的手动备注即截断（该地址起用它自己的名字） ----
