@@ -210,14 +210,12 @@ export function computeRegionStats({rows, children, list, segments, root, period
   }
   const pmemo = {};
 
-  const regionRows = list.map((item, i) => {
+  const buildRow = (item, next, asg) => {
     const lc = LC(item.address);
     const m = metricsOf(byA.get(lc));
-    const next = list[i + 1];
     const nextLc = next ? LC(next.address) : null;
     const nextUnder = !nextLc || isAncestor(lc, nextLc, byA);
     const nxt = (nextLc && nextUnder) ? metricsOf(byA.get(nextLc)) : emptyMetrics();
-    const asg = assigned[i];
     const row = {
       id: item.id,
       address: item.address,
@@ -302,7 +300,10 @@ export function computeRegionStats({rows, children, list, segments, root, period
       };
     }
     return row;
-  });
+  };
+  const regionRows = list.map((item, i) => buildRow(item, list[i + 1], assigned[i]));
+  // 根地址也按同样口径给一行（只用于观察，不计入名单合计）：小区 = 伞下 − 第一个名单地址的个人+伞下。
+  const rootRowFull = (root && list.length) ? buildRow({id: 0, address: root, label: '根地址', referrer: ''}, list[0], {segmentId: 'root', segmentName: '根地址'}) : null;
 
   function sumRows(rs, period = false) {
     const src = period ? rs.map(r => r.period || {}) : rs;
@@ -579,6 +580,7 @@ export function computeRegionStats({rows, children, list, segments, root, period
       }} : {}),
     },
     rows: regionRows,
+    rootRow: rootRowFull,
     segments: segmentStats,
     listed,
     listedPeriod,

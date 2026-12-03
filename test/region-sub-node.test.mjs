@@ -96,3 +96,15 @@ test('大区 A 方案：每行带本人认购 / 购买股东，小区 = 去重 �
   assert.equal(rb.period.personalSubUsdt, 50);
   assert.equal(rb.period.personalNodeCount, 0);
 });
+
+test('根地址一行：小区 = 伞下 − 第一个名单地址的个人+伞下，且不计入名单合计', () => {
+  const stats = computeRegionStats({rows: rowsFromTx(tx), list, segments, root: R, periodTx: tx});
+  const rr = stats.rootRow;
+  assert.equal(rr.id, 0);
+  assert.equal(rr.segmentId, 'root');
+  // R 的伞下 = A 支 + X；减去 A 的个人+伞下 → 只剩 X 的 1000 与 R 本人 10
+  assert.equal(rr.indepUsdt, 10 + 1000);
+  assert.equal(rr.period.indepNodeCount, 1);
+  assert.equal(stats.rows.length, 2);
+  assert.equal(stats.periodChecksum.ok, true);
+});

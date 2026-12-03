@@ -171,6 +171,7 @@ table.tracked .who2 .lvb,table.tracked .who2 .edit{flex:none}
 .lvb{font-size:11px;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--mut)}
 .lvb.lv1{color:var(--acc);border-color:var(--acc)}
 table.tracked .chain{display:block;font-size:12px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr.root-row td{background:rgba(127,127,127,.08);font-weight:600}
 .st-open{margin-left:8px;font-size:12px;color:var(--acc);cursor:pointer;white-space:nowrap;user-select:none}
 tr.st-bill td{font-size:12.5px;color:var(--mut)}tr.st-bill td.nm{padding-left:3.2em}
 tr.st-bill-note td{font-size:12px;font-style:italic}
@@ -1349,18 +1350,23 @@ function rRows(){
   const period=regionUsePeriod();
   let r=(src.rows||[]).filter(matchRegion).map(x=>regionRowView(x,period));
   const {k,d}=sortR;
-  return [...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  const sorted=[...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  // 「全部」页：根地址固定在最上面，便于观察（不计入名单合计，不参与排序）。
+  if(SUBNODE_UI()&&src.rootRow) return [regionRowView({...src.rootRow, isRoot:true}, period), ...sorted];
+  return sorted;
 }
 function renderRegionTable(){
-  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`;
+  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.filter(x=>!x.isRoot).length} 个`+(r.some(x=>x.isRoot)?'（另加根地址 1 行）':'');
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
   const cols=regionCols(regionUsePeriod());
   document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: ('${k}'==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>{
       let wsp; const wsplit=()=>wsp===undefined?(wsp=SUBNODE_UI()?regionWdSplit(x, (regionSource()||{}).rows||[]):null):wsp;
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
-      return `<tr>${cols.map(([k])=>{
+      return `<tr${x.isRoot?' class="root-row"':''}>${cols.map(([k])=>{
         if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
+        if(x.isRoot&&k==='id') return `<td>根</td>`;
+        if(x.isRoot&&k==='segmentName') return `<td><span class="seg">根地址</span></td>`;
         if(k==='note') return `<td class="note" title="${esc((noteOf(x.address)?noteShown(x.address,noteOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
         if(k==='label') return `<td>${esc(x.label)||''}</td>`;
         if(k==='segmentName') return `<td><span class="seg ${segClass}">${esc(x.segmentName)||''}</span></td>`;
