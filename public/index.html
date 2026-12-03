@@ -165,6 +165,24 @@ table.tracked .nm-inner{display:flex;align-items:flex-start;gap:8px}
 table.tracked .nm-inner .tree-lv{flex:0 0 2.4em;margin-top:3px}
 table.tracked .nm-inner .meta{min-width:0;flex:1;overflow:hidden}
 table.tracked .who{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.tracked .who2{display:flex;align-items:center;gap:6px;overflow:visible}
+table.tracked .who-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+table.tracked .who2 .lvb,table.tracked .who2 .edit{flex:none}
+.lvb{font-size:11px;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--mut)}
+.lvb.lv1{color:var(--acc);border-color:var(--acc)}
+table.tracked .chain{display:block;font-size:12px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+tr.root-row td{background:rgba(127,127,127,.08);font-weight:600}
+.st-open{margin-left:8px;font-size:12px;color:var(--acc);cursor:pointer;white-space:nowrap;user-select:none}
+tr.st-bill td{font-size:12.5px;color:var(--mut)}tr.st-bill td.nm{padding-left:3.2em}
+tr.st-bill-note td{font-size:12px;font-style:italic}
+.nd-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center}
+.nd-box{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:10px;padding:16px;width:min(420px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.4)}
+.nd-h{font-weight:700;margin-bottom:10px}
+.nd-lv{display:flex;gap:6px;margin-bottom:10px}.nd-lv button{flex:1;padding:6px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer}
+.nd-lv button.on{border-color:var(--acc);color:var(--acc);font-weight:700}
+.nd-name{width:100%;box-sizing:border-box;padding:8px;border-radius:6px;border:1px solid var(--line);background:transparent;color:inherit;font-size:15px}
+.nd-prev{margin-top:8px;font-size:13px}.nd-old{margin-top:4px;font-size:12px}
+.nd-btns{display:flex;gap:8px;margin-top:14px;align-items:center}
 table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
 table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
@@ -265,10 +283,11 @@ body.rpc-on header h1{padding-right:130px}
 <div id="view-home" class="view on">
   <div class="cards" id="cards" data-sec="cards"></div>
   <section class="card today" id="todayBox" data-sec="today"></section>
-  <section data-sec="chart"><h2>业绩走势 <select id="gran" onchange="drawChart()"><option value="hourly">按小时（北京时间 UTC+8）</option><option value="dailyBeijing">按天（北京时间 UTC+8）</option></select><span class="mut">柱：认购 USDT（黄）+ 绑定合约入金（蓝）；线：累计</span></h2><svg id="chart"></svg></section>
+  <section data-sec="chart"><h2>业绩走势 <select id="gran" onchange="drawChart()"><option value="hourly">按小时（北京时间 UTC+8）</option><option value="dailyBeijing">按天（北京时间 UTC+8）</option></select><span class="mut">柱：认购 USDT（黄）+ 购买股东（蓝）；线：累计</span></h2><svg id="chart"></svg></section>
   <section class="box" data-sec="lookup"><h2>地址查询（伞下统计）<input id="qa" placeholder="输入 0x 地址" size="42"><button class="btn" onclick="lookup()">查询</button></h2><div id="addrOut" class="note">输入或点击表格中的地址，查看上级链、直推、伞下人数/业绩、伞下1000U节点数量、提现/待领取/TP 到账。可为此地址添加备注（全站共享，需编辑密码）。</div></section>
+  <section class="box" id="rewardSec" style="display:none"><h2>🎁 奖励明细 <input id="ra" placeholder="输入 0x 地址" size="42" onkeydown="if(event.key==='Enter')rewardLookup()"><button class="btn" onclick="rewardLookup()">查询</button></h2><div id="rewardOut" class="mut"></div></section>
   <section data-sec="addresses"><h2>地址伞下分类表 <span class="mut" id="acount"></span><button class="btn" onclick="exportCsv('addresses')">CSV</button><button class="btn" onclick="exportX('addresses')">Excel</button></h2><div class="tw"><table id="ta"></table></div><div class="pager" id="pa"></div></section>
-  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">绑定合约入金(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><h2>求购订单状态（${DS_CN}）</h2><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
+  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">购买股东(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><h2>求购订单状态（${DS_CN}）</h2><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
   <section data-sec="daily"><h2>每日统计（北京时间 UTC+8）<button class="btn" onclick="exportCsv('daily')">CSV</button></h2><div class="tw"><table id="td"></table></div></section>
   <section class="box note" id="notes" data-sec="notes"></section>
 </div>
@@ -299,7 +318,7 @@ body.rpc-on header h1{padding-right:130px}
 <div id="view-settle" class="view">
   <section class="box">
     <h2>结算</h2>
-    <div class="note">第一次结算为北京时间 2026-11-27 00:00:00 至 2026-11-30 23:59:59 合计。结算只统计绑定合约入金（每笔 1000U，旧合约+新合约），含本人购买和未另作备注的伞下购买，并扣除其下其他备注地址的部分；10/50/100 认购不计入。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天北京时间 00:00（前一北京日已定格后）会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。所有结算时间均为北京时间。需要截图时请自己截。</div>
+    <div class="note">第一次结算为北京时间 2026-11-27 00:00:00 至 2026-11-30 23:59:59 合计。结算只统计购买股东（每笔 1000U，旧合约+新合约），含本人购买和未另作备注的伞下购买，并扣除其下其他备注地址的部分；10/50/100 认购不计入。上方是从第一次结算起至最近已定格日的累计总额；下方可筛选第一次结算或之后的某一天。名单按三大区（TP团队、Moore团队、公司账号）分列并给出小计。只结算 TP团队、Moore团队；公司账号单独列出、标明不结算，不计入合计。每天北京时间 00:00（前一北京日已定格后）会新增头一天，并通过 @Chat_061bot 推送当日数据和更新后的累计总额。所有结算时间均为北京时间。需要截图时请自己截。</div>
     <div class="mut" id="settleStatus"></div>
   </section>
   <div id="settleTotalBox"></div>
@@ -337,6 +356,7 @@ body.rpc-on header h1{padding-right:130px}
   <section class="box">
     <h2>📌 重点地址
       <span class="mut" id="trackedCount"></span>
+      <label class="mut" id="trackedLowerWrap" style="display:none;font-size:13px;font-weight:400;margin-left:6px"><input type="checkbox" id="trackedShowLower" onchange="try{localStorage.setItem('tp_tracked_lower',this.checked?'1':'0')}catch(e){};renderTracked()"> 显示二级/三级</label>
       <button class="btn" onclick="exportTrackedCsv()">CSV</button>
       <button class="btn" onclick="exportTrackedX()">Excel</button>
     </h2>
@@ -350,7 +370,7 @@ body.rpc-on header h1{padding-right:130px}
       <input type="date" id="teamStart" onchange="renderTeam()"><span class="mut">至</span><input type="date" id="teamEnd" onchange="renderTeam()">
       <button class="btn" onclick="exportTeamCsv()">CSV</button>
     </h2>
-    <div class="note">手动备注一个地址后，它下面每一层自动显示子备注（如 公司 → 公司1、公司2…，灰色斜体），遇到下级另有手动备注的地址就截断，从那里起用新名字。子备注只用于显示、搜索和这里的团队流水，不会写进备注，也不影响重点地址和结算。入金 = 认购 + 1000U 入金；提现 = USDT 提现；日期按北京时间。有活动的成员按推荐关系从上到下排列；明细按时间从新到旧。</div>
+    <div class="note">手动备注一个地址后，它下面每一层自动显示子备注（如 公司 → 公司1、公司2…，灰色斜体），遇到下级另有手动备注的地址就截断，从那里起用新名字。子备注只用于显示、搜索和这里的团队流水，不会写进备注，也不影响重点地址和结算。入金 = 认购 + 购买股东；提现 = USDT 提现；日期按北京时间。有活动的成员按推荐关系从上到下排列；明细按时间从新到旧。</div>
     <div id="teamOut"></div>
   </section>
   <div id="trackedList"></div>
@@ -395,7 +415,7 @@ function noteOf(a){
 }
 function applyNotes(obj){ NOTES=obj||{}; window.NOTES=NOTES; window.noteOf=noteOf; }
 applyNotes(NOTES);
-const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人提现'],['teamWithdraw','伞下提现'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人1000U入金'],['umbrellaNodeCount','伞下1000U节点'],['bindTime','绑定时间']];
+const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人提现'],['teamWithdraw','伞下提现'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人购买股东'],['umbrellaNodeCount','伞下1000U节点'],['bindTime','绑定时间']];
 
 // ---- Site config (/api/config?key=site), edited by the bot. Text only (textContent), never HTML. ----
 let SITECFG=null;
@@ -436,9 +456,9 @@ function applySiteConfig(){
   applyTreeNav();
 }
 const TCOLS={
-  addresses:[['address','地址'],['referrer','上级'],['note','备注'],['bindTime','绑定时间(北京时间 UTC+8)',TBJ],['directCount','直推人数'],['directActive','直推有效(已入金)'],['teamCount','伞下总人数'],['personalUsdt','个人业绩(USDT)'],['personalSubUsdt','个人认购(USDT)'],['personalNodeUsdt','个人绑定合约入金(USDT)'],['personalNodeCount','个人1000U节点数'],['teamUsdt','伞下业绩(USDT)'],['teamSubUsdt','伞下认购(USDT)'],['teamNodeUsdt','伞下绑定合约入金(USDT)'],['teamNodeCount','伞下1000U节点数(不含本人)'],['umbrellaNodeCount','伞下1000U节点合计(含本人)'],['personalWithdraw','个人提现(USDT)'],['teamWithdraw','伞下提现(USDT)'],['personalPendingUsdt','个人待领取(USDT)'],['teamPendingUsdt','伞下待领取(USDT)'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['personalLockedTp','个人尚未释放TP'],['refRewardAccrued','推荐奖励累计(事件,USDT)']],
+  addresses:[['address','地址'],['referrer','上级'],['note','备注'],['bindTime','绑定时间(北京时间 UTC+8)',TBJ],['directCount','直推人数'],['directActive','直推有效(已入金)'],['teamCount','伞下总人数'],['personalUsdt','个人业绩(USDT)'],['personalSubUsdt','个人认购(USDT)'],['personalNodeUsdt','个人购买股东(USDT)'],['personalNodeCount','个人1000U节点数'],['teamUsdt','伞下业绩(USDT)'],['teamSubUsdt','伞下认购(USDT)'],['teamNodeUsdt','伞下购买股东(USDT)'],['teamNodeCount','伞下1000U节点数(不含本人)'],['umbrellaNodeCount','伞下1000U节点合计(含本人)'],['personalWithdraw','个人提现(USDT)'],['teamWithdraw','伞下提现(USDT)'],['personalPendingUsdt','个人待领取(USDT)'],['teamPendingUsdt','伞下待领取(USDT)'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['personalLockedTp','个人尚未释放TP'],['refRewardAccrued','推荐奖励累计(事件,USDT)']],
   transactions:[['time','时间(北京时间 UTC+8)',TBJ],['typeCn','类型'],['address','地址'],['amount','数量'],['token','币种'],['orderId','订单号'],['from','来源合约'],['counterparty','上级/对手方'],['block','区块'],['tx','交易哈希']],
-  daily:[['period','日期(北京时间 UTC+8)'],['subUsdt','认购USDT'],['subCount','认购笔数'],['nodeUsdt','绑定合约入金USDT'],['binds','新增绑定'],['tpOut','TP到账'],['usdtOut','USDT提现'],['foundationUsdt','转入基金会USDT']]
+  daily:[['period','日期(北京时间 UTC+8)'],['subUsdt','认购USDT'],['subCount','认购笔数'],['nodeUsdt','购买股东USDT'],['binds','新增绑定'],['tpOut','TP到账'],['usdtOut','USDT提现'],['foundationUsdt','转入基金会USDT']]
 };
 
 const THEME_KEY='tp-theme';
@@ -839,15 +859,16 @@ function matchQ(addr, referrer){
 }
 
 function render(){
+  { const rs=document.getElementById('rewardSec'); if(rs) rs.style.display=DS==='all'?'':'none'; }
   const s=DB.summary, t=DB.todayBeijing||{};
   const host=location.hostname.endsWith('pages.dev')?'Cloudflare Pages 快照，约每10分钟自动更新':(window.__DB__?'离线嵌入版':'本地服务，约每10分钟刷新');
   document.getElementById('cut').innerHTML=(DS==='all'?`<b>${DS_CN}</b> · 旧合约截止 北京时间 ${TBJ(s.oldCut&&s.oldCut.time)}（区块 ${s.oldCut&&s.oldCut.block}）· 新合约截止 北京时间 ${TBJ(s.newCut&&s.newCut.time)}（区块 ${s.newCut&&s.newCut.block}）· ${host}`:`<b>${DS_CN}</b> · 数据更新至：北京时间 ${TBJ(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`)
-  let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 绑定合约入金 ${f(s.nodeUsdt)}`],
+  let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 购买股东 ${f(s.nodeUsdt)}`],
     ['sub','认购入金 (USDT)',f(s.subUsdt),`${f(s.subCount,0)} 笔 · ${f(s.subscribers,0)} 个地址`],
-    ['node','绑定合约入金 (USDT)',f(s.nodeUsdt),`${f(s.nodeCount,0)} 笔（每笔 1000U）`],
-    ['tp','TP 已到账',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind)}`],
+    ['node','购买股东 (USDT)',f(s.nodeUsdt),`${f(s.nodeCount,0)} 笔（每笔 1000U）`],
+    ['tp','已领 TP',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind,4)} · 求购市场 ${f((s.tpDelivered||0)-(s.tpDeliveredSub||0)-(s.tpDeliveredBind||0),4)}`],
     ['registered','注册(绑定)地址',f(s.registered,0),`含根地址共 ${f(s.addresses,0)} 个`],
-    ['withdraw','USDT 已领取',f(s.usdtWithdrawn),`认购合约 ${f(s.usdtWithdrawnSub)} · 绑定合约 ${f(s.usdtWithdrawnBind)}`],
+    ['withdraw','已领 U',f(s.usdtWithdrawn),`直推奖励 ${f(s.usdtWithdrawnBind)} · 推荐奖励领取 ${f(s.usdtWithdrawnSub)} · 求购市场 ${f((s.usdtWithdrawn||0)-(s.usdtWithdrawnSub||0)-(s.usdtWithdrawnBind||0))}`],
     ['pendingUsdt','USDT 待领取',s.pendingUsdt==null?'—':f(s.pendingUsdt),`${f(s.pendingUsdtCount,0)} 个地址 · 认购合约 pendingUSDT`+(s.pendingUsdtDelta!=null?` · 较今日北京00:00 ${s.pendingUsdtDelta>0?'+':''}${f(s.pendingUsdtDelta)}`:'')],
     ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
     ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔',(DS==='new'?'0xE2EF…3293':DS==='all'?'0x9f34… / 0xE2EF…3293':'0x9f34…')+' 尚无用户提现记录'],
@@ -857,15 +878,15 @@ function render(){
   document.getElementById('todayBox').innerHTML=`<h2 style="margin-top:0">今日（自 ${t.date||'—'} 00:00 北京时间 UTC+8）</h2>
     <div class="mut">截至本次刷新 ${TBJ(t.asOf)}（北京）· 区块 ${t.asOfBlock||''}</div>
     <div class="grid2">
-      <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f(t.totalUsdt)}</b><div class="mut">认购 ${f(t.subUsdt)} + 1000U入金 ${f(t.nodeUsdt)}</div></div>
+      <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f(t.totalUsdt)}</b><div class="mut">认购 ${f(t.subUsdt)} + 购买股东 ${f(t.nodeUsdt)}</div></div>
       <div class="kv"><span class="mut">新增注册</span><b>${f(t.binds,0)}</b></div>
-      <div class="kv"><span class="mut">USDT 已领取</span><b>${f(t.usdtOut)}</b><div class="mut">${f(t.usdtOutCount,0)} 笔</div></div>
-      <div class="kv"><span class="mut">TP 到账</span><b>${f(t.tpOut,4)}</b><div class="mut">${f(t.tpOutCount,0)} 笔</div></div>
+      <div class="kv"><span class="mut">已领 U</span><b>${f(t.usdtOut)}</b><div class="mut">${f(t.usdtOutCount,0)} 笔${(w=>w?' · '+wdLine(w):'')(t.start?wdSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}</div></div>
+      <div class="kv"><span class="mut">已领 TP</span><b>${f(t.tpOut,4)}</b><div class="mut">${f(t.tpOutCount,0)} 笔${(w=>w?' · '+tpLine(w):'')(t.start?tpSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}</div></div>
       <div class="kv"><span class="mut">USDT 待领取（当前）</span><b>${t.pendingUsdt==null?'—':f(t.pendingUsdt)}</b><div class="mut">${t.pendingUsdtDelta==null?'较今日 00:00 变动待首次定格后显示':('较今日北京 00:00 '+(t.pendingUsdtDelta>0?'+':'')+f(t.pendingUsdtDelta))}</div></div>
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
     </div>`;
   drawChart(); renderAddr(); renderBuyOrders(); renderTx(); renderDaily();
-  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 绑定合约 1000U 入金。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页每日统计与走势按北京时间（UTC+8）切日、切小时。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||(DB.regionMeta&&DB.regionMeta.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
+  document.getElementById('notes').innerHTML=`<b>口径说明</b><br>· 业绩 = 认购合约 USDT（10/50/100U 档）+ 购买股东（1000U）。伞下人数/业绩/提现/TP/待领取 = 全部层级下级合计，不含自己。<br>· USDT 已领取、TP 到账仅计实际转出。USDT 待领取 = 认购合约 pendingUSDT（未领的推荐奖及合格节点额外可领），合计等于认购合约 USDT 余额。TP 待领取 = 认购合约 pendingTP + 绑定合约已释放未领的节点赠送（giftAccount 第一项）；尚未释放的赠送单独列出，不是当前可领。<br>· 提现合约 ${DS==='new'?'0xE2EF…3293':'0x9f34…'} 目前无转出。求购订单创建、成交、取消分别按 OrderCreated、Traded、OrderCancelled 链上事件判定；部分成交仍挂单单独显示，不按超时推断状态。理财暂无用户交易。<br>· 「今日」与「定格数据」按北京时间（UTC+8）00:00 切日，精确使用区块时间戳。今日待领取变动 = 当前可领 − 当日北京 00:00 可领。首页每日统计与走势按北京时间（UTC+8）切日、切小时。<br>· 大区页按名单自上而下计算独立业绩（个人+伞下 − 下一名单地址的个人+伞下），分段为 ${((DB.regions&&DB.regions.segments)||(DB.regionMeta&&DB.regionMeta.segments)||[]).map(g=>`${esc(g.name)}（序号 ${g.startId}–${g.endId}）`).join('、')||'TP团队（序号 2–101）、Moore团队（102–199）、公司账号（200 至末尾）'}。根地址个人业绩单独列出。备注全站共享，写入需编辑密码（环境变量 NOTES_EDIT_TOKEN）。`;
 }
 function drawChart(){
   const g=document.getElementById('gran').value;
@@ -900,7 +921,7 @@ function renderAddr(){
   document.getElementById('ta').innerHTML=`<tr>${acols().map(([k,n])=>`<th onclick="sa('${k}')">${esc(n)}${sortA.k==k?(sortA.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>`<tr>${acols().map(([k])=>{
       if(k==='address'||k==='referrer') return `<td class="a">${AL(x[k])}</td>`;
-      if(k==='note') return `<td class="note" title="${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(labelOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
+      if(k==='note') return `<td class="note" title="${esc((noteOf(x.address)?noteShown(x.address,noteOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
       if(k==='bindTime') return `<td>${TBJ(x[k])}</td>`;
       if(k==='umbrellaNodeCount') return `<td>${f(umbrellaNodeN(x),0)}<div class="mut">本人 ${f(selfNodeN(x),0)}</div></td>`;
       if(k==='personalNodeCount'||k==='selfNodeCount'||k==='teamNodeCount') return `<td>${f(x[k],0)}</td>`;
@@ -917,13 +938,24 @@ function renderBuyOrders(){
   document.getElementById('buyOrderTable').innerHTML=`<tr><th>合约</th><th>创建时间(北京时间 UTC+8)</th><th>订单号</th><th>求购方</th><th>代币</th><th>挂单量</th><th>已成交量</th><th>状态</th><th>成交笔数</th></tr>`+
     (rows.length?rows.map(o=>`<tr><td>${esc(o.csCn||(DS==='new'?'新合约':'旧合约'))}</td><td>${TBJ(o.createdAt)}</td><td>${esc(o.orderId)}</td><td class="a">${AL(o.address)}</td><td>${esc(o.token||'')}</td><td>${f(o.amount,4)}</td><td>${f(o.filledAmount,4)}</td><td><span class="tag">${esc(o.statusCn)}</span></td><td>${f(o.tradeCount,0)}</td></tr>`).join(''):`<tr><td colspan="9" class="mut">当前数据截止区块内尚无求购订单。</td></tr>`);
 }
-function tRows(){if(!Array.isArray(DB.tx)) return []; const t=document.getElementById('ft').value,q=document.getElementById('gq').value.trim().toLowerCase();
-  return DB.tx.filter(x=>(!t||x.type==t)&&(!q||(x.address||'').includes(q)||(x.counterparty||'').includes(q)||(labelOf(x.address)||'').toLowerCase().includes(q)));}
+// 求购成交 / 取消的链上事件里没有买方地址，只有订单号；买方在「求购订单创建」那条里。按（旧/新合约 + 订单号）补上买方，只用于显示和搜索。
+let BUY_ENRICHED=null;
+function enrichBuyOrders(){
+  if(!Array.isArray(DB.tx)||BUY_ENRICHED===DB.tx) return;
+  const key=t=>(t.cs||'')+':'+String(t.orderId||'');
+  const buyer=new Map();
+  for(const t of DB.tx) if(t.type==='buy_order'&&t.orderId!=null&&t.address) buyer.set(key(t), t.address);
+  for(const t of DB.tx) if((t.type==='buy_order_trade'||t.type==='buy_order_cancel')&&!t.buyer){ const b=buyer.get(key(t)); if(b) t.buyer=b; }
+  BUY_ENRICHED=DB.tx;
+}
+const txWho=x=>x.address||x.buyer||'';
+function tRows(){if(!Array.isArray(DB.tx)) return []; enrichBuyOrders(); const t=document.getElementById('ft').value,q=document.getElementById('gq').value.trim().toLowerCase();
+  return DB.tx.filter(x=>(!t||x.type==t)&&(!q||txWho(x).includes(q)||(x.seller||'').includes(q)||(x.counterparty||'').includes(q)||(labelOf(txWho(x))||'').toLowerCase().includes(q)));}
 function renderTx(){
   if(!Array.isArray(DB.tx)){document.getElementById('tcount').textContent='加载中…';document.getElementById('tt').innerHTML='<tr><td class="mut">交易明细加载中…</td></tr>';return;}
   const r=tRows();document.getElementById('tcount').textContent=`共 ${r.length} 条`;const pr=r.slice((pg.tx-1)*PS,pg.tx*PS);
   document.getElementById('tt').innerHTML=`<tr><th>时间(北京时间 UTC+8)</th><th>类型</th><th>地址</th><th>备注</th><th>数量</th><th>币种</th><th>订单号</th><th>上级/来源</th><th>区块</th><th>交易</th></tr>`+
-    pr.map(x=>`<tr><td>${TBJ(x.time)}</td><td><span class="tag">${x.typeCn}</span></td><td class="a">${x.address?AL(x.address):''}</td><td class="note">${x.address?noteHtml(x.address):''}</td><td>${x.amount?f(x.amount,4):''}</td><td>${x.token||''}</td><td>${x.orderId||''}</td><td class="a">${x.counterparty?AL(x.counterparty):(x.from||'')}</td><td>${x.block}</td><td class="a">${BS(x.tx)}</td></tr>`).join('');
+    pr.map(x=>`<tr><td>${TBJ(x.time)}</td><td><span class="tag">${x.typeCn}</span></td><td class="a">${txWho(x)?AL(txWho(x)):''}${!x.address&&x.buyer?'<div class="mut">买方</div>':''}</td><td class="note">${txWho(x)?noteHtml(txWho(x)):''}</td><td>${x.amount?f(x.amount,4):''}${x.type==='buy_order_trade'&&x.usdtAmount?`<div class="mut">${f(x.usdtAmount,4)} USDT</div>`:''}${x.type==='buy_order_cancel'&&x.refundUsdt?`<div class="mut">退回 ${f(x.refundUsdt,4)} USDT</div>`:''}</td><td>${x.token||''}</td><td>${x.orderId||''}</td><td class="a">${x.type==='buy_order_trade'&&x.seller?`<div class="mut">卖方</div>${AL(x.seller)}`:(x.counterparty?AL(x.counterparty):(x.from||''))}</td><td>${x.block}</td><td class="a">${BS(x.tx)}</td></tr>`).join('');
   pager('pt',r.length,'tx','renderTx');
 }
 function dailyRows(){return (DB.dailyBeijing&&DB.dailyBeijing.length)?DB.dailyBeijing:(DB.daily||[])}
@@ -936,17 +968,18 @@ function lookup(){
   if(!r){o.innerHTML='未找到该地址（未在绑定/认购记录中出现）。';return;}
   const up=[]; let x=r.referrer; while(x&&up.length<30){up.push(x);x=byA.get(x)?.referrer}
   const dl=(DB.children[a]||[]).map(c=>byA.get(c)).sort((p,q)=>q.teamUsdt+q.personalUsdt-p.teamUsdt-p.personalUsdt);
-  const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['伞下1000U节点',nodeCountLabel(r)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 1000U入金',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人提现 USDT',f(r.personalWithdraw)],['伞下提现 USDT',f(r.teamWithdraw)],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人 TP 到账',f(r.tpReceived,4)],['伞下 TP 到账',f(r.teamTpReceived,4)],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
+  const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['伞下股东',nodeCountLabel(r)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 购买股东',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人已领 U',f(r.personalWithdraw),wdLine(wdSum([a]))],['伞下已领 U',f(r.teamWithdraw),wdLine(wdSum(subtreeOf(a).slice(1)))],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人已领 TP',f(r.tpReceived,4),tpLine(tpSum([a]))],['伞下已领 TP',f(r.teamTpReceived,4),tpLine(tpSum(subtreeOf(a).slice(1)))],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
   if(!Array.isArray(DB.tx)){o.innerHTML='交易明细加载中，请稍候…';loadTx().then(()=>{ if(document.getElementById('qa').value.trim().toLowerCase()===a) lookup(); });return;}
-  const my=DB.tx.filter(t=>t.address===a);
+  enrichBuyOrders();
+  const my=DB.tx.filter(t=>t.address===a||t.buyer===a||t.seller===a);
   o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBJ(r.bindTime)||'—'}（北京时间） <button class="btn" type="button" onclick="openTree('${a}')">在网体图中打开</button></div>
     <div>备注：${noteHtml(a,'（无）')} <span class="edit" onclick="editNote('${a}')">编辑✎</span></div>
     <div class="mut">上级链（近→远，共 ${up.length} 层）：${up.slice(0,10).map(AL).join(' → ')}${up.length>10?' …':''}</div>
-    <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b></div>`).join('')}</div>
-    <div><b>直推列表（${dl.length}）</b></div>
-    <div class="tw" style="max-height:300px"><table><tr><th>地址</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>伞下1000U节点</th><th>个人提现</th><th>伞下提现</th><th>待领取USDT</th><th>TP到账</th><th>待领取TP</th></tr>${dl.map(d=>`<tr><td class="a">${AL(d.address)}</td><td class="note">${noteHtml(d.address)}</td><td>${d.directCount}</td><td>${d.teamCount}</td><td>${f(d.personalUsdt)}</td><td>${f(d.teamUsdt)}</td><td>${f(umbrellaNodeN(d),0)}<div class="mut">本人 ${f(selfNodeN(d),0)}</div></td><td>${f(d.personalWithdraw)}</td><td>${f(d.teamWithdraw)}</td><td>${f(d.personalPendingUsdt)}</td><td>${f(d.tpReceived,4)}</td><td>${f(d.personalPendingTp,4)}</td></tr>`).join('')}</table></div>
+    <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b>${k[2]?`<div class="mut">${k[2]}</div>`:''}</div>`).join('')}</div>
+    <div style="margin-top:8px"><b>直推列表（${dl.length}）</b></div>
+    <div class="tw" style="max-height:300px"><table><tr><th>地址</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>伞下股东</th><th>个人已领U</th><th>伞下已领U</th><th>待领取U</th><th>已领TP</th><th>待领取TP</th></tr>${dl.map(d=>`<tr><td class="a">${AL(d.address)}</td><td class="note">${noteHtml(d.address)}</td><td>${d.directCount}</td><td>${d.teamCount}</td><td>${f(d.personalUsdt)}</td><td>${f(d.teamUsdt)}</td><td>${f(umbrellaNodeN(d),0)}<div class="mut">本人 ${f(selfNodeN(d),0)}</div></td><td>${f(d.personalWithdraw)}</td><td>${f(d.teamWithdraw)}</td><td>${f(d.personalPendingUsdt)}</td><td>${f(d.tpReceived,4)}</td><td>${f(d.personalPendingTp,4)}</td></tr>`).join('')}</table></div>
     <div style="margin-top:8px"><b>该地址交易（${my.length}）</b></div>
-    <div class="tw" style="max-height:220px"><table><tr><th>时间(北京时间)</th><th>类型</th><th>数量</th><th>币种</th><th>交易</th></tr>${my.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.typeCn}</td><td>${t.amount?f(t.amount,4):''}</td><td>${t.token||''}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')}</table></div>`;
+    <div class="tw" style="max-height:220px"><table><tr><th>时间(北京时间)</th><th>类型</th><th>数量</th><th>币种</th><th>交易</th></tr>${my.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.typeCn}${t.buyer===a&&t.address!==a?'（买方）':t.seller===a?'（卖方）':''}</td><td>${t.amount?f(t.amount,4):''}</td><td>${t.token||''}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')}</table></div>`;
 }
 
 let SESSION_P=null;
@@ -958,11 +991,58 @@ function getToken(){
   if(!t){ t=prompt('请输入备注编辑密码（NOTES_EDIT_TOKEN）')||''; if(t) sessionStorage.setItem('tp_notes_token',t); }
   return t;
 }
+function noteDialog(addr, cur){
+  // 「全部」页：选级别 + 填名字；上级按推荐关系自动标出，不用手写。返回要保存的备注文字，取消返回 null。
+  return new Promise(res=>{
+    const p=cur?parseNoteLabel(cur):null;
+    const ci=cur?noteChainInfo(addr,cur,noteOfH,referrerOfLive):null;
+    const anc=noteAncestorsOf(addr,noteOfH,referrerOfLive);
+    let lv=p?p.level:(anc.l2?3:(anc.l1?2:1));
+    const wrap=document.createElement('div');
+    wrap.className='nd-mask';
+    wrap.innerHTML=`<div class="nd-box" role="dialog" aria-label="编辑备注">
+      <div class="nd-h">编辑备注 <span class="mut">${esc(addr.slice(0,6)+'…'+addr.slice(-4))}</span></div>
+      <div class="nd-lv">${[1,2,3].map(n=>`<button type="button" data-lv="${n}">${['','一级','二级','三级'][n]}</button>`).join('')}</div>
+      <input class="nd-name" placeholder="名字，例如 Steve" value="${esc(ci?ci.name:(cur||''))}">
+      <div class="nd-prev mut"></div>
+      ${cur?`<div class="nd-old mut">原备注：${esc(cur)}</div>`:''}
+      <div class="nd-btns"><button type="button" class="btn nd-del">删除备注</button><span style="flex:1"></span><button type="button" class="btn nd-cancel">取消</button><button type="button" class="btn nd-ok">保存</button></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const name=wrap.querySelector('.nd-name'), prev=wrap.querySelector('.nd-prev');
+    const chainOf=l=>l===1?[]:[anc.l1&&anc.l1.name, l===3&&anc.l2&&anc.l2.name].filter(Boolean);
+    const paint=()=>{
+      wrap.querySelectorAll('[data-lv]').forEach(b=>b.classList.toggle('on',+b.dataset.lv===lv));
+      const ch=chainOf(lv), nm=name.value.trim()||'名字';
+      let tip='';
+      if(lv>=2&&!anc.l1) tip='　⚠ 往上没有找到一级备注';
+      else if(lv===3&&!anc.l2) tip='　⚠ 往上没有找到二级备注';
+      prev.textContent='显示为：'+(lv===1?nm:`${nm}（${ch.length?ch.join(' › ')+'·':''}${['','一级','二级','三级'][lv]}）`)+tip;
+    };
+    wrap.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{lv=+b.dataset.lv;paint();});
+    name.oninput=paint;
+    const done=v=>{wrap.remove();res(v);};
+    wrap.querySelector('.nd-cancel').onclick=()=>done(null);
+    wrap.querySelector('.nd-del').onclick=()=>done('');
+    wrap.querySelector('.nd-ok').onclick=()=>{
+      const v=composeNote(lv,name.value);
+      // 名字和级别都没变时保留原来的写法，避免无意义改动
+      if(cur&&ci&&ci.level===lv&&ci.name===name.value.trim()) return done(cur);
+      done(v);
+    };
+    name.onkeydown=e=>{ if(e.key==='Enter') wrap.querySelector('.nd-ok').click(); if(e.key==='Escape') done(null); };
+    wrap.onclick=e=>{ if(e.target===wrap) done(null); };
+    paint(); name.focus(); name.select();
+  });
+}
 async function editNote(addr){
   addr=String(addr||'').toLowerCase();
   const cur=noteOf(addr);
-  const next=prompt(`为 ${addr} 填写备注（留空则删除）。二级/三级请写成「二级（谦哥）：张三」`, cur);
+  const next=CHAIN_UI()
+    ? await noteDialog(addr, cur)
+    : prompt(`为 ${addr} 填写备注（留空则删除）。二级/三级请写成「二级（谦哥）：张三」`, cur);
   if(next===null) return;
+  if(next===cur) return;
   const token=getToken(); if(!token) return;
   const r=await fetch('/api/notes',{method:'PUT',headers:{'content-type':'application/json','X-Edit-Token':token},body:JSON.stringify({address:addr,note:next})});
   if(r.status===401){ sessionStorage.removeItem('tp_notes_token'); alert('密码错误'); return; }
@@ -1008,15 +1088,15 @@ function renderSnap(){
   if(!SNAP){document.getElementById('snapCards').innerHTML='<div class="mut">暂无定格数据。每个北京时间自然日结束后自动生成。</div>';return;}
   const d=SNAP.day,c=SNAP.cumulative;
   const cells=[
-    ['当日总业绩 USDT',f(d.totalUsdt),`认购 ${f(d.subUsdt)} + 1000U入金 ${f(d.nodeUsdt)}`],
+    ['当日总业绩 USDT',f(d.totalUsdt),`认购 ${f(d.subUsdt)} + 购买股东 ${f(d.nodeUsdt)}`],
     ['当日认购 USDT',f(d.subUsdt),`${d.subCount} 笔`],
-    ['当日绑定合约入金',f(d.nodeUsdt),`${d.nodeCount} 笔`],
+    ['当日购买股东',f(d.nodeUsdt),`${d.nodeCount} 笔`],
     ['当日新增注册',f(d.binds,0),''],
-    ['当日 USDT 已领取',f(d.usdtOut),`${d.usdtOutCount} 笔`],
-    ['当日 TP 到账',f(d.tpOut,4),`${d.tpOutCount} 笔`],
+    ['当日已领 U',f(d.usdtOut),`${d.usdtOutCount} 笔`],
+    ['当日已领 TP',f(d.tpOut,4),`${d.tpOutCount} 笔`],
     ['切日 USDT 待领取',c.pendingUsdt==null?'—':f(c.pendingUsdt),c.pendingUsdt==null?'该日定格时尚无待领取存量':('当日变动 '+(d.pendingUsdtDelta==null?'—':((d.pendingUsdtDelta>0?'+':'')+f(d.pendingUsdtDelta))))],
     ['切日 TP 待领取',c.pendingTp==null?'—':f(c.pendingTp,4),c.pendingTp==null?'该日定格时尚无待领取存量':((c.lockedTpGift?('尚未释放 '+f(c.lockedTpGift,4)+' · '):'')+'当日变动 '+(d.pendingTpDelta==null?'—':((d.pendingTpDelta>0?'+':'')+f(d.pendingTpDelta,4))))],
-    ['切日累计业绩 USDT',f(c.totalUsdt),`认购 ${f(c.subUsdt)} + 1000U ${f(c.nodeUsdt)}`],
+    ['切日累计业绩 USDT',f(c.totalUsdt),`认购 ${f(c.subUsdt)} + 购买股东 ${f(c.nodeUsdt)}`],
     ['切日累计注册',f(c.binds,0),`累计提现 ${f(c.usdtOut)} · 累计 TP ${f(c.tpOut,4)}`],
   ];
   document.getElementById('snapCards').innerHTML=`<div class="card today" style="grid-column:1/-1"><div class="mut">${SNAP.cutLabel}</div><div class="s">最后区块 ${SNAP.lastBlock||'—'} · 最后时间（北京） ${TBJ(SNAP.lastTime)} · 冻结于（北京） ${TBJ(SNAP.frozenAt)}</div></div>`+
@@ -1054,7 +1134,7 @@ function renderSnapTables(){
   cr=sortAddressTree(cr, referrerMapFromSnap(SNAP.rows||cr));
   document.getElementById('sccount').textContent=`共 ${cr.length} 个`;
   const pc=cr.slice((pg.snapCum-1)*PS,pg.snapCum*PS);
-  document.getElementById('sct').innerHTML=`<tr><th>地址</th><th>上级</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>伞下1000U节点</th><th>个人提现</th><th>伞下提现</th><th>待领取USDT</th><th>TP到账</th><th>待领取TP</th></tr>`+
+  document.getElementById('sct').innerHTML=`<tr><th>地址</th><th>上级</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>伞下股东</th><th>个人已领U</th><th>伞下已领U</th><th>待领取U</th><th>已领TP</th><th>待领取TP</th></tr>`+
     pc.map(x=>`<tr><td class="a">${AL(x.address)}</td><td class="a">${AL(x.referrer)}</td><td class="note">${noteHtml(x.address)}</td><td>${x.directCount}</td><td>${x.teamCount}</td><td>${f(x.personalUsdt)}</td><td>${f(x.teamUsdt)}</td><td>${f(umbrellaNodeN(x),0)}<div class="mut">本人 ${f(selfNodeN(x),0)}</div></td><td>${f(x.personalWithdraw)}</td><td>${f(x.teamWithdraw)}</td><td>${x.personalPendingUsdt==null?'':f(x.personalPendingUsdt)}</td><td>${f(x.tpReceived,4)}</td><td>${x.personalPendingTp==null?'':f(x.personalPendingTp,4)}</td></tr>`).join('');
   pager('psc',cr.length,'snapCum','renderSnapTables');
 }
@@ -1075,7 +1155,7 @@ async function exportX(kind){
   const s=DB.summary;
   const ks=kind=='all'?['addresses','transactions','daily']:[kind];
   const nm={addresses:'地址伞下统计',transactions:'交易明细',daily:'每日统计'};
-  if(kind=='all') XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['指标','数值'],['数据截止区块',s.dataCutBlock],['截止(北京)',TBJ(s.dataCutTime)],['总业绩USDT',s.totalUsdt],['认购USDT',s.subUsdt],['绑定合约入金USDT',s.nodeUsdt],['注册地址数',s.registered],['TP已到账',s.tpDelivered],['USDT提现合计',s.usdtWithdrawn],['USDT待领取',s.pendingUsdt],['TP待领取',s.pendingTp]]),'汇总');
+  if(kind=='all') XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['指标','数值'],['数据截止区块',s.dataCutBlock],['截止(北京)',TBJ(s.dataCutTime)],['总业绩USDT',s.totalUsdt],['认购USDT',s.subUsdt],['购买股东USDT',s.nodeUsdt],['注册地址数',s.registered],['TP已到账',s.tpDelivered],['USDT提现合计',s.usdtWithdrawn],['USDT待领取',s.pendingUsdt],['TP待领取',s.pendingTp]]),'汇总');
   for(const k of ks) XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa(k,kind=='all'?(k=='addresses'?DB.rows:k=='transactions'?DB.tx:dailyRows()):rowsOf(k))),nm[k]);
   XLSX.writeFile(wb,`tp_${kind}_${s.dataCutBlock}.xlsx`);
 }
@@ -1117,12 +1197,26 @@ function matchRegion(r){
   return String(r.id).includes(q) || (r.address||'').toLowerCase().includes(q) || (r.referrer||'').toLowerCase().includes(q)
     || (r.label||'').toLowerCase().includes(q) || (r.segmentName||'').toLowerCase().includes(q) || n.includes(q);
 }
-// 大区表格列（页面、CSV、Excel 共用）。认购 = 10/50/100 档认购入金；1000U 股东 = 绑定合约 1000U 入金笔数。
+// 大区表格列（页面、CSV、Excel 共用）。认购 = 10/50/100 档认购入金；1000U 股东 = 购买股东（1000U）笔数。
 // 新增功能只在「全部」页显示，旧合约 / 新合约页面保持原样。
 const SUBNODE_UI=()=>window.DS==='all';
-const REGION_UI_COLS_ALL=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepSubUsdt','独立认购USDT'],['indepNodeCount','独立1000U股东(个)'],['indepNodeUsdt','独立1000U入金'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
-const REGION_UI_COLS=()=>SUBNODE_UI()?REGION_UI_COLS_ALL:REGION_UI_COLS_ALL.filter(([k])=>!/^indep(Sub|Node)/.test(k));
-const regionCols=period=>period?REGION_UI_COLS().map(([k,n])=>[k,/^indep(Sub|Node)/.test(k)?n.replace('独立','今日新增'):n]):REGION_UI_COLS();
+const REGION_UI_COLS_ALL=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepSubUsdt','独立认购USDT'],['indepNodeCount','独立1000U股东(个)'],['indepNodeUsdt','独立购买股东'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+// 「全部」页 A 方案：个人就是个人，小区就是小区，伞下就是伞下（小区 = 去重 − 个人 = 伞下 − 下一名单地址的个人+伞下）。
+const REGION_A_COLS=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],
+  ['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['xqUsdt','小区业绩'],
+  ['xqRegs','小区注册'],
+  ['pWd','个人已领U'],['xqWd','小区已领U'],
+  ['pTp','个人已领TP'],['xqTp','小区已领TP'],
+  ['pPendU','个人待领取U'],['xqPendU','小区待领取U'],['pPendTp','个人待领取TP'],['xqPendTp','小区待领取TP']];
+// 业绩 = 认购 + 购买股东：页面上拆分写在业绩格子里；导出时单独成列。
+const REGION_A_EXPORT_EXTRA=[['pSub','个人认购'],['pNodeU','个人购买股东'],['pNodeN','个人股东(个)'],['xqSub','小区认购'],['xqNodeU','小区购买股东'],['xqNodeN','小区股东(个)']];
+const REGION_UI_COLS=()=>SUBNODE_UI()?REGION_A_COLS:REGION_UI_COLS_ALL.filter(([k])=>!/^indep(Sub|Node)/.test(k));
+const regionCols=(period,forExport)=>{
+  const c=REGION_UI_COLS();
+  if(!forExport||!SUBNODE_UI()) return c;
+  const i=c.findIndex(x=>x[0]==='xqUsdt')+1;
+  return [...c.slice(0,i),...REGION_A_EXPORT_EXTRA,...c.slice(i)];
+};
 const fOr=(v,d=2)=>v==null?'—':f(v,d);
 function regionAsOfText(){
   if(regionMode==='snap') return '';
@@ -1145,7 +1239,54 @@ function regionRowView(r, period){
     indepSubUsdt:p.indepSubUsdt??null,
     indepNodeCount:p.indepNodeCount??null,
     indepNodeUsdt:p.indepNodeUsdt??null,
+    ...(SUBNODE_UI()?regionAView(r, p, period):{}),
   };
+}
+const nz=(a,b)=>(a==null||b==null)?null:+((Number(a)||0)-(Number(b)||0)).toFixed(6);
+function regionAView(r, p, period){
+  const pSub=p.personalSubUsdt??null, pNodeU=p.personalNodeUsdt??null, pNodeN=p.personalNodeCount??null;
+  const selfReg=period?(p.binds||0):(r.bound?1:0);
+  return {
+    xqUsdt:nz(p.indepUsdt, p.personalUsdt),
+    pSub, xqSub:nz(p.indepSubUsdt, pSub),
+    pNodeU, xqNodeU:nz(p.indepNodeUsdt, pNodeU),
+    pNodeN, xqNodeN:nz(p.indepNodeCount, pNodeN),
+    xqRegs:(p.indepRegs??0)-selfReg,
+    pWd:p.personalWithdraw??0, xqWd:nz(p.indepWithdraw, p.personalWithdraw??0),
+    pTp:p.tpReceived??0, xqTp:nz(p.indepTp, p.tpReceived??0),
+    pPendU:p.personalPendingUsdt??0, xqPendU:nz(p.indepPendingUsdt, p.personalPendingUsdt??0),
+    pPendTp:p.personalPendingTp??0, xqPendTp:nz(p.indepPendingTp, p.personalPendingTp??0),
+  };
+}
+// 待领取 TP 拆分（当前存量，只在「实时累计」显示）：认购返还待领 / 赠送可领；另列尚未释放（不算在待领取里）。
+function regionXqSet(x, rows){
+  const lc=a=>String(a||'').toLowerCase();
+  const me=lc(x.addressLc||x.address);
+  const set=new Set(subtreeOf(me).slice(1));
+  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
+  return {me, set};
+}
+function regionPendTpSplit(x, rows){
+  if(!window.byA) return null;
+  const {me,set}=regionXqSet(x, rows);
+  const one=a=>{ const r=byA.get(a)||{}; return {sub:Number(r.pendingTpSub)||0, gift:Number(r.pendingGiftTp)||0, locked:Number(r.personalLockedTp)||0}; };
+  const xq={sub:0,gift:0,locked:0};
+  for(const a of set){ const o=one(a); xq.sub+=o.sub; xq.gift+=o.gift; xq.locked+=o.locked; }
+  return {p:one(me), xq};
+}
+// 小区成员 = 本地址伞下（不含本人）减去下一名单地址的本人+伞下；已领 U 的三类拆分只给当前这一页的行算。
+function regionWdRange(){
+  const period=regionUsePeriod();
+  if(regionMode==='snap'){ const src=regionSource(); const d=src&&src.date; if(!d) return null; const end=Date.parse(d+'T00:00:00+08:00')/1000+86400; return period?[end-86400,end]:[0,end]; }
+  return period?[(DB.todayBeijing&&DB.todayBeijing.start)||0, Infinity]:[0, Infinity];
+}
+function regionWdSplit(x, rows){
+  const rg=regionWdRange(); if(!rg||!Array.isArray(DB.tx)) return null;
+  const lc=a=>String(a||'').toLowerCase();
+  const me=lc(x.addressLc||x.address);
+  let set=new Set(subtreeOf(me).slice(1));
+  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
+  return {p:wdSum([me], rg[0], rg[1]), xq:wdSum([...set], rg[0], rg[1]), tp:tpSum([me], rg[0], rg[1]), xqTp:tpSum([...set], rg[0], rg[1])};
 }
 function renderRegions(){
   const src=regionSource();
@@ -1169,12 +1310,12 @@ function renderRegions(){
     const extra=s.id==='company'?'= 首地址个人+伞下':'';
     const nw=period?'新增':'';
     const subNode=!SUBNODE_UI()?'':`<div class="subnode"><div><span class="mut">${nw}认购</span><b>${fOr(x.indepSubUsdt)}</b><span class="u">U</span></div><div><span class="mut">${nw}1000U股东</span><b>${x.indepNodeCount==null?'—':(period?'+':'')+f(x.indepNodeCount,0)}</b><span class="u">个</span></div></div>`;
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div>${subNode}<div class="s">独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div>${subNode}<div class="s">注册 ${f(x.indepRegs,0)} · 已领U ${f(x.indepWithdraw)} · 已领TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
   }).join('');
   const lsum=period?(src.listedPeriod||{}):(src.listed||{});
   const asOf=regionAsOfText();
   const sumTitle=regionMode==='snap'?(period?`${src.date||''} 当日新增（名单去重）`:`${src.date||''} 切日累计（名单去重）`):(period?`今日新增（名单去重）${asOf?' · 截至 '+asOf:''}`:`名单累计（去重）${asOf?' · 截至 '+asOf:''}`);
-  const sumCard=!SUBNODE_UI()?'':`<div class="card card-hl"><div class="mut">${sumTitle}</div><div class="subnode big"><div><span class="mut">${period?'新增':''}认购</span><b>${fOr(lsum.indepSubUsdt)}</b><span class="u">U</span></div><div><span class="mut">${period?'新增':''}1000U股东</span><b>${lsum.indepNodeCount==null?'—':(period?'+':'')+f(lsum.indepNodeCount,0)}</b><span class="u">个</span></div></div><div class="s">三段名单独立业绩合计 ${f(lsum.indepUsdt)} U（= 认购 ${fOr(lsum.indepSubUsdt)} + 1000U 入金 ${fOr(lsum.indepNodeUsdt)}）。不含根地址个人和名单外。</div></div>`;
+  const sumCard=!SUBNODE_UI()?'':`<div class="card card-hl"><div class="mut">${sumTitle}</div><div class="subnode big"><div><span class="mut">${period?'新增':''}认购</span><b>${fOr(lsum.indepSubUsdt)}</b><span class="u">U</span></div><div><span class="mut">${period?'新增':''}1000U股东</span><b>${lsum.indepNodeCount==null?'—':(period?'+':'')+f(lsum.indepNodeCount,0)}</b><span class="u">个</span></div></div><div class="s">三段名单独立业绩合计 ${f(lsum.indepUsdt)} U（= 认购 ${fOr(lsum.indepSubUsdt)} + 购买股东 ${fOr(lsum.indepNodeUsdt)}）。不含根地址个人和名单外。</div></div>`;
   const rootCard=`<div class="card"><div class="mut">根地址个人业绩</div><div class="v">${f(rootPers)}</div><div class="s">${AL(root.address||src.root)} · 当前为 ${f(rootPers)} USDT</div></div>`;
   const outCard=`<div class="card"><div class="mut">名单外（根下其他直推）</div><div class="v">${f(outside.usdt)}</div><div class="s">${(outsideList.length||0)} 个直推不在名单内 · 注册 ${f(outside.regs,0)}</div></div>`;
   cards.innerHTML=sumCard+segCards+rootCard+outCard;
@@ -1211,32 +1352,51 @@ function rRows(){
   const period=regionUsePeriod();
   let r=(src.rows||[]).filter(matchRegion).map(x=>regionRowView(x,period));
   const {k,d}=sortR;
-  return [...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  const sorted=[...r].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  // 「全部」页：根地址固定在最上面，便于观察（不计入名单合计，不参与排序）。
+  // 根地址作为名单序号 1 显示（名单配置从 2 开始）；计算口径不变，不计入名单合计。
+  if(SUBNODE_UI()&&src.rootRow) return [regionRowView({...src.rootRow, id:1, isRoot:true, segmentName:'根地址'}, period), ...sorted];
+  return sorted;
 }
 function renderRegionTable(){
-  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`;
+  const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`+(r.some(x=>x.isRoot)?'（序号 1 为根地址，不计入名单合计）':'');
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
   const cols=regionCols(regionUsePeriod());
   document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: ('${k}'==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>{
+      let wsp; const wsplit=()=>wsp===undefined?(wsp=SUBNODE_UI()?regionWdSplit(x, (regionSource()||{}).rows||[]):null):wsp;
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
-      return `<tr>${cols.map(([k])=>{
+      return `<tr${x.isRoot?' class="root-row"':''}>${cols.map(([k])=>{
         if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
-        if(k==='note') return `<td class="note" title="${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(labelOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
+        if(x.isRoot&&k==='segmentName') return `<td><span class="seg">根地址</span></td>`;
+        if(k==='note') return `<td class="note" title="${esc((noteOf(x.address)?noteShown(x.address,noteOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
         if(k==='label') return `<td>${esc(x.label)||''}</td>`;
         if(k==='segmentName') return `<td><span class="seg ${segClass}">${esc(x.segmentName)||''}</span></td>`;
         if(k==='id'||k==='indepRegs') return `<td>${x[k]??''}</td>`;
         if(k==='indepNodeCount') return `<td>${x[k]==null?'—':f(x[k],0)}</td>`;
         if(k==='indepSubUsdt'||k==='indepNodeUsdt') return `<td>${fOr(x[k],4)}</td>`;
+        if(k==='xqRegs') return `<td>${x[k]??''}</td>`;
+        if(SUBNODE_UI()&&(k==='personalUsdt'||k==='xqUsdt')){
+          const p=k==='personalUsdt'; const sb=p?x.pSub:x.xqSub, nu=p?x.pNodeU:x.xqNodeU, nn=p?x.pNodeN:x.xqNodeN;
+          return `<td>${fOr(x[k],4)}${sb!=null?`<div class="mut" style="white-space:nowrap">认购 ${f(sb)} · 购买股东 ${f(nu)}（${f(nn,0)} 个）</div>`:''}</td>`;
+        }
+        if(k==='pPendTp'||k==='xqPendTp'){ const tp=regionMode==='live'&&!regionUsePeriod()?(x.__tp||(x.__tp=regionPendTpSplit(x,(regionSource()||{}).rows||[]))):null; const t=tp&&(k==='pPendTp'?tp.p:tp.xq);
+          return `<td>${fOr(x[k],4)}${t?`<div class="mut" style="white-space:nowrap">认购返还 ${f(t.sub,4)} · 赠送可领 ${f(t.gift,4)}${t.locked>0?` · 尚未释放 ${f(t.locked,4)}`:''}</div>`:''}</td>`; }
+        if(k==='pNodeU') return `<td>${fOr(x[k],4)}${x.pNodeN!=null?`<div class="mut">${f(x.pNodeN,0)} 个</div>`:''}</td>`;
+        if(k==='xqNodeU') return `<td>${fOr(x[k],4)}${x.xqNodeN!=null?`<div class="mut">${f(x.xqNodeN,0)} 个</div>`:''}</td>`;
+        if(k==='pWd'||k==='xqWd'){ const sp=wsplit(); const w=sp&&(k==='pWd'?sp.p:sp.xq); return `<td>${fOr(x[k],4)}${w?`<div class="mut" style="white-space:nowrap">${wdLine(w)}</div>`:''}</td>`; }
+        if(k==='pTp'||k==='xqTp'){ const sp=wsplit(); const w=sp&&(k==='pTp'?sp.tp:sp.xqTp); return `<td>${fOr(x[k],4)}${w?`<div class="mut" style="white-space:nowrap">${tpLine(w)}</div>`:''}</td>`; }
+        if(/^(pSub|xqSub|xqUsdt|pTp|xqTp|pPendU|xqPendU|pPendTp|xqPendTp)$/.test(k)) return `<td>${fOr(x[k],/Tp$/.test(k)?4:4)}</td>`;
         return `<td>${f(x[k],4)}</td>`;
       }).join('')}</tr>`;
     }).join('');
   pager('pr',r.length,'regions','renderRegionTable');
+  if(SUBNODE_UI()&&!Array.isArray(DB.tx)&&typeof loadTx==='function') loadTx().then(()=>{ if(view==='regions') renderRegionTable(); });
 }
 function exportRegionCsv(){
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=regionCols(period);
+  const cols=regionCols(period,true);
   const rows=rRows().map(r=>({...r,note:noteOf(r.address)}));
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
   dl(`tp_regions_${tag}.csv`,toCsv(cols,rows),'text/csv;charset=utf-8');
@@ -1245,11 +1405,11 @@ async function exportRegionX(){
   if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=regionCols(period);
+  const cols=regionCols(period,true);
   const wb=XLSX.utils.book_new();
   const sn=SUBNODE_UI(), nw=period?'今日新增':'独立';
   const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,...(sn?[x.indepSubUsdt??'',x.indepNodeCount??'',x.indepNodeUsdt??'']:[]),x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩',...(sn?[nw+'认购USDT',nw+'1000U股东(个)',nw+'1000U入金']:[]),'独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩',...(sn?[nw+'认购USDT',nw+'1000U股东(个)',nw+'购买股东']:[]),'独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
   const rows=rRows();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...rows.map(r=>cols.map(([k])=>k==='note'?noteOf(r.address):(r[k]??'')))]),'名单');
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
@@ -1267,7 +1427,7 @@ async function renderSnapRegions(){
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
   box.innerHTML=segs.map(s=>{
     const x=s.period||{};
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div>${SUBNODE_UI()?`<div class="s">新增认购 ${fOr(x.indepSubUsdt)} U · 新增1000U股东 ${x.indepNodeCount==null?'—':f(x.indepNodeCount,0)} 个</div>`:''}<div class="s">当日独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div>${SUBNODE_UI()?`<div class="s">新增认购 ${fOr(x.indepSubUsdt)} U · 新增股东 ${x.indepNodeCount==null?'—':f(x.indepNodeCount,0)} 个</div>`:''}<div class="s">当日注册 ${f(x.indepRegs,0)} · 已领U ${f(x.indepWithdraw)} · 已领TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
   }).join('')+`<div class="card"><div class="mut">当日校验</div><div class="v">${cs.ok?'通过':'未通过'}</div><div class="s">名单 ${f(cs.listedIndepUsdt)} + 根个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}</div></div>`;
   note.innerHTML=`当日增量（北京 ${SNAP.date} 00:00–24:00）。切日累计与完整名单见「大区」页，选择定格日后切换「切日累计」。`;
 }
@@ -1325,7 +1485,10 @@ const SETTLE_REGION_CN={tp:'TP团队',moore:'Moore团队',company:'公司账号'
 function settleNameCell(r){
   const lv=(r.treeDepth||0)+1;
   const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
-  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(r.note||'')}${tag}</td>`;
+  const raw=noteOf(r.address)||r.note||'';
+  const ci=chainInfo(r.address, raw);
+  const warn=ci&&ci.level>=2?` <span class="note-warn">${esc(ci.warning||'未并入一级')}</span>`:'';
+  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, raw))}${tag}${warn}</td>`;
 }
 function settleGroups(rows){
   return SETTLE_REGION_ORDER.map(id=>{
@@ -1335,8 +1498,65 @@ function settleGroups(rows){
     return {id, name:SETTLE_REGION_CN[id], nosettle:id==='company', rows:rs, tot:{indep,pay}};
   }).filter(g=>g.rows.length);
 }
-function settleCard(title, sub, rows, tot){
-  const groups=settleGroups(rows||[]);
+// 公司只和一级结算：二级 / 三级的金额并入它所属的一级（按推荐关系找最近的一级备注），
+// 一级那一行可以展开看账单明细（本人及未备注伞下 + 各二级 / 三级），明细只是账单，不单独结算。
+// 只改显示分组，每日锁定的结算记录和合计金额都不变。
+// 账单明细按推荐关系算：所选结算日期内，二级 / 三级伞下（到更下一层备注为止）的 购买股东，
+// 和这个地址什么时候加的备注无关；一级「本人及未备注伞下」= 一级合计 − 各二级 / 三级账单。一级合计仍以锁定记录为准。
+let SETTLE_TX_WAIT=false;
+function settleBillByTree(addr, range){
+  if(!range||!Array.isArray(DB.tx)) return null;
+  const from=Date.parse(range.from+'T00:00:00+08:00')/1000, to=Date.parse(range.to+'T00:00:00+08:00')/1000+86400;
+  const mem=new Set(teamMembers(String(addr).toLowerCase(),false).map(x=>x.address));
+  let indep=0;
+  for(const t of DB.tx){ if(t.type==='node'&&t.time>=from&&t.time<to&&mem.has(t.address)) indep+=Number(t.amount)||0; }
+  return indep;
+}
+function settleRollupToL1(rows, range){
+  const cur=a=>((SETTLE&&SETTLE.current&&SETTLE.current[a])||{}).note;
+  const noteNow=r=>noteOf(r.address)||cur(r.address)||r.note||'';
+  const byAddr=new Map(rows.map(r=>[String(r.address).toLowerCase(),r]));
+  const kids=new Map();
+  const out=[];
+  for(const r of rows){
+    const a=String(r.address).toLowerCase();
+    const raw=noteNow(r);
+    const p=raw?parseNoteLabel(raw):null;
+    if(p&&p.level>=2){
+      const l1=firstLevelRegionOf(a, noteOfH, referrerOfLive);
+      const top=l1&&byAddr.get(l1.address);
+      if(top&&top.region===r.region){ (kids.get(l1.address)||kids.set(l1.address,[]).get(l1.address)).push(r); continue; }
+    }
+    out.push(r);
+  }
+  if(range&&!Array.isArray(DB.tx)&&!SETTLE_TX_WAIT&&typeof loadTx==='function'){
+    SETTLE_TX_WAIT=true; loadTx().then(()=>{ SETTLE_TX_WAIT=false; renderSettle(); }).catch(()=>{ SETTLE_TX_WAIT=false; });
+  }
+  return out.map(r=>{
+    const a=String(r.address).toLowerCase();
+    const ch=kids.get(a)||[];
+    if(!ch.length) return r;
+    const sum=k=>ch.reduce((s,x)=>s+(Number(x[k])||0),0);
+    const indep=(Number(r.indep)||0)+sum('indep'), pay=(Number(r.pay)||0)+sum('pay');
+    const rate=indep?pay/indep:0;
+    const tree=ch.map(c=>settleBillByTree(c.address, range));
+    if(tree.every(v=>v!=null)){
+      const bills=ch.map((c,i)=>({...c, indep:tree[i], pay:Math.round(tree[i]*rate*100)/100}));
+      const billSum=bills.reduce((s,x)=>s+x.indep,0);
+      return {...r, byTree:true, own:{indep:indep-billSum, pay:Math.round((pay-bills.reduce((s,x)=>s+x.pay,0))*100)/100}, children:bills, indep, pay};
+    }
+    return {...r, byTree:false, own:{indep:Number(r.indep)||0, pay:Number(r.pay)||0}, children:ch, indep, pay};
+  });
+}
+let SETTLE_SEQ=0;
+function settleToggle(id, el){
+  const open=el.getAttribute('aria-expanded')!=='true';
+  el.setAttribute('aria-expanded', open?'true':'false');
+  el.querySelector('.st-caret').textContent=open?'▾':'▸';
+  document.querySelectorAll('tr[data-st-parent="'+id+'"]').forEach(tr=>tr.style.display=open?'':'none');
+}
+function settleCard(title, sub, rows, tot, range){
+  const groups=settleGroups(settleRollupToL1(rows||[], range));
   let body='';
   if(!groups.length){
     body='<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
@@ -1346,6 +1566,16 @@ function settleCard(title, sub, rows, tot){
       body+=`<tr class="rg"><td colspan="3">${esc(head)}</td></tr>`;
       for(const r of g.rows){
         const pay=g.nosettle?'—':stM(r.pay);
+        if(r.children&&r.children.length){
+          const id='st'+(++SETTLE_SEQ);
+          const lv=(r.treeDepth||0)+1;
+          const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
+          body+=`<tr class="${g.nosettle?'nosettle':''} st-l1"><td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, noteOf(r.address)||r.note||''))}${tag} <span class="st-open" role="button" tabindex="0" aria-expanded="false" onclick="settleToggle('${id}',this)"><span class="st-caret">▸</span> 账单 ${r.children.length+1} 项</span></td><td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
+          const bill=(name,x,cls)=>`<tr class="st-bill ${cls||''}" data-st-parent="${id}" style="display:none"><td class="nm">${name}</td><td class="num">${stM(x.indep)}</td><td class="num">${g.nosettle?'—':stM(x.pay)}</td></tr>`;
+          body+=bill('本人及未备注伞下', r.own);
+          for(const c of r.children) body+=bill(`${esc(noteShown(c.address, noteOf(c.address)||c.note||''))} <span class="mut">${esc(String(c.address).slice(0,6)+'…'+String(c.address).slice(-4))}</span>`, c);
+          continue;
+        }
         body+=`<tr class="${g.nosettle?'nosettle':''}">${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
       }
       body+=`<tr class="subtot${g.nosettle?' nosettle':''}"><td>${esc(g.name)}小计</td><td class="num">${stM(g.tot.indep)}</td><td class="num">${g.nosettle?'—':stM(g.tot.pay)}</td></tr>`;
@@ -1398,7 +1628,7 @@ function renderSettle(){
     return;
   }
   const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot, {from:cum.from, to:cum.to});
   if(sel){
     const prev=sel.value;
     sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
@@ -1417,9 +1647,9 @@ function renderSettleDay(){
   const isFirst=cur.value===SETTLE_FIRST+':'+SETTLE_FIRST_END || (cur.dates.length>1);
   const title=isFirst?('第一次结算 · '+SETTLE_FIRST+' 至 '+SETTLE_FIRST_END+'（北京时间）'):('TP 每日结算 · '+cur.dates[0]+'（北京时间）');
   const sub=isFirst
-    ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算')
-    : '北京时间 00:00:00 至 23:59:59 已定格 · 仅计绑定合约入金（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算';
-  box.innerHTML=settleCard(title, sub, cum.rows, cum.tot);
+    ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算')
+    : '北京时间 00:00:00 至 23:59:59 已定格 · 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算';
+  box.innerHTML=settleCard(title, sub, cum.rows, cum.tot, {from:cum.from, to:cum.to});
 }
 
 // ---- 自动子备注：手动备注地址 X 的下级按层级自动显示 X1、X2…，遇到下级的手动备注即截断（该地址起用它自己的名字） ----
@@ -1447,9 +1677,17 @@ function referrerOfLive(a){
   const row=window.byA&&window.byA.get(String(a||'').toLowerCase());
   return (row&&row.referrer)?String(row.referrer).toLowerCase():'';
 }
+// 「全部」页：备注按推荐关系自动带出上级（一级 › 二级），只在结构不对时提示；旧合约 / 新合约保持原来的写法和提示。
+const CHAIN_UI=()=>window.DS==='all'&&typeof noteChainInfo==='function';
+function chainInfo(a, raw){ return CHAIN_UI()&&raw?noteChainInfo(String(a||'').toLowerCase(), raw, noteOfH, referrerOfLive):null; }
 function noteWarnText(a, raw){
+  const c=chainInfo(a, raw); if(c) return c.warning||'';
   if(typeof noteParentWarning!=='function') return '';
   return noteParentWarning(a, raw, noteOf, referrerOfLive);
+}
+function noteShown(a, raw){
+  if(CHAIN_UI()&&raw) return noteChainDisplay(String(a||'').toLowerCase(), raw, noteOfH, referrerOfLive);
+  return typeof formatNoteDisplay==='function'?formatNoteDisplay(raw):raw;
 }
 function autoOf(a){ if(!a) return null; a=String(a).toLowerCase(); if(noteOf(a)) return null; return autoLabels().get(a)||null; }
 function labelOf(a){ return noteOf(a)||(autoOf(a)?.label||''); }
@@ -1457,7 +1695,7 @@ function exportNote(a){ const n=noteOf(a); if(n) return n; const x=autoOf(a); re
 function noteHtml(a, empty=''){
   const n=noteOf(a);
   if(n){
-    const shown=(typeof formatNoteDisplay==='function'?formatNoteDisplay(n):n);
+    const shown=noteShown(a, n);
     const w=noteWarnText(a, n);
     return esc(shown)+(w?` <span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'');
   }
@@ -1471,7 +1709,7 @@ function teamInit(){
   const cur=sel.value;
   const noted=sortAddressTree(notedEntries(), referrerMap());
   const l1Opt=DS==='all'?`<option value="${TEAM_L1}">★ 全部一级（分别统计，去重）</option>`:'';
-  sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+l1Opt+noted.map(n=>`<option value="${n.address}">${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(n.note):n.note))}　${sh(n.address)}</option>`).join('');
+  sel.innerHTML='<option value="">选择团队（手动备注地址）</option>'+l1Opt+noted.map(n=>`<option value="${n.address}">${esc(noteShown(n.address,n.note))}　${sh(n.address)}</option>`).join('');
   if(cur&&noted.some(n=>n.address===cur)) sel.value=cur;
   else if(DS==='all'&&(cur===TEAM_L1||!window._teamL1Init)) sel.value=TEAM_L1;
   window._teamL1Init=true;
@@ -1524,13 +1762,13 @@ function renderTeam(){
   const lim=300;
   box.innerHTML=`<div class="cards" style="margin-top:8px">
       <div class="card"><div class="mut">成员地址</div><div class="v">${f(members.length,0)}</div><div class="s">${root?(full?'含下级备注团队':'到下级手动备注为止'):''}</div></div>
-      <div class="card"><div class="mut">入金合计 USDT</div><div class="v">${f(T.dep)}</div><div class="s">认购 ${f(T.sub)} + 1000U ${f(T.node)} · ${T.depN} 笔</div></div>
-      ${DS==='all'?`<div class="card"><div class="mut">新增认购 / 1000U股东</div><div class="subnode big"><div><b>${f(T.sub)}</b><span class="u">U</span></div><div><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">认购 ${f(T.subN,0)} 笔 · ${root?(full?'含下级备注团队（含其下一级）':'到下级手动备注为止'):''}</div></div>`:''}
-      <div class="card"><div class="mut">USDT 提现合计</div><div class="v">${f(T.wd)}</div><div class="s">${T.wdN} 笔</div></div>
-      <div class="card"><div class="mut">TP 到账</div><div class="v">${f(T.tp,4)}</div><div class="s">新注册 ${T.bind}</div></div>
+      <div class="card"><div class="mut">入金合计 USDT</div><div class="v">${f(T.dep)}</div><div class="s">认购 ${f(T.sub)} + 购买股东 ${f(T.node)} · ${T.depN} 笔</div></div>
+      ${DS==='all'?`<div class="card"><div class="mut">新增认购 / 股东</div><div class="subnode big"><div><b>${f(T.sub)}</b><span class="u">U</span></div><div><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">认购 ${f(T.subN,0)} 笔 · ${root?(full?'含下级备注团队（含其下一级）':'到下级手动备注为止'):''}</div></div>`:''}
+      <div class="card"><div class="mut">已领 U</div><div class="v">${f(T.wd)}</div><div class="s">${T.wdN} 笔${DS==='all'?(w=>w?'<br>'+wdLine(w):'')(wdSum(members.map(m=>m.address), s?Date.parse(s+'T00:00:00+08:00')/1000:0, e?Date.parse(e+'T00:00:00+08:00')/1000+86400:Infinity)):''}</div></div>
+      <div class="card"><div class="mut">已领 TP</div><div class="v">${f(T.tp,4)}</div><div class="s">新注册 ${T.bind}${DS==='all'?(w=>w?'<br>'+tpLine(w):'')(tpSum(members.map(m=>m.address), s?Date.parse(s+'T00:00:00+08:00')/1000:0, e?Date.parse(e+'T00:00:00+08:00')/1000+86400:Infinity)):''}</div></div>
     </div>
     <h2 style="margin-top:12px">有活动的成员 <span class="mut">${plist.length} 个</span></h2>
-    <div class="tw" style="max-height:320px"><table><tr><th>地址</th><th>备注 / 子备注</th><th>层级</th><th>入金</th><th>提现</th><th>TP到账</th><th>新注册</th></tr>
+    <div class="tw" style="max-height:320px"><table><tr><th>地址</th><th>备注 / 子备注</th><th>层级</th><th>入金</th><th>已领U</th><th>已领TP</th><th>新注册</th></tr>
       ${plist.map(p=>`<tr><td class="a">${AL(p.address)}</td><td class="note">${noteHtml(p.address)}</td><td>${p.depth}</td><td>${f(p.dep)}</td><td>${f(p.wd)}</td><td>${f(p.tp,4)}</td><td>${p.bind?'是':''}</td></tr>`).join('')||'<tr><td colspan="7" class="mut">所选日期内没有入金/提现。</td></tr>'}</table></div>
     <h2 style="margin-top:12px">明细 <span class="mut">${tx.length} 条${tx.length>lim?`（显示最新 ${lim} 条，CSV 含全部）`:''}</span></h2>
     <div class="tw" style="max-height:420px"><table><tr><th>时间(北京)</th><th>类型</th><th>地址</th><th>备注 / 子备注</th><th>数量</th><th>币种</th><th>交易</th></tr>
@@ -1546,6 +1784,11 @@ function exportTeamCsv(){
   dl(`团队流水_${TEAM.name}_${TEAM.s}_${TEAM.e}.csv`,'\ufeff'+lines.join('\n'),'text/csv;charset=utf-8');
 }
 
+// 「全部」页：根地址只在大区名单里展示，不当作重点地址 / 一级（否则结算的一级归属会算到根地址上）。备注本身不改。
+const ROOT_ADDR_DEFAULT='0x91af615af7eb28370b1e419cce75ab55f1094437';
+function rootAddr(){ try{ const r=(typeof DB!=='undefined'&&DB&&DB.regions&&DB.regions.root)||''; return String(r||ROOT_ADDR_DEFAULT).toLowerCase(); }catch(e){ return ROOT_ADDR_DEFAULT; } }
+function isHiddenRoot(a){ return window.DS==='all'&&String(a||'').toLowerCase()===rootAddr(); }
+function noteOfH(a){ return isHiddenRoot(a)?'':noteOf(a); }
 function notedEntries(){
   return Object.entries(NOTES||{}).map(([a,v])=>{
     const item=v&&typeof v==='object'?v:{note:String(v||'')};
@@ -1554,7 +1797,136 @@ function notedEntries(){
     const addr=(item.address||a||'').toLowerCase();
     const created=item.createdAt||item.updatedAt||null;
     return {address:addr, note, createdAt:created?Number(created):null, updatedAt:item.updatedAt?Number(item.updatedAt):null};
-  }).filter(Boolean);
+  }).filter(Boolean).filter(x=>!isHiddenRoot(x.address));
+}
+// 已领 U = 合约实际转进钱包的 USDT，分三类：直推奖励（绑定合约自动下发）、推荐奖励领取（用户自己领）、求购市场（卖 TP 收到的 USDT / 撤单退回）。
+function wdCat(t){
+  const f0=String(t.from||'');
+  if(f0==='BIND'||f0==='SUB'||f0==='BUY') return f0;
+  const c=String(t.typeCn||'');
+  if(c.includes('直推奖励')) return 'BIND';
+  if(c.includes('推荐奖励')) return 'SUB';
+  if(c.includes('BUY')||c.includes('求购')) return 'BUY';
+  return 'OTHER';
+}
+const WD_CACHE=new Map();
+function wdIndex(from,to,type='usdt_out'){
+  const key=type+'|'+from+'|'+to+'|'+(Array.isArray(DB.tx)?DB.tx.length:0);
+  if(WD_CACHE.has(key)) return WD_CACHE.get(key);
+  const m=new Map();
+  for(const t of DB.tx||[]){
+    if(t.type!==type||t.time<from||t.time>=to) continue;
+    const o=m.get(t.address)||{BIND:0,SUB:0,BUY:0,OTHER:0,n:0};
+    o[wdCat(t)]+=Number(t.amount)||0; o.n++; m.set(t.address,o);
+  }
+  if(WD_CACHE.size>12) WD_CACHE.clear();
+  WD_CACHE.set(key,m); return m;
+}
+function wdSum(addrs, from=0, to=Infinity, type='usdt_out'){
+  if(!Array.isArray(DB.tx)) return null;
+  const m=wdIndex(from,to,type), s={BIND:0,SUB:0,BUY:0,OTHER:0,n:0};
+  for(const a of addrs){ const o=m.get(a); if(!o) continue; s.BIND+=o.BIND; s.SUB+=o.SUB; s.BUY+=o.BUY; s.OTHER+=o.OTHER; s.n+=o.n; }
+  return s;
+}
+function wdLine(x){
+  if(!x) return '';
+  const parts=[['BIND','直推奖励'],['SUB','推荐奖励领取'],['BUY','求购市场']].map(([k,n])=>`${n} ${f(x[k])}`);
+  if(x.OTHER>0.0001) parts.push('其他 '+f(x.OTHER));
+  return parts.join(' · ');
+}
+// 已领 TP 分三类：认购领取（认购返还的 TP）、赠送领取（赠送 TP 释放后领取）、求购市场（在求购市场买到的 TP）。
+const tpSum=(addrs, from=0, to=Infinity)=>wdSum(addrs, from, to, 'tp_out');
+function tpLine(x){
+  if(!x) return '';
+  const parts=[['SUB','认购领取'],['BIND','赠送领取'],['BUY','求购市场']].map(([k,n])=>`${n} ${f(x[k],4)}`);
+  if(x.OTHER>0.000001) parts.push('其他 '+f(x.OTHER,4));
+  return parts.join(' · ');
+}
+// 地址查询 · 奖励明细（全部页）：这个地址收到的全部 USDT / TP（按三类），直推奖励标出是哪个下级购买股东触发的（同一笔交易里的购买股东）。
+let TX_BY_HASH=null, TX_BY_HASH_SRC=null;
+function txByHash(){
+  if(TX_BY_HASH_SRC===DB.tx) return TX_BY_HASH;
+  const m=new Map(); for(const t of DB.tx||[]){ if(!t.tx) continue; (m.get(t.tx)||m.set(t.tx,[]).get(t.tx)).push(t); }
+  TX_BY_HASH=m; TX_BY_HASH_SRC=DB.tx; return m;
+}
+function rewardHtml(a, r){
+  if(window.DS!=='all'||!Array.isArray(DB.tx)) return '';
+  const U_CN={BIND:'直推奖励',SUB:'推荐奖励领取',BUY:'求购市场',OTHER:'其他'}, T_CN={SUB:'认购领取',BIND:'赠送领取',BUY:'求购市场',OTHER:'其他'};
+  const list=DB.tx.filter(t=>t.address===a&&(t.type==='usdt_out'||t.type==='tp_out')).sort((x,y)=>y.time-x.time);
+  const w=wdSum([a]), tp=tpSum([a]);
+  const hx=txByHash();
+  const src=t=>{
+    if(t.type==='usdt_out'&&wdCat(t)==='BIND'){ const n=(hx.get(t.tx)||[]).find(x=>x.type==='node'); return n?`购买股东：${AL(n.address)} ${noteHtml(n.address)}`:''; }
+    return '';
+  };
+  const pend=`待领取 U ${f(r.personalPendingUsdt)}（推荐奖励未领取） · 待领取 TP ${f(r.personalPendingTp,4)}（认购返还 ${f(r.pendingTpSub||0,4)} · 赠送可领 ${f(r.pendingGiftTp||0,4)}${r.personalLockedTp?` · 尚未释放 ${f(r.personalLockedTp,4)}`:''}）`;
+  return `<div style="margin-top:8px"><b>奖励明细</b> <span class="mut">${list.length} 笔</span></div>
+    <div class="grid2">
+      <div class="kv"><span class="mut">已领 U</span><b>${f(w.BIND+w.SUB+w.BUY+w.OTHER)}</b><div class="mut">${wdLine(w)}</div></div>
+      <div class="kv"><span class="mut">已领 TP</span><b>${f(tp.BIND+tp.SUB+tp.BUY+tp.OTHER,4)}</b><div class="mut">${tpLine(tp)}</div></div>
+    </div>
+    <div class="mut" style="margin:4px 0">${pend}</div>
+    <div class="tw" style="max-height:260px"><table><tr><th>时间(北京时间)</th><th>奖励</th><th>数量</th><th>币种</th><th>来源</th><th>交易</th></tr>${list.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.type==='usdt_out'?U_CN[wdCat(t)]:T_CN[wdCat(t)]}<span class="mut">${t.csCn?' · '+t.csCn:''}</span></td><td>${f(t.amount,4)}</td><td>${t.type==='usdt_out'?'USDT':'TP'}</td><td>${src(t)}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">没有奖励记录</td></tr>'}</table></div>`;
+}
+// ---- 奖励明细（全部页）：输入地址，逐笔列出每一种奖励的来源 ----
+let REFREW=null, REFREW_P=null;
+function loadRefRewards(){
+  if(REFREW) return Promise.resolve(REFREW);
+  if(REFREW_P) return REFREW_P;
+  REFREW_P=fetchJson(BASE+'refrewards.json').then(j=>REFREW=(j&&j.refRewards)||[]).catch(()=>{ REFREW_P=null; return null; });
+  return REFREW_P;
+}
+async function rewardLookup(){
+  const out=document.getElementById('rewardOut');
+  const a=document.getElementById('ra').value.trim().toLowerCase();
+  if(!/^0x[0-9a-f]{40}$/.test(a)){ out.innerHTML='请输入完整的 0x 地址。'; return; }
+  out.innerHTML='加载中…';
+  await Promise.all([loadRows(), loadTx(), loadRefRewards()]);
+  enrichBuyOrders();
+  const r=byA.get(a);
+  if(!r){ out.innerHTML='未找到该地址。'; return; }
+  const hx=txByHash();
+  const who=x=>`${AL(x)} ${noteHtml(x)}`;
+  const mine=DB.tx.filter(t=>t.address===a&&(t.type==='usdt_out'||t.type==='tp_out')).sort((x,y)=>y.time-x.time);
+  const U=k=>mine.filter(t=>t.type==='usdt_out'&&wdCat(t)===k), T=k=>mine.filter(t=>t.type==='tp_out'&&wdCat(t)===k);
+  const sum=l=>l.reduce((s,t)=>s+(Number(t.amount)||0),0);
+  const cs=t=>t.csCn?`<span class="mut"> · ${t.csCn}</span>`:(t.cs?`<span class="mut"> · ${t.cs==='old'?'旧合约':'新合约'}</span>`:'');
+  const table=(head,rows,empty)=>`<div class="tw" style="max-height:300px"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${head.length}" class="mut">${empty}</td></tr>`}</table></div>`;
+  // 1 直推奖励
+  const bind=U('BIND');
+  const bindRows=bind.map(t=>{ const n=(hx.get(t.tx)||[]).find(x=>x.type==='node'); return `<tr><td>${TBJ(t.time)}</td><td>${n?who(n.address):'—'}</td><td>${f(t.amount,4)}</td><td class="a">${BS(t.tx)}</td></tr>`; });
+  // 2 推荐奖励：产生（ReferralReward 事件）/ 领取 / 待领取
+  const refs=(REFREW||[]).filter(x=>x.referrer===a);
+  const subAmt=x=>{ const s0=(hx.get(x.tx)||[]).find(t=>t.type==='subscribe'&&t.address===x.user); return s0?s0.amount:null; };
+  const byLv={}; for(const x of refs) byLv[x.level]=(byLv[x.level]||0)+x.amount;
+  const refRows=refs.map(x=>`<tr><td>${TBJ(x.time)}</td><td>${who(x.user)}</td><td>第 ${x.level} 代</td><td>${(v=>v==null?'—':f(v,4))(subAmt(x))}</td><td>${f(x.amount,4)}</td><td class="a">${BS(x.tx)}${x.cs?`<span class="mut"> · ${x.cs==='old'?'旧合约':'新合约'}</span>`:''}</td></tr>`);
+  const subClaim=U('SUB');
+  const refEarned=sum(refs), refClaimed=sum(subClaim), refPending=Number(r.personalPendingUsdt)||0;
+  const diff=+(refEarned-refClaimed-refPending).toFixed(4);
+  // 3 求购市场 U：卖 TP 收到 / 撤单退回
+  const buyU=U('BUY');
+  const buyURows=buyU.map(t=>{ const tr=(hx.get(t.tx)||[]).find(x=>x.type==='buy_order_trade'); const cn=(hx.get(t.tx)||[]).find(x=>x.type==='buy_order_cancel');
+    const what=tr?`卖出 ${f(tr.amount,4)} TP 给 ${tr.buyer?who(tr.buyer):'—'}（订单 ${tr.orderId}）`:cn?`撤单退回（订单 ${cn.orderId}）`:''; return `<tr><td>${TBJ(t.time)}</td><td>${what}</td><td>${f(t.amount,4)}</td><td class="a">${BS(t.tx)}</td></tr>`; });
+  // 4 TP
+  const tpRows=mine.filter(t=>t.type==='tp_out').map(t=>{ const k=wdCat(t); const tr=k==='BUY'?(hx.get(t.tx)||[]).find(x=>x.type==='buy_order_trade'):null;
+    return `<tr><td>${TBJ(t.time)}</td><td>${{SUB:'认购领取',BIND:'赠送领取',BUY:'求购市场',OTHER:'其他'}[k]}${cs(t)}</td><td>${tr?`从 ${tr.seller?who(tr.seller):'—'} 买入，付 ${f(tr.usdtAmount,4)} USDT`:''}</td><td>${f(t.amount,4)}</td><td class="a">${BS(t.tx)}</td></tr>`; });
+  const tSub=sum(T('SUB')), tBind=sum(T('BIND')), tBuy=sum(T('BUY'));
+  out.innerHTML=`<div class="a" style="font-family:monospace">${a}　${noteHtml(a,'（无备注）')}</div>
+    <div class="grid2" style="margin-top:6px">
+      <div class="kv"><span class="mut">直推奖励（已到账）</span><b>${f(sum(bind))}</b><div class="mut">${bind.length} 笔</div></div>
+      <div class="kv"><span class="mut">推荐奖励（下级认购产生）</span><b>${f(refEarned,4)}</b><div class="mut">已领取 ${f(refClaimed,4)}（${subClaim.length} 笔）· 待领取 ${f(refPending,4)}${Math.abs(diff)>0.01?` · 无逐笔记录 ${f(-diff,4)}`:''}</div></div>
+      <div class="kv"><span class="mut">求购市场（已到账 U）</span><b>${f(sum(buyU))}</b><div class="mut">${buyU.length} 笔</div></div>
+      <div class="kv"><span class="mut">已领 TP</span><b>${f(tSub+tBind+tBuy,4)}</b><div class="mut">认购领取 ${f(tSub,4)} · 赠送领取 ${f(tBind,4)} · 求购市场 ${f(tBuy,4)}</div></div>
+    </div>
+    <h3 style="margin:12px 0 4px">直推奖励 · ${f(sum(bind))} U</h3>
+    ${table(['时间(北京)','哪个下级购买股东','奖励 U','交易'], bindRows, '没有直推奖励')}
+    <h3 style="margin:12px 0 4px">推荐奖励 · 产生 ${f(refEarned,4)} U <span class="mut" style="font-weight:400">${Object.keys(byLv).sort((x,y)=>x-y).map(l=>`第 ${l} 代 ${f(byLv[l],4)}`).join(' · ')}</span></h3>
+    ${table(['时间(北京)','哪个下级认购','代数','认购金额 U','奖励 U','交易'], refRows, '没有推荐奖励记录')}
+    <div class="mut" style="margin:4px 0">领取记录：${subClaim.map(t=>`${TBJ(t.time).slice(5,16)} 领 ${f(t.amount,4)}`).join('，')||'还没有领取过'}</div>
+    <h3 style="margin:12px 0 4px">求购市场 · ${f(sum(buyU))} U</h3>
+    ${table(['时间(北京)','来源','到账 U','交易'], buyURows, '没有求购市场收入')}
+    <h3 style="margin:12px 0 4px">已领 TP · ${f(tSub+tBind+tBuy,4)}</h3>
+    ${table(['时间(北京)','类型','说明','TP','交易'], tpRows, '没有已领 TP')}`;
 }
 function subtreeOf(addr){
   const out=[]; const walk=a=>{out.push(a); (DB.children?.[a]||[]).forEach(walk)}; walk(addr); return out;
@@ -1620,15 +1992,18 @@ function trackedRows(){
     const day=sumTxSet(set, todayStart, now);
     const since=n.createdAt?sumTxSet(set, n.createdAt, now):null;
     const region=regionOfAddr(n.address);
-    const l1=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(n.address, noteOf, referrerOfLive):null;
+    const l1=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(n.address, noteOfH, referrerOfLive):null;
     const l1Name=l1?(typeof noteBaseName==='function'?noteBaseName(l1.note):l1.note):'';
     return {...n, found:!!r, personalUsdt, teamUsdt, selfTeam, wdCum, pendingUsdt, pendingTp, tpCum, teamCount, bound, selfTeamRegs:(bound?1:0)+teamCount, day, since, region, l1Name, l1Self:!!(l1&&l1.address===n.address), personalNodeUsdt:r?.personalNodeUsdt||0, teamNodeUsdt:r?.teamNodeUsdt||0, personalNodeCount:r?.personalNodeCount, selfNodeCount:r?.selfNodeCount, teamNodeCount:r?.teamNodeCount, umbrellaNodeCount:r?.umbrellaNodeCount};
   });
   const by=new Map(rows.map(r=>[r.address,r]));
   const notedSet=new Set(by.keys());
   const rnd=(n,d=6)=>+(Number(n)||0).toFixed(d);
+  const l1Set=new Set(rows.filter(x=>isFirstLevelLabel(x.note)).map(x=>x.address));
   for(const r of rows){
     const ch=maximalNotedOf(r.address, notedSet, kids);
+    // 「全部」页：一级的「今日认购 / 股东 · 去重」包含它下面的二级 / 三级，只扣掉嵌套在下面的其他一级。
+    const chDay=(DS==='all'&&l1Set.has(r.address))?maximalNotedOf(r.address, l1Set, kids):ch;
     r.notedChildren=ch.map(a=>({address:a, note:by.get(a)?.note||''}));
     const sub=(pick,d=6)=>rnd(pick(r)-ch.reduce((s,a)=>s+pick(by.get(a)||{}),0),d);
     r.indepUsdt=sub(x=>x.selfTeam||0);
@@ -1644,8 +2019,8 @@ function trackedRows(){
       wd:sub(x=>x.day?.wd||0),
       tp:sub(x=>x.day?.tp||0),
       binds:(r.day?.binds||0)-ch.reduce((s,a)=>s+(by.get(a)?.day?.binds||0),0),
-      sub:sub(x=>x.day?.sub||0),
-      nodeN:(r.day?.nodeN||0)-ch.reduce((s,a)=>s+(by.get(a)?.day?.nodeN||0),0)
+      sub:rnd((r.day?.sub||0)-chDay.reduce((s,a)=>s+(by.get(a)?.day?.sub||0),0)),
+      nodeN:(r.day?.nodeN||0)-chDay.reduce((s,a)=>s+(by.get(a)?.day?.nodeN||0),0)
     };
   }
   const shown=rows.filter(x=>!q || x.note.toLowerCase().includes(q) || x.address.includes(q) || (x.region||'').toLowerCase().includes(q) || (x.l1Name||'').toLowerCase().includes(q));
@@ -1710,17 +2085,17 @@ function sortNotedTree(rows, ref){
 function deductedNote(x){
   const ch=x.notedChildren||[];
   if(!ch.length) return '下层无重点地址，大区为 0，小区等于伞下（不含本人个人）';
-  return '大区 = '+ch.map(c=>c.note||c.address.slice(0,10)).join('、')+' 的个人+伞下；小区 = 伞下 − 大区';
+  return '大区 = '+ch.map(c=>c.note?noteShown(c.address,c.note):c.address.slice(0,10)).join('、')+' 的个人+伞下；小区 = 伞下 − 大区';
 }
 // ---- 「全部」页专用：团队流水 →「全部一级（分别统计）」。每笔交易只归到离它最近的一级地址（本人是一级就归本人），
 // 二级/三级算进所属一级，一级下面嵌套的另一个一级单独计算，各行相加 = 合计，不重复。
-// 认购 = 10/50/100 档；1000U 股东 = 绑定合约 1000U 入金笔数。 ----
+// 认购 = 10/50/100 档；1000U 股东 = 购买股东（1000U）笔数。 ----
 const TEAM_L1='__L1__';
 function l1RangeStats(from, to){
   const cache=new Map();
-  const l1Of=a=>{ if(cache.has(a)) return cache.get(a); const r=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(a, noteOf, referrerOfLive):null; cache.set(a,r); return r; };
+  const l1Of=a=>{ if(cache.has(a)) return cache.get(a); const r=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(a, noteOfH, referrerOfLive):null; cache.set(a,r); return r; };
   const by=new Map();
-  const blank=()=>({sub:0,subN:0,node:0,nodeN:0,wd:0,tp:0,binds:0});
+  const blank=()=>({sub:0,subN:0,node:0,nodeN:0,wd:0,wdN:0,tp:0,tpN:0,binds:0});
   const none=blank(), tot=blank();
   for(const t of (DB.tx||[])){
     if(t.time<from||t.time>=to) continue;
@@ -1732,8 +2107,8 @@ function l1RangeStats(from, to){
     for(const y of [x,tot]){
       if(t.type==='subscribe'){ y.sub+=v; y.subN++; }
       else if(t.type==='node'){ y.node+=v; y.nodeN++; }
-      else if(t.type==='usdt_out') y.wd+=v;
-      else if(t.type==='tp_out') y.tp+=v;
+      else if(t.type==='usdt_out'){ y.wd+=v; y.wdN++; }
+      else if(t.type==='tp_out'){ y.tp+=v; y.tpN++; }
       else y.binds++;
     }
   }
@@ -1748,14 +2123,14 @@ function renderTeamL1(box, s, e, from, to){
   const nm=x=>esc(typeof noteBaseName==='function'?noteBaseName(x.note):x.note);
   TEAM={mode:'l1', name:'全部一级', s, e, R};
   const T=R.tot;
-  const tr=(name,x,cls='')=>`<tr class="${cls}"><td class="nm">${name}</td><td class="num">${f(x.sub)}<div class="mut">${f(x.subN,0)} 笔</div></td><td class="num"><b>${x.nodeN?'+':''}${f(x.nodeN,0)}</b> 个<div class="mut">${f(x.node)} U</div></td><td class="num">${f(x.sub+x.node)}</td><td class="num">${f(x.wd)}</td><td class="num">${f(x.binds,0)}</td></tr>`;
+  const tr=(name,x,cls='')=>`<tr class="${cls}"><td class="nm">${name}</td><td class="num">${f(x.sub)}<div class="mut">${f(x.subN,0)} 笔</div></td><td class="num"><b>${x.nodeN?'+':''}${f(x.nodeN,0)}</b> 个<div class="mut">${f(x.node)} U</div></td><td class="num">${f(x.sub+x.node)}</td><td class="num">${f(x.wd)}<div class="mut">${f(x.wdN,0)} 笔</div></td><td class="num">${f(x.tp,4)}<div class="mut">${f(x.tpN,0)} 笔</div></td><td class="num">${f(x.binds,0)}</td></tr>`;
   box.innerHTML=`<div class="cards" style="margin-top:8px">
-      <div class="card card-hl"><div class="mut">${esc(s)}${e&&e!==s?' 至 '+esc(e):''} 新增（各一级去重合计）${cut?' · 截至 '+TBJ(cut).slice(5,16):''}</div><div class="subnode big"><div><span class="mut">新增认购</span><b>${f(T.sub)}</b><span class="u">U</span></div><div><span class="mut">新增1000U股东</span><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">入金合计 ${f(T.sub+T.node)} U（认购 ${f(T.subN,0)} 笔 + 1000U ${f(T.node)} U）</div></div>
-      <div class="card"><div class="mut">USDT 提现合计</div><div class="v">${f(T.wd)}</div></div>
-      <div class="card"><div class="mut">TP 到账</div><div class="v">${f(T.tp,4)}</div><div class="s">新注册 ${f(T.binds,0)}</div></div>
+      <div class="card card-hl"><div class="mut">${esc(s)}${e&&e!==s?' 至 '+esc(e):''} 新增（各一级去重合计）${cut?' · 截至 '+TBJ(cut).slice(5,16):''}</div><div class="subnode big"><div><span class="mut">新增认购</span><b>${f(T.sub)}</b><span class="u">U</span></div><div><span class="mut">新增股东</span><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">入金合计 ${f(T.sub+T.node)} U（认购 ${f(T.subN,0)} 笔 + 1000U ${f(T.node)} U）</div></div>
+      <div class="card"><div class="mut">已领 U</div><div class="v">${f(T.wd)}</div><div class="s">${f(T.wdN,0)} 笔${(w=>w?'<br>'+wdLine(w):'')(wdSum([...byA.keys()], from, to))}</div></div>
+      <div class="card"><div class="mut">已领 TP</div><div class="v">${f(T.tp,4)}</div><div class="s">${f(T.tpN,0)} 笔 · 新注册 ${f(T.binds,0)}${(w=>w?'<br>'+tpLine(w):'')(tpSum([...byA.keys()], from, to))}</div></div>
     </div>
     <div class="note" style="margin-top:8px">每笔交易只算给离它最近的一级地址（本人是一级就算本人）；二级/三级算进所属一级；一级下面另有一级时各算各的，所以各行相加 = 合计。要看某个一级的成员和明细，在下拉框里选那个一级；勾选「含下级备注团队」会把它下面的二级/三级连同嵌套的其他一级一起算进去。</div>
-    <div class="tw"><table class="tracked"><thead><tr><th class="nm">一级</th><th>新增认购<div class="mut">USDT</div></th><th>新增1000U股东</th><th>入金合计<div class="mut">认购 + 1000U</div></th><th>USDT提现</th><th>新注册</th></tr></thead><tbody>
+    <div class="tw"><table class="tracked"><thead><tr><th class="nm">一级</th><th>新增认购<div class="mut">USDT</div></th><th>新增股东</th><th>入金合计<div class="mut">认购 + 1000U</div></th><th>已领 U</th><th>已领 TP</th><th>新注册</th></tr></thead><tbody>
     ${R.rows.map(x=>tr(`${nm(x)}<div class="addr">${AL(x.address)}</div>`,x)).join('')}
     ${(R.none.sub||R.none.node||R.none.binds||R.none.wd)?tr('<span class="mut">未归属任何一级</span>',R.none):''}
     ${tr('<b>合计</b>',T,'sum')}
@@ -1763,15 +2138,28 @@ function renderTeamL1(box, s, e, from, to){
 }
 function exportTeamL1Csv(){
   const {rows, none, tot}=TEAM.R;
-  const cols=[['name','一级'],['address','地址'],['sub','新增认购USDT'],['subN','认购笔数'],['nodeN','新增1000U股东(个)'],['node','1000U入金USDT'],['dep','入金合计'],['wd','USDT提现'],['tp','TP到账'],['binds','新注册']];
-  const out=r=>({name:r.name, address:r.address||'', sub:r.sub, subN:r.subN, nodeN:r.nodeN, node:r.node, dep:+(r.sub+r.node).toFixed(6), wd:r.wd, tp:r.tp, binds:r.binds});
+  const cols=[['name','一级'],['address','地址'],['sub','新增认购USDT'],['subN','认购笔数'],['nodeN','新增股东(个)'],['node','购买股东USDT'],['dep','入金合计'],['wd','已领U'],['wdN','已领U笔数'],['tp','已领TP'],['tpN','已领TP笔数'],['binds','新注册']];
+  const out=r=>({name:r.name, address:r.address||'', sub:r.sub, subN:r.subN, nodeN:r.nodeN, node:r.node, dep:+(r.sub+r.node).toFixed(6), wd:r.wd, wdN:r.wdN, tp:r.tp, tpN:r.tpN, binds:r.binds});
   const list=[...rows.map(r=>out({...r,name:(typeof noteBaseName==='function'?noteBaseName(r.note):r.note)})), out({...none,name:'未归属任何一级'}), out({...tot,name:'合计'})];
   dl(`团队流水_全部一级_${TEAM.s}_${TEAM.e}.csv`, toCsv(cols, list), 'text/csv;charset=utf-8');
 }
-function renderTracked(){
-  if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
+function trackedShowLower(){
+  if(DS!=='all') return true;
+  const el=document.getElementById('trackedShowLower');
+  if(el&&!el.dataset.init){ el.dataset.init='1'; try{ el.checked=localStorage.getItem('tp_tracked_lower')==='1'; }catch(e){} }
+  return !!(el&&el.checked);
+}
+function trackedVisibleRows(){
   const rows=trackedRows();
-  document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`;
+  if(trackedShowLower()) return rows;
+  return rows.filter(x=>isFirstLevelLabel(x.note));
+}
+function renderTracked(){
+  { const w=document.getElementById('trackedLowerWrap'); if(w) w.style.display=DS==='all'?'':'none'; }
+  if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
+  const rows=trackedVisibleRows();
+  const hiddenN=DS==='all'&&!trackedShowLower()?trackedRows().length-rows.length:0;
+  document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`+(hiddenN?`（另有二级/三级 ${hiddenN} 个已隐藏）`:'');
   renderTeam();
   const box=document.getElementById('trackedList');
   if(!rows.length){
@@ -1782,35 +2170,45 @@ function renderTracked(){
   const lastFrozen=(SNAPIDX||[]).map(d=>d.date).filter(Boolean).sort().at(-1);
   const period=`累计截至北京时间 ${cut?TBJ(cut):'—'}；已定格至 ${lastFrozen||'—'}。「今日」为北京时间当日 00:00 起（尚未定格）。`;
   const segClass=n=>n==='TP团队'?'seg-tp':n==='Moore团队'?'seg-moore':n==='公司账号'?'seg-company':'';
-  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th><th>自备注起新增</th><th>待领取</th></tr></thead>';
+  const AL1=DS==='all';
+  const head='<thead><tr><th class="nm">名字</th><th>个人<div class="mut">累计</div></th><th>伞下<div class="mut">累计</div></th><th>大区业绩<div class="mut">下级重点</div></th><th>小区业绩<div class="mut">去重</div></th><th>今日新增<div class="mut">未定格</div></th>'+(AL1?'<th>今日认购 / 股东<div class="mut">伞下 · 去重</div></th>':'')+(AL1?'':'<th>自备注起新增</th>')+'<th>待领取</th></tr></thead>';
   const body=rows.map(x=>{
     const lv=(x.treeDepth||0)+1;
     const l1=x.l1Name?`<span class="seg ${x.l1Self?'seg-tp':''}" title="一级大区">${esc(x.l1Name)}${x.l1Self?'（本地址）':''}</span>`:'<span class="mut">未归属大区</span>';
+    const ci=chainInfo(x.address,x.note);
+    const nameCell=ci
+      ? `<span class="who who2"><span class="who-name" title="${esc(x.note)}">${esc(ci.name)}</span><span class="lvb lv${ci.level}">${ci.levelLabel}</span><span class="edit" onclick="editNote('${x.address}')" title="修改备注">✎</span></span>${ci.chain.length?`<span class="chain" title="上级（按推荐关系自动标出）">${ci.chain.map(esc).join(' › ')}</span>`:''}`
+      : `<span class="who">${esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.note):x.note)} ${l1} <span class="edit" onclick="editNote('${x.address}')">✎</span></span>`;
     return `<tr>
-      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta"><span class="who">${esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.note):x.note)} ${l1} <span class="edit" onclick="editNote('${x.address}')">✎</span></span>${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
+      <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta">${nameCell}${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
       <td class="num">${f(x.personalUsdt)}</td>
-      <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">1000U节点 ${f(umbrellaNodeN(x),0)}（本人 ${f(selfNodeN(x),0)}）</div></td>
+      <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">股东 ${f(umbrellaNodeN(x),0)} 个（本人 ${f(selfNodeN(x),0)}）</div></td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}</td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
-      <td class="num">${x.since?f(x.since.usdt):'—'}</td>
+      ${AL1?`<td class="num">${f(x.day.sub)} U · ${f(x.day.nodeN,0)} 个<div class="mut">去重 ${f(x.indepDay.sub)} U · ${f(x.indepDay.nodeN,0)} 个</div></td>`:''}
+      ${AL1?'':`<td class="num">${x.since?f(x.since.usdt):'—'}</td>`}
       <td class="num">${f(x.pendingUsdt)} U</td>
     </tr>`;
   }).join('');
   box.innerHTML=`<div class="note" style="margin:0 0 8px">${esc(period)}</div><div class="tracked-wrap"><table class="tracked">${head}<tbody>${body}</tbody></table></div>`;
 }
 function trackedExportRows(){
-  return trackedRows().map(r=>({
+  return trackedVisibleRows().map(r=>({
     note:r.note, address:r.address, l1Name:r.l1Name||'',
     personalUsdt:r.personalUsdt, teamUsdt:r.teamUsdt, daquUsdt:r.daquUsdt, xiaoquUsdt:r.xiaoquUsdt, teamCount:r.teamCount, umbrellaNodeCount:umbrellaNodeN(r), personalNodeCount:selfNodeN(r), teamNodeCount:teamNodeN(r),
     'day.usdt':r.day.usdt, 'day.binds':r.day.binds,
+    'day.sub':r.day.sub, 'day.nodeN':r.day.nodeN, 'indepDay.sub':r.indepDay.sub, 'indepDay.nodeN':r.indepDay.nodeN,
     wdCum:r.wdCum, 'day.wd':r.day.wd,
     pendingUsdt:r.pendingUsdt, pendingTp:r.pendingTp,
     'since.usdt':r.since?r.since.usdt:'',
     createdAt:r.createdAt?TBJ(r.createdAt):''
   }));
 }
-const trackedExportCols=()=>TRACKED_EXPORT_COLS;
+const TRACKED_EXPORT_COLS_ALL_EXTRA=[['day.sub','今日新增认购(伞下)'],['day.nodeN','今日新增股东(伞下,个)'],['indepDay.sub','今日新增认购(去重)'],['indepDay.nodeN','今日新增股东(去重,个)']];
+const trackedExportCols=()=>{ if(DS!=='all') return TRACKED_EXPORT_COLS;
+  // 「全部」页不按备注时间算任何数字，去掉「自备注起新增」。
+  const base=TRACKED_EXPORT_COLS.filter(c=>!/^since\./.test(c[0])); const i=base.findIndex(c=>c[0]==='day.binds')+1; return [...base.slice(0,i),...TRACKED_EXPORT_COLS_ALL_EXTRA,...base.slice(i)]; };
 const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计提现'],['day.wd','今日提现'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
 function exportTrackedCsv(){
   const cols=trackedExportCols();
@@ -1904,6 +2302,19 @@ function exportSnapL2(){
 
 
 init();
+</script>
+<script>
+// 测试版标识：只在非正式域名（如 test.tp-dashboard-aeg.pages.dev）显示，正式站 tp-dashboard-aeg.pages.dev 不显示。
+(function(){
+  var h=location.hostname;
+  if(h==='tp-dashboard-aeg.pages.dev'||h==='localhost'||h==='127.0.0.1') return;
+  document.title='【测试版】'+document.title;
+  var b=document.createElement('div');
+  b.id='testBanner';
+  b.textContent='⚠ 测试版本（'+h+'）· 仅供预览确认，数字与正式站同源；正式站：tp-dashboard-aeg.pages.dev';
+  b.style.cssText='position:sticky;top:0;z-index:9999;background:#c0392b;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:14px;letter-spacing:1px';
+  document.body.insertBefore(b,document.body.firstChild);
+})();
 </script>
 </body>
 </html>

@@ -36,6 +36,10 @@ jobs:
       RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
       BSC_RPC_V2: "https://1rpc.io/bnb,https://bsc-dataseed.bnbchain.org"
       CI: "true"
+      # 预览：在非 main 分支上手动运行时，部署到 Pages 测试别名 test（https://test.tp-dashboard-aeg.pages.dev，页面顶部显示「测试版本」横幅），
+      # 不写回索引缓存/产物，不触发结算锁定，正式站不受影响。main 上一切照旧。
+      PAGES_BRANCH: ${{ github.ref_name == 'main' && 'main' || 'test' }}
+      TP_SETTLE_TICK: ${{ github.ref_name == 'main' && '1' || '0' }}
     steps:
       - name: Check out the repo
         uses: actions/checkout@v4
@@ -106,7 +110,7 @@ jobs:
         run: |
           set -euo pipefail
           args=()
-          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.force_deploy }}" = "true" ]; then
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.force_deploy }}" = "true" ] || [ "$PAGES_BRANCH" != "main" ]; then
             args+=(--force)
           fi
           # Line-buffer stdout/stderr. Pending scans print with \r, which stays
@@ -115,18 +119,18 @@ jobs:
 
       - name: Stage index state
         id: state
-        if: always()
+        if: always() && github.ref_name == 'main'
         run: bash scripts/index-state.sh stage
 
       - name: Save index cache
-        if: always() && steps.state.outputs.ready == 'true'
+        if: always() && steps.state.outputs.ready == 'true' && github.ref_name == 'main'
         uses: actions/cache/save@v4
         with:
           path: index-state
           key: ${{ steps.index-cache.outputs.cache-primary-key }}
 
       - name: Upload index artifact
-        if: always() && steps.state.outputs.ready == 'true'
+        if: always() && steps.state.outputs.ready == 'true' && github.ref_name == 'main'
         uses: actions/upload-artifact@v4
         with:
           name: tp-index-state
@@ -136,7 +140,7 @@ jobs:
           include-hidden-files: false
 
       - name: Prune old index artifacts
-        if: always() && steps.state.outputs.ready == 'true'
+        if: always() && steps.state.outputs.ready == 'true' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/index-state.sh prune

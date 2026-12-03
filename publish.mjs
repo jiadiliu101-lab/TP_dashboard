@@ -265,7 +265,8 @@ export function deployPages(message) {
     const r = spawnSync('npx', [
       'wrangler', 'pages', 'deploy',
       '--project-name', PROJECT,
-      '--branch', 'main',
+      // 预览：非 main 分支的手动运行部署到 Pages 预览别名（PAGES_BRANCH=test → test.tp-dashboard-aeg.pages.dev），不动正式站。
+      '--branch', process.env.PAGES_BRANCH || 'main',
       '--commit-dirty=true',
       '--commit-message', message || 'tp snapshot update',
     ], {

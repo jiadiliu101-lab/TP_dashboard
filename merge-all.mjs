@@ -197,7 +197,12 @@ export function mergeDbs(oldDb, newDb) {
     todayBeijing.pendingStartBlock = to.pendingStartBlock;
   }
 
-  const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, buyOrders, tx,
+  // 推荐奖励逐笔记录（ReferralReward 事件）：新合约里迁移导入认购带出的奖励是旧合约的副本，去掉。
+  const refRewards = [
+    ...(oldDb.refRewards || []).map(r => ({...r, cs: 'old'})),
+    ...(newDb.refRewards || []).filter(r => !r.migrated).map(r => ({...r, cs: 'new'})),
+  ].sort((a, b) => b.block - a.block || b.logIndex - a.logIndex);
+  const out = {generatedAt: Math.floor(Date.now() / 1000), summary, contracts: {old: oldDb.contracts, new: newDb.contracts}, rows, children, buyOrders, tx, refRewards,
     daily: bucket(dayBJ), hourly: bucket(hourBJ), todayBeijing, dailyBeijing: bucket(dayBJ)};
   attachRegions(out);
   return out;
@@ -268,11 +273,11 @@ function writeSnapshots(db, v2Dir, outDir) {
     cfg ??= loadRegionConfig();
     const stats = regionsForSnapshot(snap, cfg);
     fs.writeFileSync(path.join(outDir, `${d.date}.regions.json`), JSON.stringify({date: snap.date, cutLabel: snap.cutLabel, lastBlock: snap.lastBlock, lastTime: snap.lastTime, frozenAt: snap.frozenAt, timezone: 'UTC+8', ...stats}));
-    const dayHead = ['地址', '上级', '当日是否新注册', '当日个人业绩USDT', '当日认购USDT', '当日绑定合约入金USDT', '当日提现USDT', '当日TP到账', '切日累计个人业绩', '切日累计提现', '切日累计TP', '切日伞下人数', '切日伞下业绩'];
+    const dayHead = ['地址', '上级', '当日是否新注册', '当日个人业绩USDT', '当日认购USDT', '当日购买股东USDT', '当日提现USDT', '当日TP到账', '切日累计个人业绩', '切日累计提现', '切日累计TP', '切日伞下人数', '切日伞下业绩'];
     const dayAoa = [dayHead, ...snap.dayRows.map(r => [r.address, r.referrer || '', r.bind ? '是' : '', r.personalUsdt, r.personalSubUsdt, r.personalNodeUsdt, r.personalWithdraw, r.tpReceived, r.cumPersonalUsdt, r.cumPersonalWithdraw, r.cumTpReceived, r.teamCount, r.teamUsdt])];
     fs.writeFileSync(path.join(outDir, `${d.date}.csv`), csvAoa(dayAoa));
     const wb = XLSX.utils.book_new();
-    const pairs = [['总业绩USDT', 'totalUsdt'], ['认购USDT', 'subUsdt'], ['认购笔数', 'subCount'], ['绑定合约入金USDT', 'nodeUsdt'], ['绑定合约入金笔数', 'nodeCount'], ['新增注册', 'binds'], ['USDT提现', 'usdtOut'], ['TP到账', 'tpOut'], ['转入基金会USDT', 'foundationUsdt'], ['USDT待领取', 'pendingUsdt'], ['TP待领取', 'pendingTp']];
+    const pairs = [['总业绩USDT', 'totalUsdt'], ['认购USDT', 'subUsdt'], ['认购笔数', 'subCount'], ['购买股东USDT', 'nodeUsdt'], ['购买股东笔数', 'nodeCount'], ['新增注册', 'binds'], ['USDT提现', 'usdtOut'], ['TP到账', 'tpOut'], ['转入基金会USDT', 'foundationUsdt'], ['USDT待领取', 'pendingUsdt'], ['TP待领取', 'pendingTp']];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算'], ['指标', '当日（' + snap.date + ' 北京时间 00:00–24:00）', '切日累计'], ...pairs.map(([n, k]) => [n, snap.day[k], snap.cumulative[k]]), ['切日最后区块', snap.lastBlock], ['切日最后时间(北京)', fmtBJ(snap.lastTime)]]), '当日汇总');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dayAoa), '当日地址');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txAoa(snap.tx)), '当日交易');
@@ -341,7 +346,7 @@ export function writeBotFiles(db, dir, snapDir) {
     const R = db.regions;
     const slimSeg = s => ({id: s.id, name: s.name, startId: s.startId, endId: s.endId, rows: s.rows, live: s.live, period: s.period});
     fs.writeFileSync(path.join(dir, 'regions.json'), JSON.stringify({
-      generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.rootLive,
+      generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.rootLive, rootRow: R.rootRow,
       segments: (R.segments || []).map(slimSeg), listed: R.listed, listedPeriod: R.listedPeriod,
       checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity,
       outside: R.outside, outsideSum: R.outsideSum,
@@ -396,7 +401,7 @@ export function buildAllView({oldDbPath = OLD_DB, v2Dir = V2_SITE, outDir = OUT,
     fs.writeFileSync(path.join(tmp, 'summary.json'), JSON.stringify({...db.summary, generatedAt: db.generatedAt, todayBeijing: db.todayBeijing, contracts: db.contracts, regions: db.regions && {segments: (db.regions.segments || []).map(s => ({id: s.id, name: s.name, startId: s.startId, endId: s.endId, rows: s.rows, live: s.live, period: s.period})), rootLive: db.regions.rootLive, outsideSum: db.regions.outsideSum, checksum: db.regions.checksum}}, null, 2));
     if (db.regions) {
       const R = db.regions;
-      fs.writeFileSync(path.join(tmp, 'regions.json'), JSON.stringify({generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.root, rootLive: R.rootLive, segments: R.segments, listed: R.listed, listedPeriod: R.listedPeriod, outside: R.outside, outsideSum: R.outsideSum, outsidePeriod: R.outsidePeriod, checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity, rows: R.rows}));
+      fs.writeFileSync(path.join(tmp, 'regions.json'), JSON.stringify({generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.root, rootLive: R.rootLive, rootRow: R.rootRow, segments: R.segments, listed: R.listed, listedPeriod: R.listedPeriod, outside: R.outside, outsideSum: R.outsideSum, outsidePeriod: R.outsidePeriod, checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity, rows: R.rows}));
     }
     writeExports(db, path.join(tmp, 'exports'));
     const snaps = writeSnapshots(db, v2Real, path.join(tmp, 'snapshots'));

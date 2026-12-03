@@ -14,7 +14,7 @@ export async function processAll(){
 const raw=JSON.parse(fs.readFileSync('data/raw_logs.json'));const bt=JSON.parse(fs.readFileSync('data/block_times.json'));const st=JSON.parse(fs.readFileSync('data/state.json'));
 const nm=Object.fromEntries(Object.entries(C).map(([k,v])=>[v.toLowerCase(),k]));
 const A=t=>'0x'+t.slice(26);const W=l=>(l.data.slice(2).match(/.{64}/g)||[]).map(x=>BigInt('0x'+x));const U=x=>Number(x)/1e18;
-const tx=[];const users={};const ref={};const bindIdx={};
+const tx=[];const refRewards=[];const users={};const ref={};const bindIdx={};
 const u=a=>users[a]??={address:a,referrer:null,bindTime:null,subUsdt:0,subCount:0,nodeUsdt:0,nodeCount:0,refRewardAccrued:0,usdtWithdrawn:0,tpReceived:0,tpWithdrawn:0,qualified:false};
 // BIND NODE_A word0 may be 1000/1.01 (990.099); use the USDT actually paid into BIND in that tx.
 const bindInByTx=bindInflowByTx(raw,C);
@@ -26,7 +26,7 @@ for(const l of raw){
   else if(c==='BUY'&&t0===ORDER_CANCELLED){const w=W(l);if(w.length>=3)tx.push({...base,type:'buy_order_cancel',typeCn:'求购订单取消',orderId:w[0].toString(),refundUsdt:U(w[1]),byAdmin:w[2]!==0n,from:'BUY'});}
   else if(c==='BIND'&&t0===EV.BOUND){const user=A(l.topics[1]),r=A(l.topics[2]);const x=u(user);x.referrer=r;x.bindTime=ts;u(r);ref[user]=r;tx.push({...base,type:'bind',typeCn:'绑定注册',address:user,counterparty:r,amount:0,token:''});}
   else if(c==='SUB'&&t0===EV.SUBSCRIBED){const user=A(l.topics[1]);const w=W(l);const amt=U(w[2]);const x=u(user);x.subUsdt+=amt;x.subCount++;tx.push({...base,type:'subscribe',typeCn:'认购入金',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});}
-  else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);u(r).refRewardAccrued+=U(W(l)[1]);}
+  else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);const w=W(l);u(r).refRewardAccrued+=U(w[1]);refRewards.push({time:ts,block:l.blockNumber,tx:l.transactionHash,logIndex:l.logIndex,referrer:r,user:A(l.topics[1]),level:Number(w[0]),amount:U(w[1])});}
   else if(c==='SUB'&&t0===EV.QUALIFIED){u(A(l.topics[1])).qualified=true;}
   else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const ev=U(W(l)[0]);const amt=nodePaidAmount(ev,bindInByTx[l.transactionHash]);const xu=u(user);xu.nodeUsdt+=amt;xu.nodeCount++;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT',...(amt!==ev?{eventValue:ev}:{}) });}
   else if(t0===T&&(c==='TP'||c==='USDT')){
@@ -150,7 +150,7 @@ if(summary.pendingUsdtStart!=null){
 for(const k in todayBeijing)if(typeof todayBeijing[k]==='number'&&!Number.isInteger(todayBeijing[k]))todayBeijing[k]=+todayBeijing[k].toFixed(6);
 const dailyBJ={};for(const t of tx){const k=bjDate(t.time);const d=dailyBJ[k]??={period:k,subUsdt:0,subCount:0,nodeUsdt:0,binds:0,tpOut:0,usdtOut:0,foundationUsdt:0};
   if(t.type==='subscribe'){d.subUsdt+=t.amount;d.subCount++}if(t.type==='node')d.nodeUsdt+=t.amount;if(t.type==='bind')d.binds++;if(t.type==='tp_out')d.tpOut+=t.amount;if(t.type==='usdt_out')d.usdtOut+=t.amount;if(t.type==='foundation'&&t.token==='USDT')d.foundationUsdt+=t.amount;}
-const out={generatedAt:Math.floor(Date.now()/1000),summary,contracts:C,rows,children,buyOrders:buyOrders.sort((a,b)=>b.createdBlock-a.createdBlock),tx:tx.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),daily:Object.values(daily).sort((a,b)=>a.period<b.period?-1:1),hourly:Object.values(hourly).sort((a,b)=>a.period<b.period?-1:1),todayBeijing,dailyBeijing:Object.values(dailyBJ).sort((a,b)=>a.period<b.period?-1:1)};
+const out={generatedAt:Math.floor(Date.now()/1000),summary,contracts:C,rows,children,refRewards:refRewards.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),buyOrders:buyOrders.sort((a,b)=>b.createdBlock-a.createdBlock),tx:tx.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),daily:Object.values(daily).sort((a,b)=>a.period<b.period?-1:1),hourly:Object.values(hourly).sort((a,b)=>a.period<b.period?-1:1),todayBeijing,dailyBeijing:Object.values(dailyBJ).sort((a,b)=>a.period<b.period?-1:1)};
 attachRegions(out);
 fs.writeFileSync('data/db.json',JSON.stringify(out));return out;}
 if(import.meta.url===`file://${process.argv[1]}`){const o=await processAll();console.log(o.summary,o.rows.slice(0,5));}

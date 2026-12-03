@@ -75,6 +75,9 @@ function metricsOf(row) {
     selfTeamSubUsdt: (row.personalSubUsdt || 0) + (row.teamSubUsdt || 0),
     selfTeamNodeUsdt: (row.personalNodeUsdt || 0) + (row.teamNodeUsdt || 0),
     selfTeamNodeCount: (row.personalNodeCount ?? row.selfNodeCount ?? 0) + (row.teamNodeCount || 0),
+    personalSubUsdt: row.personalSubUsdt || 0,
+    personalNodeUsdt: row.personalNodeUsdt || 0,
+    personalNodeCount: row.personalNodeCount ?? row.selfNodeCount ?? 0,
     personalPendingUsdtStart: row.personalPendingUsdtStart ?? null,
     personalPendingTpStart: row.personalPendingTpStart ?? null,
   };
@@ -207,14 +210,12 @@ export function computeRegionStats({rows, children, list, segments, root, period
   }
   const pmemo = {};
 
-  const regionRows = list.map((item, i) => {
+  const buildRow = (item, next, asg) => {
     const lc = LC(item.address);
     const m = metricsOf(byA.get(lc));
-    const next = list[i + 1];
     const nextLc = next ? LC(next.address) : null;
     const nextUnder = !nextLc || isAncestor(lc, nextLc, byA);
     const nxt = (nextLc && nextUnder) ? metricsOf(byA.get(nextLc)) : emptyMetrics();
-    const asg = assigned[i];
     const row = {
       id: item.id,
       address: item.address,
@@ -231,6 +232,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
       teamUsdt: num(m.teamUsdt),
       selfTeamUsdt: num(m.selfTeamUsdt),
       teamCount: m.teamCount,
+      personalSubUsdt: num(m.personalSubUsdt),
+      personalNodeUsdt: num(m.personalNodeUsdt),
+      personalNodeCount: m.personalNodeCount,
       personalWithdraw: num(m.personalWithdraw),
       teamWithdraw: num(m.teamWithdraw),
       tpReceived: num(m.tpReceived, 6),
@@ -265,6 +269,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
       const nPendT = (np.pendingTp || 0) + (np.teamPendingTp || 0);
       row.period = {
         personalUsdt: num(p.personalUsdt),
+        personalSubUsdt: num(p.subUsdt || 0),
+        personalNodeUsdt: num(p.nodeUsdt || 0),
+        personalNodeCount: p.nodeCount || 0,
         teamUsdt: num(p.teamUsdt),
         selfTeamUsdt: num(p.personalUsdt + p.teamUsdt),
         personalWithdraw: num(p.personalWithdraw),
@@ -293,7 +300,10 @@ export function computeRegionStats({rows, children, list, segments, root, period
       };
     }
     return row;
-  });
+  };
+  const regionRows = list.map((item, i) => buildRow(item, list[i + 1], assigned[i]));
+  // 根地址也按同样口径给一行（只用于观察，不计入名单合计）：小区 = 伞下 − 第一个名单地址的个人+伞下。
+  const rootRowFull = (root && list.length) ? buildRow({id: 0, address: root, label: '根地址', referrer: ''}, list[0], {segmentId: 'root', segmentName: '根地址'}) : null;
 
   function sumRows(rs, period = false) {
     const src = period ? rs.map(r => r.period || {}) : rs;
@@ -570,6 +580,7 @@ export function computeRegionStats({rows, children, list, segments, root, period
       }} : {}),
     },
     rows: regionRows,
+    rootRow: rootRowFull,
     segments: segmentStats,
     listed,
     listedPeriod,
@@ -649,12 +660,12 @@ export const REGION_PERIOD_COLS = [
 export const REGION_SUBNODE_COLS = [
   ['indepSubUsdt', '独立认购USDT'],
   ['indepNodeCount', '独立1000U股东(个)'],
-  ['indepNodeUsdt', '独立1000U入金USDT'],
+  ['indepNodeUsdt', '独立购买股东USDT'],
 ];
 export const REGION_PERIOD_SUBNODE_COLS = [
   ['indepSubUsdt', '当日新增认购USDT(去重)'],
   ['indepNodeCount', '当日新增1000U股东(去重,个)'],
-  ['indepNodeUsdt', '当日新增1000U入金USDT(去重)'],
+  ['indepNodeUsdt', '当日新增购买股东USDT(去重)'],
 ];
 
 export function regionAoa(rows, {period = false, notes = {}, subNode = false} = {}) {
@@ -681,7 +692,7 @@ export function regionAoa(rows, {period = false, notes = {}, subNode = false} = 
 }
 
 export function segmentAoa(segments, {period = false, subNode = false} = {}) {
-  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', ...(subNode ? [period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增1000U股东(个)' : '独立1000U股东(个)', period ? '当日新增1000U入金USDT' : '独立1000U入金USDT'] : [])];
+  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', ...(subNode ? [period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增1000U股东(个)' : '独立1000U股东(个)', period ? '当日新增购买股东USDT' : '独立购买股东USDT'] : [])];
   return [head, ...segments.map(s => {
     const x = period ? (s.period || {}) : (s.live || s);
     return [s.name, s.startId, s.endId, s.rows, x.indepUsdt, x.indepRegs, x.indepWithdraw, x.indepTp, x.indepPendingUsdt, x.indepPendingTp, x.equalsFirstSelfTeam ? '是' : '否', ...(subNode ? [x.indepSubUsdt ?? '', x.indepNodeCount ?? '', x.indepNodeUsdt ?? ''] : [])];

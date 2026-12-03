@@ -15,7 +15,7 @@ export async function processAll(){
 const raw=JSON.parse(fs.readFileSync('data/raw_logs.json'));const bt=JSON.parse(fs.readFileSync('data/block_times.json'));const st=JSON.parse(fs.readFileSync('data/state.json'));
 const nm=Object.fromEntries(Object.entries(C).map(([k,v])=>[v.toLowerCase(),k]));
 const A=t=>'0x'+t.slice(26);const W=l=>(l.data.slice(2).match(/.{64}/g)||[]).map(x=>BigInt('0x'+x));const U=x=>Number(x)/1e18;
-const tx=[];const users={};const ref={};const bindIdx={};
+const tx=[];const refRewards=[];const users={};const ref={};const bindIdx={};
 const u=a=>users[a]??={address:a,referrer:null,bindTime:null,migratedBindTime:null,migratedSubUsdt:0,migratedSubCount:0,migratedNodeUsdt:0,subUsdt:0,subCount:0,nodeUsdt:0,nodeCount:0,refRewardAccrued:0,usdtWithdrawn:0,tpReceived:0,tpWithdrawn:0,qualified:false};
 // V2: a SUBSCRIBED/NODE_A log is real new money only if the same tx moved USDT into a project contract.
 const projSet=new Set(Object.entries(C).filter(([k])=>k!=='USDT').map(([,v])=>'0x'+v.slice(2).toLowerCase().padStart(64,'0')));
@@ -49,7 +49,7 @@ for(const l of raw){
   else if(c==='SUB'&&t0===EV.SUBSCRIBED){const user=A(l.topics[1]);const w=W(l);const amt=U(w[2]);const x=u(user);eventSubIdx.add(Number(w[0]));
     if(!inflowTx.has(l.transactionHash)){x.migratedSubUsdt+=amt;x.migratedSubCount++;MIG.subs++;MIG.subUsdt+=amt;tx.push({...base,type:'sub_migrated',typeCn:'迁移导入认购(非新入金)',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});continue;}
     x.subUsdt+=amt;x.subCount++;tx.push({...base,type:'subscribe',typeCn:'认购入金',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});}
-  else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);u(r).refRewardAccrued+=U(W(l)[1]);}
+  else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);const w=W(l);u(r).refRewardAccrued+=U(w[1]);refRewards.push({time:ts,block:l.blockNumber,tx:l.transactionHash,logIndex:l.logIndex,referrer:r,user:A(l.topics[1]),level:Number(w[0]),amount:U(w[1]),migrated:!inflowTx.has(l.transactionHash)});}
   else if(c==='SUB'&&t0===EV.QUALIFIED){u(A(l.topics[1])).qualified=true;}
   else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const ev=U(W(l)[0]);
     if(!inflowTx.has(l.transactionHash)){u(user).migratedNodeUsdt+=ev;MIG.nodes++;MIG.nodeUsdt+=ev;tx.push({...base,type:'node_migrated',typeCn:'迁移导入1000U节点(非新入金)',address:user,amount:ev,token:'USDT'});continue;}
@@ -184,7 +184,7 @@ if(summary.pendingUsdtStart!=null){
 for(const k in todayBeijing)if(typeof todayBeijing[k]==='number'&&!Number.isInteger(todayBeijing[k]))todayBeijing[k]=+todayBeijing[k].toFixed(6);
 const dailyBJ={};for(const t of tx){const k=bjDate(t.time);const d=dailyBJ[k]??={period:k,subUsdt:0,subCount:0,nodeUsdt:0,binds:0,tpOut:0,usdtOut:0,foundationUsdt:0};
   if(t.type==='subscribe'){d.subUsdt+=t.amount;d.subCount++}if(t.type==='node')d.nodeUsdt+=t.amount;if(t.type==='bind')d.binds++;if(t.type==='tp_out')d.tpOut+=t.amount;if(t.type==='usdt_out')d.usdtOut+=t.amount;if(t.type==='foundation'&&t.token==='USDT')d.foundationUsdt+=t.amount;}
-const out={generatedAt:Math.floor(Date.now()/1000),summary,contracts:C,rows,children,buyOrders:buyOrders.sort((a,b)=>b.createdBlock-a.createdBlock),tx:tx.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),daily:Object.values(daily).sort((a,b)=>a.period<b.period?-1:1),hourly:Object.values(hourly).sort((a,b)=>a.period<b.period?-1:1),todayBeijing,dailyBeijing:Object.values(dailyBJ).sort((a,b)=>a.period<b.period?-1:1)};
+const out={generatedAt:Math.floor(Date.now()/1000),summary,contracts:C,rows,children,refRewards:refRewards.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),buyOrders:buyOrders.sort((a,b)=>b.createdBlock-a.createdBlock),tx:tx.sort((a,b)=>b.block-a.block||b.logIndex-a.logIndex),daily:Object.values(daily).sort((a,b)=>a.period<b.period?-1:1),hourly:Object.values(hourly).sort((a,b)=>a.period<b.period?-1:1),todayBeijing,dailyBeijing:Object.values(dailyBJ).sort((a,b)=>a.period<b.period?-1:1)};
 attachRegions(out);
 fs.writeFileSync('data/db.json',JSON.stringify(out));return out;}
 if(import.meta.url===`file://${process.argv[1]}`){const o=await processAll();console.log(o.summary,o.rows.slice(0,5));}

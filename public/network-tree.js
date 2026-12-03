@@ -318,7 +318,9 @@
     if (!v) return '';
     return typeof v === 'string' ? v : (v.note || v.text || v.label || '');
   }
-  function displayNote(raw) {
+  function displayNote(raw, addr) {
+    // 「全部」页：带出按推荐关系自动识别的上级链（noteShown 在 index.html 里定义）。
+    if (addr && typeof g.noteShown === 'function') return g.noteShown(addr, raw);
     if (typeof g.formatNoteDisplay === 'function') return g.formatNoteDisplay(raw);
     return raw || '';
   }
@@ -497,7 +499,7 @@
     if (!path || !path.length) { el.innerHTML = ''; return; }
     el.innerHTML = '上级链（根 → 本地址，共 ' + path.length + ' 层）：' + path.map(function (a) {
       const n = noteText(a);
-      const label = n ? (displayNote(n) + ' ') : '';
+      const label = n ? (displayNote(n, a) + ' ') : '';
       return `<a href="#tree" data-act="goto" data-addr="${esc(a)}">${esc(label)}${esc(shortAddr(a))}</a>`;
     }).join(' <span class="mut">→</span> ');
   }
@@ -558,7 +560,7 @@
 
   function whoInner(addr) {
     const raw = noteText(addr);
-    const shown = raw ? displayNote(raw) : '';
+    const shown = raw ? displayNote(raw, addr) : '';
     const warn = raw ? warnText(addr, raw) : '';
     const who = shown ? `<span class="tree-name">${esc(shown)}</span>` : '<span class="tree-name mut">（无备注）</span>';
     const warnH = warn ? ` <span class="note-warn" title="${esc(warn)}">${esc(warn)}</span>` : '';
@@ -602,7 +604,7 @@
     const x = buildIdx();
     const items = addrs.map(function (a) {
       const raw = noteText(a) || (notes[a] && notes[a].note) || '';
-      return {a, label: displayNote(raw) || shortAddr(a), team: selfTeam((x && x.by.get(a)) || {})};
+      return {a, label: displayNote(raw, a) || shortAddr(a), team: selfTeam((x && x.by.get(a)) || {})};
     }).sort(function (p, q) { return q.team - p.team || p.a.localeCompare(q.a); });
     el.innerHTML = '<span class="mut">重点地址：</span>' + items.slice(0, 40).map(function (it) {
       return `<button type="button" class="btn tree-pin" data-act="goto" data-addr="${esc(it.a)}">${esc(it.label)}</button>`;
@@ -639,7 +641,7 @@
     }
     paintFocus(hits[0]);
     status(hits.length === 1
-      ? ('已定位 ' + shortAddr(hits[0]) + ' · 第 ' + trueLevel(hits[0]) + ' 层' + (noteText(hits[0]) ? ' · ' + displayNote(noteText(hits[0])) : ''))
+      ? ('已定位 ' + shortAddr(hits[0]) + ' · 第 ' + trueLevel(hits[0]) + ' 层' + (noteText(hits[0]) ? ' · ' + displayNote(noteText(hits[0]), hits[0]) : ''))
       : ('找到 ' + hits.length + ' 个匹配，已定位第一个 ' + shortAddr(hits[0])));
     return {hits, found: true};
   }
