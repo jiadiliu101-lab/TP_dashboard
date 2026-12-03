@@ -171,6 +171,9 @@ table.tracked .who2 .lvb,table.tracked .who2 .edit{flex:none}
 .lvb{font-size:11px;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--mut)}
 .lvb.lv1{color:var(--acc);border-color:var(--acc)}
 table.tracked .chain{display:block;font-size:12px;color:var(--mut);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-open{margin-left:8px;font-size:12px;color:var(--acc);cursor:pointer;white-space:nowrap;user-select:none}
+tr.st-bill td{font-size:12.5px;color:var(--mut)}tr.st-bill td.nm{padding-left:3.2em}
+tr.st-bill-note td{font-size:12px;font-style:italic}
 .nd-mask{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:10000;display:flex;align-items:center;justify-content:center}
 .nd-box{background:var(--card);color:inherit;border:1px solid var(--line);border-radius:10px;padding:16px;width:min(420px,92vw);box-shadow:0 10px 40px rgba(0,0,0,.4)}
 .nd-h{font-weight:700;margin-bottom:10px}
@@ -1387,7 +1390,10 @@ const SETTLE_REGION_CN={tp:'TP团队',moore:'Moore团队',company:'公司账号'
 function settleNameCell(r){
   const lv=(r.treeDepth||0)+1;
   const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
-  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(r.note||'')}${tag}</td>`;
+  const raw=noteOf(r.address)||r.note||'';
+  const ci=chainInfo(r.address, raw);
+  const warn=ci&&ci.level>=2?` <span class="note-warn">${esc(ci.warning||'未并入一级')}</span>`:'';
+  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, raw))}${tag}${warn}</td>`;
 }
 function settleGroups(rows){
   return SETTLE_REGION_ORDER.map(id=>{
@@ -1397,8 +1403,43 @@ function settleGroups(rows){
     return {id, name:SETTLE_REGION_CN[id], nosettle:id==='company', rows:rs, tot:{indep,pay}};
   }).filter(g=>g.rows.length);
 }
+// 公司只和一级结算：二级 / 三级的金额并入它所属的一级（按推荐关系找最近的一级备注），
+// 一级那一行可以展开看账单明细（本人及未备注伞下 + 各二级 / 三级），明细只是账单，不单独结算。
+// 只改显示分组，每日锁定的结算记录和合计金额都不变。
+function settleRollupToL1(rows){
+  const cur=a=>((SETTLE&&SETTLE.current&&SETTLE.current[a])||{}).note;
+  const noteNow=r=>noteOf(r.address)||cur(r.address)||r.note||'';
+  const byAddr=new Map(rows.map(r=>[String(r.address).toLowerCase(),r]));
+  const kids=new Map();
+  const out=[];
+  for(const r of rows){
+    const a=String(r.address).toLowerCase();
+    const raw=noteNow(r);
+    const p=raw?parseNoteLabel(raw):null;
+    if(p&&p.level>=2){
+      const l1=firstLevelRegionOf(a, noteOf, referrerOfLive);
+      const top=l1&&byAddr.get(l1.address);
+      if(top&&top.region===r.region){ (kids.get(l1.address)||kids.set(l1.address,[]).get(l1.address)).push(r); continue; }
+    }
+    out.push(r);
+  }
+  return out.map(r=>{
+    const a=String(r.address).toLowerCase();
+    const ch=kids.get(a)||[];
+    if(!ch.length) return r;
+    const sum=k=>ch.reduce((s,x)=>s+(Number(x[k])||0),0);
+    return {...r, own:{indep:Number(r.indep)||0, pay:Number(r.pay)||0}, children:ch, indep:(Number(r.indep)||0)+sum('indep'), pay:(Number(r.pay)||0)+sum('pay')};
+  });
+}
+let SETTLE_SEQ=0;
+function settleToggle(id, el){
+  const open=el.getAttribute('aria-expanded')!=='true';
+  el.setAttribute('aria-expanded', open?'true':'false');
+  el.querySelector('.st-caret').textContent=open?'▾':'▸';
+  document.querySelectorAll('tr[data-st-parent="'+id+'"]').forEach(tr=>tr.style.display=open?'':'none');
+}
 function settleCard(title, sub, rows, tot){
-  const groups=settleGroups(rows||[]);
+  const groups=settleGroups(settleRollupToL1(rows||[]));
   let body='';
   if(!groups.length){
     body='<tr><td class="empty" colspan="3">暂无应结算记录</td></tr>';
@@ -1408,6 +1449,17 @@ function settleCard(title, sub, rows, tot){
       body+=`<tr class="rg"><td colspan="3">${esc(head)}</td></tr>`;
       for(const r of g.rows){
         const pay=g.nosettle?'—':stM(r.pay);
+        if(r.children&&r.children.length){
+          const id='st'+(++SETTLE_SEQ);
+          const lv=(r.treeDepth||0)+1;
+          const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
+          body+=`<tr class="${g.nosettle?'nosettle':''} st-l1"><td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, noteOf(r.address)||r.note||''))}${tag} <span class="st-open" role="button" tabindex="0" aria-expanded="false" onclick="settleToggle('${id}',this)"><span class="st-caret">▸</span> 账单 ${r.children.length+1} 项</span></td><td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
+          const bill=(name,x,cls)=>`<tr class="st-bill ${cls||''}" data-st-parent="${id}" style="display:none"><td class="nm">${name}</td><td class="num">${stM(x.indep)}</td><td class="num">${g.nosettle?'—':stM(x.pay)}</td></tr>`;
+          body+=bill('本人及未备注伞下', r.own);
+          for(const c of r.children) body+=bill(`${esc(noteShown(c.address, noteOf(c.address)||c.note||''))} <span class="mut">${esc(String(c.address).slice(0,6)+'…'+String(c.address).slice(-4))}</span>`, c);
+          body+=`<tr class="st-bill st-bill-note" data-st-parent="${id}" style="display:none"><td colspan="3">以上为账单明细，合计即上面这一行；公司只和一级结算，二级 / 三级由一级自行结算。</td></tr>`;
+          continue;
+        }
         body+=`<tr class="${g.nosettle?'nosettle':''}">${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
       }
       body+=`<tr class="subtot${g.nosettle?' nosettle':''}"><td>${esc(g.name)}小计</td><td class="num">${stM(g.tot.indep)}</td><td class="num">${g.nosettle?'—':stM(g.tot.pay)}</td></tr>`;
