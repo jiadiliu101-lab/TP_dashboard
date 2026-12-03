@@ -93,7 +93,9 @@ nav .btn.active{background:var(--acc);color:#111;border-color:var(--acc);font-we
 main{padding:14px 16px 40px;max-width:1500px;margin:auto}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
-.card .v{font-size:20px;font-weight:700;margin-top:2px}.card .s{color:var(--mut);font-size:11px;margin-top:2px}
+.card .v{font-size:20px;font-weight:700;margin-top:2px}
+.subnode{display:flex;gap:16px;margin:6px 0 4px;font-size:12px}.subnode>div{white-space:nowrap}.subnode .mut{display:block;font-size:11px}.subnode .u{color:var(--mut);font-size:11px}.subnode b{font-size:16px;margin-right:2px}.subnode.big b{font-size:22px;color:var(--acc)}
+.card-hl{grid-column:span 2;border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}.card .s{color:var(--mut);font-size:11px;margin-top:2px}
 .card.today{border-color:var(--acc)}
 section{margin-top:18px}h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .btn{background:var(--btn);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px;text-decoration:none;display:inline-block}
@@ -1114,6 +1116,18 @@ function matchRegion(r){
   return String(r.id).includes(q) || (r.address||'').toLowerCase().includes(q) || (r.referrer||'').toLowerCase().includes(q)
     || (r.label||'').toLowerCase().includes(q) || (r.segmentName||'').toLowerCase().includes(q) || n.includes(q);
 }
+// 大区表格列（页面、CSV、Excel 共用）。认购 = 10/50/100 档认购入金；1000U 股东 = 绑定合约 1000U 入金笔数。
+// 新增功能只在「全部」页显示，旧合约 / 新合约页面保持原样。
+const SUBNODE_UI=()=>window.DS==='all';
+const REGION_UI_COLS_ALL=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepSubUsdt','独立认购USDT'],['indepNodeCount','独立1000U股东(个)'],['indepNodeUsdt','独立1000U入金'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+const REGION_UI_COLS=()=>SUBNODE_UI()?REGION_UI_COLS_ALL:REGION_UI_COLS_ALL.filter(([k])=>!/^indep(Sub|Node)/.test(k));
+const regionCols=period=>period?REGION_UI_COLS().map(([k,n])=>[k,/^indep(Sub|Node)/.test(k)?n.replace('独立','今日新增'):n]):REGION_UI_COLS();
+const fOr=(v,d=2)=>v==null?'—':f(v,d);
+function regionAsOfText(){
+  if(regionMode==='snap') return '';
+  const t=DB&&DB.todayBeijing;
+  return t&&t.asOf?TBJ(t.asOf).slice(5,16):'';
+}
 function regionRowView(r, period){
   const p=period?(r.period||{}):r;
   return {
@@ -1126,6 +1140,10 @@ function regionRowView(r, period){
     indepTp:p.indepTp??0,
     indepPendingUsdt:p.indepPendingUsdt??0,
     indepPendingTp:p.indepPendingTp??0,
+    // 旧定格文件没有这几列时显示「—」，不当成 0。
+    indepSubUsdt:p.indepSubUsdt??null,
+    indepNodeCount:p.indepNodeCount??null,
+    indepNodeUsdt:p.indepNodeUsdt??null,
   };
 }
 function renderRegions(){
@@ -1142,17 +1160,23 @@ function renderRegions(){
   const rootPers=period?(root.period?.personalUsdt||0):(root.personalUsdt||0);
   const cut = regionMode==='snap'
     ? `${src.cutLabel||src.date||''} · ${document.getElementById('regionSnapKind').selectedOptions[0]?.text||''}`
-    : (period? (DB.todayBeijing?.label||'今日 北京 00:00 起') : '实时累计（截至本次刷新）');
+    : (period? (DB.todayBeijing?.label||'今日 北京 00:00 起')+(regionAsOfText()?`，截至 ${regionAsOfText()}（北京）`:'') : '实时累计（截至本次刷新'+(regionAsOfText()?` ${regionAsOfText()} 北京`:'')+'）');
   document.getElementById('regionIntro').innerHTML=`名单自上而下是一条推荐链。每个地址的<strong>独立业绩</strong> =（个人 + 伞下）减去下一名单地址的（个人 + 伞下），嵌在下面的团队不会被上面重复计算。分段业绩 = 该段内独立业绩之和。<strong>公司账号</strong>（序号 200 起至名单末）的分段业绩等于 200 的个人+伞下。当前口径：${cut}。`;
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
   const segCards=segs.map(s=>{
     const x=period?(s.period||{}):(s.live||{});
     const extra=s.id==='company'?'= 首地址个人+伞下':'';
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div><div class="s">独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
+    const nw=period?'新增':'';
+    const subNode=!SUBNODE_UI()?'':`<div class="subnode"><div><span class="mut">${nw}认购</span><b>${fOr(x.indepSubUsdt)}</b><span class="u">U</span></div><div><span class="mut">${nw}1000U股东</span><b>${x.indepNodeCount==null?'—':(period?'+':'')+f(x.indepNodeCount,0)}</b><span class="u">个</span></div></div>`;
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div>${subNode}<div class="s">独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
   }).join('');
+  const lsum=period?(src.listedPeriod||{}):(src.listed||{});
+  const asOf=regionAsOfText();
+  const sumTitle=regionMode==='snap'?(period?`${src.date||''} 当日新增（名单去重）`:`${src.date||''} 切日累计（名单去重）`):(period?`今日新增（名单去重）${asOf?' · 截至 '+asOf:''}`:`名单累计（去重）${asOf?' · 截至 '+asOf:''}`);
+  const sumCard=!SUBNODE_UI()?'':`<div class="card card-hl"><div class="mut">${sumTitle}</div><div class="subnode big"><div><span class="mut">${period?'新增':''}认购</span><b>${fOr(lsum.indepSubUsdt)}</b><span class="u">U</span></div><div><span class="mut">${period?'新增':''}1000U股东</span><b>${lsum.indepNodeCount==null?'—':(period?'+':'')+f(lsum.indepNodeCount,0)}</b><span class="u">个</span></div></div><div class="s">三段名单独立业绩合计 ${f(lsum.indepUsdt)} U（= 认购 ${fOr(lsum.indepSubUsdt)} + 1000U 入金 ${fOr(lsum.indepNodeUsdt)}）。不含根地址个人和名单外。</div></div>`;
   const rootCard=`<div class="card"><div class="mut">根地址个人业绩</div><div class="v">${f(rootPers)}</div><div class="s">${AL(root.address||src.root)} · 当前为 ${f(rootPers)} USDT</div></div>`;
   const outCard=`<div class="card"><div class="mut">名单外（根下其他直推）</div><div class="v">${f(outside.usdt)}</div><div class="s">${(outsideList.length||0)} 个直推不在名单内 · 注册 ${f(outside.regs,0)}</div></div>`;
-  cards.innerHTML=segCards+rootCard+outCard;
+  cards.innerHTML=sumCard+segCards+rootCard+outCard;
   const ok=cs.ok;
   const integ=src.integrity||[];
   const mismatch=integ.filter(x=>x.issue==='referrer_mismatch');
@@ -1161,6 +1185,7 @@ function renderRegions(){
   let html=`<div class="${warn?'warnbox':'okbox'}">
     校验：名单独立业绩 ${f(cs.listedIndepUsdt)} + 根地址个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}，总业绩 ${f(cs.totalUsdt)}　${ok?'通过':'未通过'}
     <div class="mut">独立注册 ${f(cs.listedIndepRegs,0)} + 根 ${cs.rootBound||cs.rootBinds?1:0} + 名单外 ${f(cs.outsideRegs,0)} = ${f(cs.reconciledRegs,0)} / 总注册 ${f(cs.totalRegs,0)}
+    ${cs.subNodeOk==null||!SUBNODE_UI()?'':`· 认购 ${f(cs.reconciledSubUsdt)} / ${f(cs.totalSubUsdt)} · 1000U股东 ${f(cs.reconciledNodeCount,0)} / ${f(cs.totalNodeCount,0)} 个${cs.subNodeOk?'':'（不一致）'}`}
     · 提现 ${f(cs.listedIndepWithdraw)} / ${f(cs.totalWithdraw)} · TP ${f(cs.listedIndepTp,4)} / ${f(cs.totalTp,4)} · 待领取USDT ${f(cs.listedIndepPendingUsdt??cs.pendingUsdt)} / ${f(cs.totalPendingUsdt??cs.pendingUsdt)} · 待领取TP ${f(cs.listedIndepPendingTp,4)} / ${f(cs.totalPendingTp??cs.pendingTp,4)}</div>`;
   if(!cs.listedPlusRootEqualsTotal){
     html+=`<div>名单独立 + 根个人 = ${f(cs.listedPlusRootUsdt)}，不等于总业绩 ${f(cs.totalUsdt)}，差额即名单外 ${f(cs.outsideUsdt)} USDT。`;
@@ -1190,7 +1215,7 @@ function rRows(){
 function renderRegionTable(){
   const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`;
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
-  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+  const cols=regionCols(regionUsePeriod());
   document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: ('${k}'==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>{
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
@@ -1200,6 +1225,8 @@ function renderRegionTable(){
         if(k==='label') return `<td>${esc(x.label)||''}</td>`;
         if(k==='segmentName') return `<td><span class="seg ${segClass}">${esc(x.segmentName)||''}</span></td>`;
         if(k==='id'||k==='indepRegs') return `<td>${x[k]??''}</td>`;
+        if(k==='indepNodeCount') return `<td>${x[k]==null?'—':f(x[k],0)}</td>`;
+        if(k==='indepSubUsdt'||k==='indepNodeUsdt') return `<td>${fOr(x[k],4)}</td>`;
         return `<td>${f(x[k],4)}</td>`;
       }).join('')}</tr>`;
     }).join('');
@@ -1208,7 +1235,7 @@ function renderRegionTable(){
 function exportRegionCsv(){
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+  const cols=regionCols(period);
   const rows=rRows().map(r=>({...r,note:noteOf(r.address)}));
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
   dl(`tp_regions_${tag}.csv`,toCsv(cols,rows),'text/csv;charset=utf-8');
@@ -1217,10 +1244,11 @@ async function exportRegionX(){
   if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+  const cols=regionCols(period);
   const wb=XLSX.utils.book_new();
-  const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩','独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
+  const sn=SUBNODE_UI(), nw=period?'今日新增':'独立';
+  const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,...(sn?[x.indepSubUsdt??'',x.indepNodeCount??'',x.indepNodeUsdt??'']:[]),x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩',...(sn?[nw+'认购USDT',nw+'1000U股东(个)',nw+'1000U入金']:[]),'独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
   const rows=rRows();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...rows.map(r=>cols.map(([k])=>k==='note'?noteOf(r.address):(r[k]??'')))]),'名单');
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
@@ -1238,7 +1266,7 @@ async function renderSnapRegions(){
   const segClass=id=>id==='tp'?'seg-tp':id==='moore'?'seg-moore':id==='company'?'seg-company':'';
   box.innerHTML=segs.map(s=>{
     const x=s.period||{};
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div><div class="s">当日独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span></div><div class="v">${f(x.indepUsdt)}</div>${SUBNODE_UI()?`<div class="s">新增认购 ${fOr(x.indepSubUsdt)} U · 新增1000U股东 ${x.indepNodeCount==null?'—':f(x.indepNodeCount,0)} 个</div>`:''}<div class="s">当日独立注册 ${f(x.indepRegs,0)} · 提现 ${f(x.indepWithdraw)} · TP ${f(x.indepTp,4)} · 待领取变动 ${f(x.indepPendingUsdt)} U</div></div>`;
   }).join('')+`<div class="card"><div class="mut">当日校验</div><div class="v">${cs.ok?'通过':'未通过'}</div><div class="s">名单 ${f(cs.listedIndepUsdt)} + 根个人 ${f(cs.rootPersonalUsdt)} + 名单外 ${f(cs.outsideUsdt)} = ${f(cs.reconciledUsdt)}</div></div>`;
   note.innerHTML=`当日增量（北京 ${SNAP.date} 00:00–24:00）。切日累计与完整名单见「大区」页，选择定格日后切换「切日累计」。`;
 }
