@@ -915,7 +915,7 @@ function renderAddr(){
   document.getElementById('ta').innerHTML=`<tr>${acols().map(([k,n])=>`<th onclick="sa('${k}')">${esc(n)}${sortA.k==k?(sortA.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>`<tr>${acols().map(([k])=>{
       if(k==='address'||k==='referrer') return `<td class="a">${AL(x[k])}</td>`;
-      if(k==='note') return `<td class="note" title="${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(labelOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
+      if(k==='note') return `<td class="note" title="${esc((noteOf(x.address)?noteShown(x.address,noteOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote(\'${x.address}\')">✎</span></td>`;
       if(k==='bindTime') return `<td>${TBJ(x[k])}</td>`;
       if(k==='umbrellaNodeCount') return `<td>${f(umbrellaNodeN(x),0)}<div class="mut">本人 ${f(selfNodeN(x),0)}</div></td>`;
       if(k==='personalNodeCount'||k==='selfNodeCount'||k==='teamNodeCount') return `<td>${f(x[k],0)}</td>`;
@@ -1284,7 +1284,7 @@ function renderRegionTable(){
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
       return `<tr>${cols.map(([k])=>{
         if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
-        if(k==='note') return `<td class="note" title="${esc((typeof formatNoteDisplay==='function'?formatNoteDisplay(labelOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
+        if(k==='note') return `<td class="note" title="${esc((noteOf(x.address)?noteShown(x.address,noteOf(x.address)):labelOf(x.address))+(noteWarnText(x.address,noteOf(x.address))?'　'+noteWarnText(x.address,noteOf(x.address)):''))}">${noteHtml(x.address,'（无）')} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`;
         if(k==='label') return `<td>${esc(x.label)||''}</td>`;
         if(k==='segmentName') return `<td><span class="seg ${segClass}">${esc(x.segmentName)||''}</span></td>`;
         if(k==='id'||k==='indepRegs') return `<td>${x[k]??''}</td>`;
@@ -1780,7 +1780,7 @@ function sortNotedTree(rows, ref){
 function deductedNote(x){
   const ch=x.notedChildren||[];
   if(!ch.length) return '下层无重点地址，大区为 0，小区等于伞下（不含本人个人）';
-  return '大区 = '+ch.map(c=>c.note||c.address.slice(0,10)).join('、')+' 的个人+伞下；小区 = 伞下 − 大区';
+  return '大区 = '+ch.map(c=>c.note?noteShown(c.address,c.note):c.address.slice(0,10)).join('、')+' 的个人+伞下；小区 = 伞下 − 大区';
 }
 // ---- 「全部」页专用：团队流水 →「全部一级（分别统计）」。每笔交易只归到离它最近的一级地址（本人是一级就归本人），
 // 二级/三级算进所属一级，一级下面嵌套的另一个一级单独计算，各行相加 = 合计，不重复。
