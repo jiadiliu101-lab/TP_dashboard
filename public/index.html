@@ -415,7 +415,7 @@ function noteOf(a){
 }
 function applyNotes(obj){ NOTES=obj||{}; window.NOTES=NOTES; window.noteOf=noteOf; }
 applyNotes(NOTES);
-const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人提现'],['teamWithdraw','伞下提现'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人购买股东'],['umbrellaNodeCount','伞下1000U节点'],['bindTime','绑定时间']];
+const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人已领U'],['teamWithdraw','伞下已领U'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','个人已领TP'],['teamTpReceived','伞下已领TP'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人购买股东'],['umbrellaNodeCount','伞下1000U节点'],['bindTime','绑定时间']];
 
 // ---- Site config (/api/config?key=site), edited by the bot. Text only (textContent), never HTML. ----
 let SITECFG=null;
@@ -456,9 +456,9 @@ function applySiteConfig(){
   applyTreeNav();
 }
 const TCOLS={
-  addresses:[['address','地址'],['referrer','上级'],['note','备注'],['bindTime','绑定时间(北京时间 UTC+8)',TBJ],['directCount','直推人数'],['directActive','直推有效(已入金)'],['teamCount','伞下总人数'],['personalUsdt','个人业绩(USDT)'],['personalSubUsdt','个人认购(USDT)'],['personalNodeUsdt','个人购买股东(USDT)'],['personalNodeCount','个人1000U节点数'],['teamUsdt','伞下业绩(USDT)'],['teamSubUsdt','伞下认购(USDT)'],['teamNodeUsdt','伞下购买股东(USDT)'],['teamNodeCount','伞下1000U节点数(不含本人)'],['umbrellaNodeCount','伞下1000U节点合计(含本人)'],['personalWithdraw','个人提现(USDT)'],['teamWithdraw','伞下提现(USDT)'],['personalPendingUsdt','个人待领取(USDT)'],['teamPendingUsdt','伞下待领取(USDT)'],['tpReceived','TP到账'],['teamTpReceived','伞下TP到账'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['personalLockedTp','个人尚未释放TP'],['refRewardAccrued','推荐奖励累计(事件,USDT)']],
+  addresses:[['address','地址'],['referrer','上级'],['note','备注'],['bindTime','绑定时间(北京时间 UTC+8)',TBJ],['directCount','直推人数'],['directActive','直推有效(已入金)'],['teamCount','伞下总人数'],['personalUsdt','个人业绩(USDT)'],['personalSubUsdt','个人认购(USDT)'],['personalNodeUsdt','个人购买股东(USDT)'],['personalNodeCount','个人股东(个)'],['teamUsdt','伞下业绩(USDT)'],['teamSubUsdt','伞下认购(USDT)'],['teamNodeUsdt','伞下购买股东(USDT)'],['teamNodeCount','伞下股东(个,不含本人)'],['umbrellaNodeCount','伞下股东合计(个,含本人)'],['personalWithdraw','个人已领U'],['teamWithdraw','伞下已领U'],['personalPendingUsdt','个人待领取(USDT)'],['teamPendingUsdt','伞下待领取(USDT)'],['tpReceived','个人已领TP'],['teamTpReceived','伞下已领TP'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['personalLockedTp','个人尚未释放TP'],['refRewardAccrued','推荐奖励累计(事件,USDT)']],
   transactions:[['time','时间(北京时间 UTC+8)',TBJ],['typeCn','类型'],['address','地址'],['amount','数量'],['token','币种'],['orderId','订单号'],['from','来源合约'],['counterparty','上级/对手方'],['block','区块'],['tx','交易哈希']],
-  daily:[['period','日期(北京时间 UTC+8)'],['subUsdt','认购USDT'],['subCount','认购笔数'],['nodeUsdt','购买股东USDT'],['binds','新增绑定'],['tpOut','TP到账'],['usdtOut','USDT提现'],['foundationUsdt','转入基金会USDT']]
+  daily:[['period','日期(北京时间 UTC+8)'],['subUsdt','认购USDT'],['subCount','认购笔数'],['nodeUsdt','购买股东USDT'],['binds','新增绑定'],['tpOut','已领TP'],['usdtOut','已领U'],['foundationUsdt','转入基金会USDT']]
 };
 
 const THEME_KEY='tp-theme';
@@ -1126,7 +1126,7 @@ function renderSnapTables(){
   else { const {k,d}=sortS; dr=[...dr].sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d); }
   document.getElementById('scount').textContent=`共 ${dr.length} 个`;
   const pr=dr.slice((pg.snap-1)*PS,pg.snap*PS);
-  const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日1000U'],['personalWithdraw','当日提现'],['tpReceived','当日TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计提现'],['cumTpReceived','累计TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)']];
+  const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日购买股东'],['personalWithdraw','当日已领U'],['tpReceived','当日已领TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计已领U'],['cumTpReceived','累计已领TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)']];
   document.getElementById('st').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortS={k:'${k}',d:sortS.k==='${k}'?-sortS.d:-1};renderSnapTables()">${n}</th>`).join('')}</tr>`+
     pr.map(x=>`<tr>${cols.map(([k])=>k==='address'||k==='referrer'?`<td class="a">${AL(x[k])}</td>`:k==='note'?`<td class="note">${noteHtml(x.address)} <span class="edit" onclick="editNote('${x.address}')">✎</span></td>`:k==='bind'?`<td>${x.bind?'是':''}</td>`:`<td>${f(x[k],4)}</td>`).join('')}</tr>`).join('');
   pager('ps',dr.length,'snap','renderSnapTables');
@@ -1139,7 +1139,7 @@ function renderSnapTables(){
   pager('psc',cr.length,'snapCum','renderSnapTables');
 }
 function snapCsvText(snap){
-  const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日1000U'],['personalWithdraw','当日提现'],['tpReceived','当日TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计提现'],['cumTpReceived','累计TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)']];
+  const cols=[['address','地址'],['referrer','上级'],['note','备注'],['bind','当日新注册'],['personalUsdt','当日业绩'],['personalSubUsdt','当日认购'],['personalNodeUsdt','当日购买股东'],['personalWithdraw','当日已领U'],['tpReceived','当日已领TP'],['cumPersonalUsdt','累计业绩'],['cumPersonalWithdraw','累计已领U'],['cumTpReceived','累计已领TP'],['teamCount','伞下人数(切日)'],['teamUsdt','伞下业绩(切日)'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)']];
   const rows=snap.dayRows.map(r=>({...r,note:exportNote(r.address),bind:r.bind?'是':''}));
   return toCsv(cols,rows);
 }
@@ -1155,7 +1155,7 @@ async function exportX(kind){
   const s=DB.summary;
   const ks=kind=='all'?['addresses','transactions','daily']:[kind];
   const nm={addresses:'地址伞下统计',transactions:'交易明细',daily:'每日统计'};
-  if(kind=='all') XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['指标','数值'],['数据截止区块',s.dataCutBlock],['截止(北京)',TBJ(s.dataCutTime)],['总业绩USDT',s.totalUsdt],['认购USDT',s.subUsdt],['购买股东USDT',s.nodeUsdt],['注册地址数',s.registered],['TP已到账',s.tpDelivered],['USDT提现合计',s.usdtWithdrawn],['USDT待领取',s.pendingUsdt],['TP待领取',s.pendingTp]]),'汇总');
+  if(kind=='all') XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['指标','数值'],['数据截止区块',s.dataCutBlock],['截止(北京)',TBJ(s.dataCutTime)],['总业绩USDT',s.totalUsdt],['认购USDT',s.subUsdt],['购买股东USDT',s.nodeUsdt],['注册地址数',s.registered],['已领TP',s.tpDelivered],['已领U',s.usdtWithdrawn],['USDT待领取',s.pendingUsdt],['TP待领取',s.pendingTp]]),'汇总');
   for(const k of ks) XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa(k,kind=='all'?(k=='addresses'?DB.rows:k=='transactions'?DB.tx:dailyRows()):rowsOf(k))),nm[k]);
   XLSX.writeFile(wb,`tp_${kind}_${s.dataCutBlock}.xlsx`);
 }
@@ -1200,7 +1200,7 @@ function matchRegion(r){
 // 大区表格列（页面、CSV、Excel 共用）。认购 = 10/50/100 档认购入金；1000U 股东 = 购买股东（1000U）笔数。
 // 新增功能只在「全部」页显示，旧合约 / 新合约页面保持原样。
 const SUBNODE_UI=()=>window.DS==='all';
-const REGION_UI_COLS_ALL=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepSubUsdt','独立认购USDT'],['indepNodeCount','独立1000U股东(个)'],['indepNodeUsdt','独立购买股东'],['indepRegs','独立注册'],['indepWithdraw','独立提现'],['indepTp','独立TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
+const REGION_UI_COLS_ALL=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['indepUsdt','独立业绩'],['indepSubUsdt','独立认购USDT'],['indepNodeCount','独立股东(个)'],['indepNodeUsdt','独立购买股东'],['indepRegs','独立注册'],['indepWithdraw','独立已领U'],['indepTp','独立已领TP'],['indepPendingUsdt','独立待领取USDT'],['indepPendingTp','独立待领取TP']];
 // 「全部」页 A 方案：个人就是个人，小区就是小区，伞下就是伞下（小区 = 去重 − 个人 = 伞下 − 下一名单地址的个人+伞下）。
 const REGION_A_COLS=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],
   ['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['xqUsdt','小区业绩'],
@@ -1409,7 +1409,7 @@ async function exportRegionX(){
   const wb=XLSX.utils.book_new();
   const sn=SUBNODE_UI(), nw=period?'今日新增':'独立';
   const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,...(sn?[x.indepSubUsdt??'',x.indepNodeCount??'',x.indepNodeUsdt??'']:[]),x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
-  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩',...(sn?[nw+'认购USDT',nw+'1000U股东(个)',nw+'购买股东']:[]),'独立注册','独立提现','独立TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['团队','起始序号','结束序号','地址数','独立业绩',...(sn?[nw+'认购USDT',nw+'1000U股东(个)',nw+'购买股东']:[]),'独立注册','独立已领U','独立已领TP','独立待领取USDT','独立待领取TP'],...segs]),'分段');
   const rows=rRows();
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([cols.map(c=>c[1]),...rows.map(r=>cols.map(([k])=>k==='note'?noteOf(r.address):(r[k]??'')))]),'名单');
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
@@ -1898,8 +1898,9 @@ async function rewardLookup(){
   // 2 推荐奖励：产生（ReferralReward 事件）/ 领取 / 待领取
   const refs=(REFREW||[]).filter(x=>x.referrer===a);
   const subAmt=x=>{ const s0=(hx.get(x.tx)||[]).find(t=>t.type==='subscribe'&&t.address===x.user); return s0?s0.amount:null; };
-  const byLv={}; for(const x of refs) byLv[x.level]=(byLv[x.level]||0)+x.amount;
-  const refRows=refs.map(x=>`<tr><td>${TBJ(x.time)}</td><td>${who(x.user)}</td><td>第 ${x.level} 代</td><td>${(v=>v==null?'—':f(v,4))(subAmt(x))}</td><td>${f(x.amount,4)}</td><td class="a">${BS(x.tx)}${x.cs?`<span class="mut"> · ${x.cs==='old'?'旧合约':'新合约'}</span>`:''}</td></tr>`);
+  const byLv={}; for(const x of refs) if(x.kind!=='extra') byLv[x.level]=(byLv[x.level]||0)+x.amount;
+  const extra=refs.filter(x=>x.kind==='extra'), extraSum=sum(extra);
+  const refRows=refs.map(x=>`<tr><td>${TBJ(x.time)}</td><td>${who(x.user)}</td><td>${x.kind==='extra'?'额外 5%':`第 ${x.level} 代`}</td><td>${(v=>v==null?'—':f(v,4))(subAmt(x))}</td><td>${f(x.amount,4)}</td><td class="a">${BS(x.tx)}${x.cs?`<span class="mut"> · ${x.cs==='old'?'旧合约':'新合约'}</span>`:''}</td></tr>`);
   const subClaim=U('SUB');
   const refEarned=sum(refs), refClaimed=sum(subClaim), refPending=Number(r.personalPendingUsdt)||0;
   const diff=+(refEarned-refClaimed-refPending).toFixed(4);
@@ -1914,13 +1915,13 @@ async function rewardLookup(){
   out.innerHTML=`<div class="a" style="font-family:monospace">${a}　${noteHtml(a,'（无备注）')}</div>
     <div class="grid2" style="margin-top:6px">
       <div class="kv"><span class="mut">直推奖励（已到账）</span><b>${f(sum(bind))}</b><div class="mut">${bind.length} 笔</div></div>
-      <div class="kv"><span class="mut">推荐奖励（下级认购产生）</span><b>${f(refEarned,4)}</b><div class="mut">已领取 ${f(refClaimed,4)}（${subClaim.length} 笔）· 待领取 ${f(refPending,4)}${Math.abs(diff)>0.01?` · 无逐笔记录 ${f(-diff,4)}`:''}</div></div>
+      <div class="kv"><span class="mut">推荐奖励（下级认购产生）</span><b>${f(refEarned,4)}</b><div class="mut">已领取 ${f(refClaimed,4)}（${subClaim.length} 笔）· 待领取 ${f(refPending,4)}${Math.abs(diff)>0.01?` · ${r.qualified?'合格节点额外':'无逐笔记录'} ${f(-diff,4)}`:''}</div></div>
       <div class="kv"><span class="mut">求购市场（已到账 U）</span><b>${f(sum(buyU))}</b><div class="mut">${buyU.length} 笔</div></div>
       <div class="kv"><span class="mut">已领 TP</span><b>${f(tSub+tBind+tBuy,4)}</b><div class="mut">认购领取 ${f(tSub,4)} · 赠送领取 ${f(tBind,4)} · 求购市场 ${f(tBuy,4)}</div></div>
     </div>
     <h3 style="margin:12px 0 4px">直推奖励 · ${f(sum(bind))} U</h3>
     ${table(['时间(北京)','哪个下级购买股东','奖励 U','交易'], bindRows, '没有直推奖励')}
-    <h3 style="margin:12px 0 4px">推荐奖励 · 产生 ${f(refEarned,4)} U <span class="mut" style="font-weight:400">${Object.keys(byLv).sort((x,y)=>x-y).map(l=>`第 ${l} 代 ${f(byLv[l],4)}`).join(' · ')}</span></h3>
+    <h3 style="margin:12px 0 4px">推荐奖励 · 产生 ${f(refEarned,4)} U <span class="mut" style="font-weight:400">${Object.keys(byLv).sort((x,y)=>x-y).map(l=>`第 ${l} 代 ${f(byLv[l],4)}`).concat(extra.length?[`额外 5% ${f(extraSum,4)}`]:[]).join(' · ')}</span></h3>
     ${table(['时间(北京)','哪个下级认购','代数','认购金额 U','奖励 U','交易'], refRows, '没有推荐奖励记录')}
     <div class="mut" style="margin:4px 0">领取记录：${subClaim.map(t=>`${TBJ(t.time).slice(5,16)} 领 ${f(t.amount,4)}`).join('，')||'还没有领取过'}</div>
     <h3 style="margin:12px 0 4px">求购市场 · ${f(sum(buyU))} U</h3>
@@ -2209,7 +2210,7 @@ const TRACKED_EXPORT_COLS_ALL_EXTRA=[['day.sub','今日新增认购(伞下)'],['
 const trackedExportCols=()=>{ if(DS!=='all') return TRACKED_EXPORT_COLS;
   // 「全部」页不按备注时间算任何数字，去掉「自备注起新增」。
   const base=TRACKED_EXPORT_COLS.filter(c=>!/^since\./.test(c[0])); const i=base.findIndex(c=>c[0]==='day.binds')+1; return [...base.slice(0,i),...TRACKED_EXPORT_COLS_ALL_EXTRA,...base.slice(i)]; };
-const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计提现'],['day.wd','今日提现'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
+const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计已领U'],['day.wd','今日已领U'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
 function exportTrackedCsv(){
   const cols=trackedExportCols();
   const rows=trackedExportRows();
