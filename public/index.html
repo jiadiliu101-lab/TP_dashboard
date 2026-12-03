@@ -1258,10 +1258,11 @@ function regionWdRange(){
 }
 function regionWdSplit(x, rows){
   const rg=regionWdRange(); if(!rg||!Array.isArray(DB.tx)) return null;
-  const sub=subtreeOf(x.address).slice(1);
-  let set=new Set(sub);
-  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(nx.address)) set.delete(a); }
-  return {p:wdSum([x.address], rg[0], rg[1]), xq:wdSum([...set], rg[0], rg[1])};
+  const lc=a=>String(a||'').toLowerCase();
+  const me=lc(x.addressLc||x.address);
+  let set=new Set(subtreeOf(me).slice(1));
+  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
+  return {p:wdSum([me], rg[0], rg[1]), xq:wdSum([...set], rg[0], rg[1])};
 }
 function renderRegions(){
   const src=regionSource();
