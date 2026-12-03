@@ -48,6 +48,7 @@ function emptyMetrics() {
     tpReceived: 0, teamTpReceived: 0, selfTeamTp: 0, teamCount: 0, bound: false, selfTeamRegs: 0, directCount: 0, bindTime: null, referrer: null,
     personalPendingUsdt: 0, teamPendingUsdt: 0, selfTeamPendingUsdt: 0, personalPendingTp: 0, teamPendingTp: 0, selfTeamPendingTp: 0,
     personalLockedTp: 0, teamLockedTp: 0, selfTeamLockedTp: 0,
+    selfTeamSubUsdt: 0, selfTeamNodeUsdt: 0, selfTeamNodeCount: 0,
     personalPendingUsdtStart: null, personalPendingTpStart: null};
 }
 
@@ -70,6 +71,10 @@ function metricsOf(row) {
     personalPendingUsdt, teamPendingUsdt, selfTeamPendingUsdt: personalPendingUsdt + teamPendingUsdt,
     personalPendingTp, teamPendingTp, selfTeamPendingTp: personalPendingTp + teamPendingTp,
     personalLockedTp, teamLockedTp, selfTeamLockedTp: personalLockedTp + teamLockedTp,
+    // 认购（10/50/100 档）与绑定合约 1000U 入金（股东/节点）拆分。
+    selfTeamSubUsdt: (row.personalSubUsdt || 0) + (row.teamSubUsdt || 0),
+    selfTeamNodeUsdt: (row.personalNodeUsdt || 0) + (row.teamNodeUsdt || 0),
+    selfTeamNodeCount: (row.personalNodeCount ?? row.selfNodeCount ?? 0) + (row.teamNodeCount || 0),
     personalPendingUsdtStart: row.personalPendingUsdtStart ?? null,
     personalPendingTpStart: row.personalPendingTpStart ?? null,
   };
@@ -97,9 +102,11 @@ function childrenFromRows(rows) {
 // Period (today / one calendar day) personal totals, then roll up the as-of tree.
 function periodMapFromTx(tx) {
   const m = {};
-  const g = a => m[a] ??= {personalUsdt: 0, personalWithdraw: 0, tpReceived: 0, binds: 0};
+  const g = a => m[a] ??= {personalUsdt: 0, personalWithdraw: 0, tpReceived: 0, binds: 0, subUsdt: 0, nodeUsdt: 0, nodeCount: 0};
   for (const t of tx || []) {
     if (t.type === 'subscribe' || t.type === 'node') g(t.address).personalUsdt += t.amount || 0;
+    if (t.type === 'subscribe') g(t.address).subUsdt += t.amount || 0;
+    else if (t.type === 'node') { g(t.address).nodeUsdt += t.amount || 0; g(t.address).nodeCount += 1; }
     else if (t.type === 'usdt_out') g(t.address).personalWithdraw += t.amount || 0;
     else if (t.type === 'tp_out') g(t.address).tpReceived += t.amount || 0;
     else if (t.type === 'bind') g(t.address).binds += 1;
@@ -111,7 +118,8 @@ function rollupPeriod(addr, children, pmap, memo) {
   if (memo[addr]) return memo[addr];
   const p = pmap[addr] || {personalUsdt: 0, personalWithdraw: 0, tpReceived: 0, binds: 0, pendingUsdt: 0, pendingTp: 0};
   const s = {personalUsdt: p.personalUsdt, personalWithdraw: p.personalWithdraw, tpReceived: p.tpReceived, binds: p.binds,
-    teamUsdt: 0, teamWithdraw: 0, teamTp: 0, teamRegs: 0,
+    subUsdt: p.subUsdt || 0, nodeUsdt: p.nodeUsdt || 0, nodeCount: p.nodeCount || 0,
+    teamUsdt: 0, teamWithdraw: 0, teamTp: 0, teamRegs: 0, teamSubUsdt: 0, teamNodeUsdt: 0, teamNodeCount: 0,
     pendingUsdt: p.pendingUsdt || 0, pendingTp: p.pendingTp || 0, teamPendingUsdt: 0, teamPendingTp: 0};
   for (const ch of children[addr] || []) {
     const t = rollupPeriod(ch, children, pmap, memo);
@@ -119,6 +127,9 @@ function rollupPeriod(addr, children, pmap, memo) {
     s.teamWithdraw += t.personalWithdraw + t.teamWithdraw;
     s.teamTp += t.tpReceived + t.teamTp;
     s.teamRegs += t.binds + t.teamRegs;
+    s.teamSubUsdt += t.subUsdt + t.teamSubUsdt;
+    s.teamNodeUsdt += t.nodeUsdt + t.teamNodeUsdt;
+    s.teamNodeCount += t.nodeCount + t.teamNodeCount;
     s.teamPendingUsdt += (t.pendingUsdt || 0) + (t.teamPendingUsdt || 0);
     s.teamPendingTp += (t.pendingTp || 0) + (t.teamPendingTp || 0);
   }
@@ -239,10 +250,15 @@ export function computeRegionStats({rows, children, list, segments, root, period
       indepPendingTp: num(m.selfTeamPendingTp - nxt.selfTeamPendingTp, 6),
       pendingTp: num(m.selfTeamPendingTp - nxt.selfTeamPendingTp, 6),
       indepLockedTp: num(m.selfTeamLockedTp - nxt.selfTeamLockedTp, 6),
+      selfTeamSubUsdt: num(m.selfTeamSubUsdt),
+      selfTeamNodeCount: m.selfTeamNodeCount,
+      indepSubUsdt: num(m.selfTeamSubUsdt - nxt.selfTeamSubUsdt),
+      indepNodeUsdt: num(m.selfTeamNodeUsdt - nxt.selfTeamNodeUsdt),
+      indepNodeCount: m.selfTeamNodeCount - nxt.selfTeamNodeCount,
     };
     if (pmap) {
       const p = rollupPeriod(lc, kids, pmap, pmemo);
-      const np = nextLc && nextUnder ? rollupPeriod(nextLc, kids, pmap, pmemo) : {personalUsdt: 0, teamUsdt: 0, personalWithdraw: 0, teamWithdraw: 0, tpReceived: 0, teamTp: 0, binds: 0, teamRegs: 0, pendingUsdt: 0, teamPendingUsdt: 0, pendingTp: 0, teamPendingTp: 0};
+      const np = nextLc && nextUnder ? rollupPeriod(nextLc, kids, pmap, pmemo) : {personalUsdt: 0, teamUsdt: 0, personalWithdraw: 0, teamWithdraw: 0, tpReceived: 0, teamTp: 0, binds: 0, teamRegs: 0, pendingUsdt: 0, teamPendingUsdt: 0, pendingTp: 0, teamPendingTp: 0, subUsdt: 0, teamSubUsdt: 0, nodeUsdt: 0, teamNodeUsdt: 0, nodeCount: 0, teamNodeCount: 0};
       const dPendU = (p.pendingUsdt || 0) + (p.teamPendingUsdt || 0);
       const nPendU = (np.pendingUsdt || 0) + (np.teamPendingUsdt || 0);
       const dPendT = (p.pendingTp || 0) + (p.teamPendingTp || 0);
@@ -261,6 +277,11 @@ export function computeRegionStats({rows, children, list, segments, root, period
         indepRegs: (p.binds + p.teamRegs) - (np.binds + np.teamRegs),
         indepWithdraw: num((p.personalWithdraw + p.teamWithdraw) - (np.personalWithdraw + np.teamWithdraw)),
         indepTp: num((p.tpReceived + p.teamTp) - (np.tpReceived + np.teamTp), 6),
+        selfTeamSubUsdt: num(p.subUsdt + p.teamSubUsdt),
+        selfTeamNodeCount: p.nodeCount + p.teamNodeCount,
+        indepSubUsdt: num((p.subUsdt + p.teamSubUsdt) - (np.subUsdt + np.teamSubUsdt)),
+        indepNodeUsdt: num((p.nodeUsdt + p.teamNodeUsdt) - (np.nodeUsdt + np.teamNodeUsdt)),
+        indepNodeCount: (p.nodeCount + p.teamNodeCount) - (np.nodeCount + np.teamNodeCount),
         personalPendingUsdt: num(p.pendingUsdt || 0),
         teamPendingUsdt: num(p.teamPendingUsdt || 0),
         indepPendingUsdt: num(dPendU - nPendU),
@@ -281,6 +302,7 @@ export function computeRegionStats({rows, children, list, segments, root, period
       indepUsdt: 0, indepRegs: 0, indepWithdraw: 0, indepTp: 0,
       personalUsdt: 0, personalWithdraw: 0, tpReceived: 0,
       indepPendingUsdt: 0, indepPendingTp: 0, indepLockedTp: 0,
+      indepSubUsdt: 0, indepNodeUsdt: 0, indepNodeCount: 0,
     };
     for (let i = 0; i < rs.length; i++) {
       const x = src[i] || {};
@@ -291,6 +313,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
       s.indepPendingUsdt += x.indepPendingUsdt || 0;
       s.indepPendingTp += x.indepPendingTp || 0;
       s.indepLockedTp += x.indepLockedTp || 0;
+      s.indepSubUsdt += x.indepSubUsdt || 0;
+      s.indepNodeUsdt += x.indepNodeUsdt || 0;
+      s.indepNodeCount += x.indepNodeCount || 0;
       s.personalUsdt += (period ? x.personalUsdt : rs[i].personalUsdt) || 0;
       s.personalWithdraw += (period ? x.personalWithdraw : rs[i].personalWithdraw) || 0;
       s.tpReceived += (period ? x.tpReceived : rs[i].tpReceived) || 0;
@@ -301,6 +326,8 @@ export function computeRegionStats({rows, children, list, segments, root, period
     s.indepPendingUsdt = num(s.indepPendingUsdt);
     s.indepPendingTp = num(s.indepPendingTp, 6);
     s.indepLockedTp = num(s.indepLockedTp, 6);
+    s.indepSubUsdt = num(s.indepSubUsdt);
+    s.indepNodeUsdt = num(s.indepNodeUsdt);
     s.pendingUsdt = s.indepPendingUsdt;
     s.pendingTp = s.indepPendingTp;
     s.personalUsdt = num(s.personalUsdt);
@@ -356,6 +383,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
       selfTeamTp: num(m.selfTeamTp, 6),
       selfTeamPendingUsdt: num(m.selfTeamPendingUsdt),
       selfTeamPendingTp: num(m.selfTeamPendingTp, 6),
+      selfTeamSubUsdt: num(m.selfTeamSubUsdt),
+      selfTeamNodeUsdt: num(m.selfTeamNodeUsdt),
+      selfTeamNodeCount: m.selfTeamNodeCount,
     };
     if (pmap) {
       const p = rollupPeriod(ch, kids, pmap, pmemo);
@@ -367,6 +397,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
         personalUsdt: num(p.personalUsdt),
         selfTeamPendingUsdt: num((p.pendingUsdt || 0) + (p.teamPendingUsdt || 0)),
         selfTeamPendingTp: num((p.pendingTp || 0) + (p.teamPendingTp || 0), 6),
+        selfTeamSubUsdt: num(p.subUsdt + p.teamSubUsdt),
+        selfTeamNodeUsdt: num(p.nodeUsdt + p.teamNodeUsdt),
+        selfTeamNodeCount: p.nodeCount + p.teamNodeCount,
       };
     }
     outside.push(item);
@@ -378,6 +411,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
     tp: num(outside.reduce((s, x) => s + x.selfTeamTp, 0), 6),
     pendingUsdt: num(outside.reduce((s, x) => s + (x.selfTeamPendingUsdt || 0), 0)),
     pendingTp: num(outside.reduce((s, x) => s + (x.selfTeamPendingTp || 0), 0), 6),
+    subUsdt: num(outside.reduce((s, x) => s + (x.selfTeamSubUsdt || 0), 0)),
+    nodeUsdt: num(outside.reduce((s, x) => s + (x.selfTeamNodeUsdt || 0), 0)),
+    nodeCount: outside.reduce((s, x) => s + (x.selfTeamNodeCount || 0), 0),
   };
   const outsidePeriod = pmap ? {
     usdt: num(outside.reduce((s, x) => s + (x.period?.selfTeamUsdt || 0), 0)),
@@ -386,6 +422,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
     tp: num(outside.reduce((s, x) => s + (x.period?.selfTeamTp || 0), 0), 6),
     pendingUsdt: num(outside.reduce((s, x) => s + (x.period?.selfTeamPendingUsdt || 0), 0)),
     pendingTp: num(outside.reduce((s, x) => s + (x.period?.selfTeamPendingTp || 0), 0), 6),
+    subUsdt: num(outside.reduce((s, x) => s + (x.period?.selfTeamSubUsdt || 0), 0)),
+    nodeUsdt: num(outside.reduce((s, x) => s + (x.period?.selfTeamNodeUsdt || 0), 0)),
+    nodeCount: outside.reduce((s, x) => s + (x.period?.selfTeamNodeCount || 0), 0),
   } : null;
 
   const totalUsdt = num((rows || []).reduce((s, r) => s + (r.personalUsdt || 0), 0));
@@ -426,6 +465,21 @@ export function computeRegionStats({rows, children, list, segments, root, period
     reconciledPendingUsdt: num(listed.indepPendingUsdt + rootM.personalPendingUsdt + outsideSum.pendingUsdt),
     reconciledPendingTp: num(listed.indepPendingTp + rootM.personalPendingTp + outsideSum.pendingTp, 6),
   };
+  {
+    const rootSub = rootRow?.personalSubUsdt || 0, rootNodeU = rootRow?.personalNodeUsdt || 0;
+    const rootNodeN = rootRow?.personalNodeCount ?? rootRow?.selfNodeCount ?? 0;
+    checksum.totalSubUsdt = num((rows || []).reduce((s, r) => s + (r.personalSubUsdt || 0), 0));
+    checksum.totalNodeUsdt = num((rows || []).reduce((s, r) => s + (r.personalNodeUsdt || 0), 0));
+    checksum.totalNodeCount = (rows || []).reduce((s, r) => s + (r.personalNodeCount ?? r.selfNodeCount ?? 0), 0);
+    checksum.listedIndepSubUsdt = listed.indepSubUsdt;
+    checksum.listedIndepNodeUsdt = listed.indepNodeUsdt;
+    checksum.listedIndepNodeCount = listed.indepNodeCount;
+    checksum.reconciledSubUsdt = num(listed.indepSubUsdt + rootSub + outsideSum.subUsdt);
+    checksum.reconciledNodeUsdt = num(listed.indepNodeUsdt + rootNodeU + outsideSum.nodeUsdt);
+    checksum.reconciledNodeCount = listed.indepNodeCount + rootNodeN + outsideSum.nodeCount;
+    checksum.subNodeOk = checksum.reconciledSubUsdt === checksum.totalSubUsdt
+      && checksum.reconciledNodeUsdt === checksum.totalNodeUsdt && checksum.reconciledNodeCount === checksum.totalNodeCount;
+  }
   checksum.ok = checksum.reconciledUsdt === totalUsdt && checksum.reconciledRegs === totalRegs
     && checksum.reconciledWithdraw === totalWithdraw && checksum.reconciledTp === totalTp
     && checksum.reconciledPendingUsdt === totalPendingUsdt && checksum.reconciledPendingTp === totalPendingTp;
@@ -470,6 +524,20 @@ export function computeRegionStats({rows, children, list, segments, root, period
       reconciledPendingUsdt: num(listedPeriod.indepPendingUsdt + (pRoot.pendingUsdt || 0) + (outsidePeriod.pendingUsdt || 0)),
       reconciledPendingTp: num(listedPeriod.indepPendingTp + (pRoot.pendingTp || 0) + (outsidePeriod.pendingTp || 0), 6),
     };
+    const pSub = num(Object.values(pmap).reduce((s, x) => s + (x.subUsdt || 0), 0));
+    const pNodeU = num(Object.values(pmap).reduce((s, x) => s + (x.nodeUsdt || 0), 0));
+    const pNodeN = Object.values(pmap).reduce((s, x) => s + (x.nodeCount || 0), 0);
+    Object.assign(periodChecksum, {
+      totalSubUsdt: pSub, totalNodeUsdt: pNodeU, totalNodeCount: pNodeN,
+      listedIndepSubUsdt: listedPeriod.indepSubUsdt, listedIndepNodeUsdt: listedPeriod.indepNodeUsdt, listedIndepNodeCount: listedPeriod.indepNodeCount,
+      rootSubUsdt: num(pRoot.subUsdt || 0), rootNodeUsdt: num(pRoot.nodeUsdt || 0), rootNodeCount: pRoot.nodeCount || 0,
+      outsideSubUsdt: outsidePeriod.subUsdt, outsideNodeUsdt: outsidePeriod.nodeUsdt, outsideNodeCount: outsidePeriod.nodeCount,
+      reconciledSubUsdt: num(listedPeriod.indepSubUsdt + (pRoot.subUsdt || 0) + outsidePeriod.subUsdt),
+      reconciledNodeUsdt: num(listedPeriod.indepNodeUsdt + (pRoot.nodeUsdt || 0) + outsidePeriod.nodeUsdt),
+      reconciledNodeCount: listedPeriod.indepNodeCount + (pRoot.nodeCount || 0) + outsidePeriod.nodeCount,
+    });
+    periodChecksum.subNodeOk = periodChecksum.reconciledSubUsdt === pSub
+      && periodChecksum.reconciledNodeUsdt === pNodeU && periodChecksum.reconciledNodeCount === pNodeN;
     periodChecksum.ok = periodChecksum.reconciledUsdt === pTotalUsdt && periodChecksum.reconciledRegs === pTotalRegs
       && periodChecksum.reconciledWithdraw === pTotalWd && periodChecksum.reconciledTp === pTotalTp
       && periodChecksum.reconciledPendingUsdt === pTotalPendU && periodChecksum.reconciledPendingTp === pTotalPendT;
@@ -496,6 +564,9 @@ export function computeRegionStats({rows, children, list, segments, root, period
         teamRegs: rootPeriod.teamRegs,
         personalWithdraw: num(rootPeriod.personalWithdraw),
         tpReceived: num(rootPeriod.tpReceived, 6),
+        subUsdt: num(rootPeriod.subUsdt || 0),
+        nodeUsdt: num(rootPeriod.nodeUsdt || 0),
+        nodeCount: rootPeriod.nodeCount || 0,
       }} : {}),
     },
     rows: regionRows,
@@ -554,6 +625,9 @@ export const REGION_COLS = [
   ['indepRegs', '独立注册'],
   ['indepWithdraw', '独立提现'],
   ['indepTp', '独立TP'],
+  ['indepSubUsdt', '独立认购USDT'],
+  ['indepNodeCount', '独立1000U股东(个)'],
+  ['indepNodeUsdt', '独立1000U入金USDT'],
   ['indepPendingUsdt', '独立待领取USDT'],
   ['indepPendingTp', '独立待领取TP'],
 ];
@@ -569,6 +643,9 @@ export const REGION_PERIOD_COLS = [
   ['indepRegs', '当日独立注册'],
   ['indepWithdraw', '当日独立提现'],
   ['indepTp', '当日独立TP'],
+  ['indepSubUsdt', '当日新增认购USDT(去重)'],
+  ['indepNodeCount', '当日新增1000U股东(去重,个)'],
+  ['indepNodeUsdt', '当日新增1000U入金USDT(去重)'],
   ['indepPendingUsdt', '待领取变动USDT'],
   ['indepPendingTp', '待领取变动TP'],
 ];
@@ -593,10 +670,10 @@ export function regionAoa(rows, {period = false, notes = {}} = {}) {
 }
 
 export function segmentAoa(segments, {period = false} = {}) {
-  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下'];
+  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增1000U股东(个)' : '独立1000U股东(个)', period ? '当日新增1000U入金USDT' : '独立1000U入金USDT'];
   return [head, ...segments.map(s => {
     const x = period ? (s.period || {}) : (s.live || s);
-    return [s.name, s.startId, s.endId, s.rows, x.indepUsdt, x.indepRegs, x.indepWithdraw, x.indepTp, x.indepPendingUsdt, x.indepPendingTp, x.equalsFirstSelfTeam ? '是' : '否'];
+    return [s.name, s.startId, s.endId, s.rows, x.indepUsdt, x.indepRegs, x.indepWithdraw, x.indepTp, x.indepPendingUsdt, x.indepPendingTp, x.equalsFirstSelfTeam ? '是' : '否', x.indepSubUsdt ?? '', x.indepNodeCount ?? '', x.indepNodeUsdt ?? ''];
   })];
 }
 
