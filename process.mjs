@@ -9,7 +9,7 @@ const T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const ORDER_CREATED='0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469';
 const ORDER_CANCELLED='0x47ae6b4ee1695c5e1188044586c3e2e462c32e2d816ad8e6071fc06c8515066d';
 const ORDER_TRADED='0x9184ad873b348144931abbf6660b4dd9f8cf0433752716440f7418abb3652616';
-const EV={BOUND:'0xffd67fa432a1405eba4318ef0cc78317dcb821e398cb160cb2e1cb7fe87bb818',SUBSCRIBED:'0x15c9204a2a5d8b8ffd3832ae027668fad513e930051fd33dd3a0c87251f184dc',REFREWARD:'0x9e049ed607614d479b674dbbbd87ad8695ec902d2f960b95e7a01c5c86b2d165',NODE_A:'0xc4830a131d89d3738e3aa382addca9444d5d01b7695f12b78e149f8099082f99',NODE_B:'0x8a4a49d97791292351731476d0b85088ff6ca41122429954681af568449169c7',GIFT:'0xd9cb1e2714d65a111c0f20f060176ad657496bd47a3de04ec7c3d4ca232112ac',QUALIFIED:'0x179fdf7e23bb3c987d127cace6e547005835db48402d79cac462d9c5121d02d8'};
+const EV={BOUND:'0xffd67fa432a1405eba4318ef0cc78317dcb821e398cb160cb2e1cb7fe87bb818',SUBSCRIBED:'0x15c9204a2a5d8b8ffd3832ae027668fad513e930051fd33dd3a0c87251f184dc',REFREWARD:'0x9e049ed607614d479b674dbbbd87ad8695ec902d2f960b95e7a01c5c86b2d165',NODE_A:'0xc4830a131d89d3738e3aa382addca9444d5d01b7695f12b78e149f8099082f99',NODE_B:'0x8a4a49d97791292351731476d0b85088ff6ca41122429954681af568449169c7',GIFT:'0xd9cb1e2714d65a111c0f20f060176ad657496bd47a3de04ec7c3d4ca232112ac',QUALIFIED:'0x179fdf7e23bb3c987d127cace6e547005835db48402d79cac462d9c5121d02d8',EXTRA:'0x9695c0b61585defe99e94c4a01d6668cdfa5f9fcfc4b51a9bef7ae07bbe673f4'};
 export async function processAll(){
 const raw=JSON.parse(fs.readFileSync('data/raw_logs.json'));const bt=JSON.parse(fs.readFileSync('data/block_times.json'));const st=JSON.parse(fs.readFileSync('data/state.json'));
 const nm=Object.fromEntries(Object.entries(C).map(([k,v])=>[v.toLowerCase(),k]));
@@ -27,6 +27,8 @@ for(const l of raw){
   else if(c==='BIND'&&t0===EV.BOUND){const user=A(l.topics[1]),r=A(l.topics[2]);const x=u(user);x.referrer=r;x.bindTime=ts;u(r);ref[user]=r;tx.push({...base,type:'bind',typeCn:'绑定注册',address:user,counterparty:r,amount:0,token:''});}
   else if(c==='SUB'&&t0===EV.SUBSCRIBED){const user=A(l.topics[1]);const w=W(l);const amt=U(w[2]);const x=u(user);x.subUsdt+=amt;x.subCount++;tx.push({...base,type:'subscribe',typeCn:'认购入金',address:user,amount:amt,token:'USDT',tier:Number(w[1]),weight:U(w[3])});}
   else if(c==='SUB'&&t0===EV.REFREWARD){const r=A(l.topics[2]);const w=W(l);u(r).refRewardAccrued+=U(w[1]);refRewards.push({time:ts,block:l.blockNumber,tx:l.transactionHash,logIndex:l.logIndex,referrer:r,user:A(l.topics[1]),level:Number(w[0]),amount:U(w[1])});}
+  // SUB 合约另一笔奖励事件 0x9695…(address indexed 得奖人, uint256 金额)：认购额的 5%，和 ReferralReward 同一笔交易；看板以前没收录。下级 = 同交易的认购人（循环后补）。
+  else if(c==='SUB'&&t0===EV.EXTRA){refRewards.push({time:ts,block:l.blockNumber,tx:l.transactionHash,logIndex:l.logIndex,referrer:A(l.topics[1]),user:null,level:0,kind:'extra',amount:U(W(l)[0])});}
   else if(c==='SUB'&&t0===EV.QUALIFIED){u(A(l.topics[1])).qualified=true;}
   else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const ev=U(W(l)[0]);const amt=nodePaidAmount(ev,bindInByTx[l.transactionHash]);const xu=u(user);xu.nodeUsdt+=amt;xu.nodeCount++;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT',...(amt!==ev?{eventValue:ev}:{}) });}
   else if(t0===T&&(c==='TP'||c==='USDT')){
@@ -38,6 +40,7 @@ for(const l of raw){
     }
   }
 }
+{const subBy={};for(const l of raw)if(nm[l.address]==='SUB'&&l.topics[0]===EV.SUBSCRIBED)subBy[l.transactionHash]??=A(l.topics[1]);for(const x of refRewards)if(x.kind==='extra')x.user=subBy[x.tx]||null;}
 // claimable balances (stock at cut block, plus start-of-Beijing-day for 今日变动)
 const addrs=Object.keys(users);
 let pendingLive={byAddress:{}}, pendingStart=null, pendingBal=null, pendingErr=null, pendingReason=null, pendingQueried=0;

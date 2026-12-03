@@ -1898,8 +1898,9 @@ async function rewardLookup(){
   // 2 推荐奖励：产生（ReferralReward 事件）/ 领取 / 待领取
   const refs=(REFREW||[]).filter(x=>x.referrer===a);
   const subAmt=x=>{ const s0=(hx.get(x.tx)||[]).find(t=>t.type==='subscribe'&&t.address===x.user); return s0?s0.amount:null; };
-  const byLv={}; for(const x of refs) byLv[x.level]=(byLv[x.level]||0)+x.amount;
-  const refRows=refs.map(x=>`<tr><td>${TBJ(x.time)}</td><td>${who(x.user)}</td><td>第 ${x.level} 代</td><td>${(v=>v==null?'—':f(v,4))(subAmt(x))}</td><td>${f(x.amount,4)}</td><td class="a">${BS(x.tx)}${x.cs?`<span class="mut"> · ${x.cs==='old'?'旧合约':'新合约'}</span>`:''}</td></tr>`);
+  const byLv={}; for(const x of refs) if(x.kind!=='extra') byLv[x.level]=(byLv[x.level]||0)+x.amount;
+  const extra=refs.filter(x=>x.kind==='extra'), extraSum=sum(extra);
+  const refRows=refs.map(x=>`<tr><td>${TBJ(x.time)}</td><td>${who(x.user)}</td><td>${x.kind==='extra'?'额外 5%':`第 ${x.level} 代`}</td><td>${(v=>v==null?'—':f(v,4))(subAmt(x))}</td><td>${f(x.amount,4)}</td><td class="a">${BS(x.tx)}${x.cs?`<span class="mut"> · ${x.cs==='old'?'旧合约':'新合约'}</span>`:''}</td></tr>`);
   const subClaim=U('SUB');
   const refEarned=sum(refs), refClaimed=sum(subClaim), refPending=Number(r.personalPendingUsdt)||0;
   const diff=+(refEarned-refClaimed-refPending).toFixed(4);
@@ -1914,13 +1915,13 @@ async function rewardLookup(){
   out.innerHTML=`<div class="a" style="font-family:monospace">${a}　${noteHtml(a,'（无备注）')}</div>
     <div class="grid2" style="margin-top:6px">
       <div class="kv"><span class="mut">直推奖励（已到账）</span><b>${f(sum(bind))}</b><div class="mut">${bind.length} 笔</div></div>
-      <div class="kv"><span class="mut">推荐奖励（下级认购产生）</span><b>${f(refEarned,4)}</b><div class="mut">已领取 ${f(refClaimed,4)}（${subClaim.length} 笔）· 待领取 ${f(refPending,4)}${Math.abs(diff)>0.01?` · 无逐笔记录 ${f(-diff,4)}`:''}</div></div>
+      <div class="kv"><span class="mut">推荐奖励（下级认购产生）</span><b>${f(refEarned,4)}</b><div class="mut">已领取 ${f(refClaimed,4)}（${subClaim.length} 笔）· 待领取 ${f(refPending,4)}${Math.abs(diff)>0.01?` · ${r.qualified?'合格节点额外':'无逐笔记录'} ${f(-diff,4)}`:''}</div></div>
       <div class="kv"><span class="mut">求购市场（已到账 U）</span><b>${f(sum(buyU))}</b><div class="mut">${buyU.length} 笔</div></div>
       <div class="kv"><span class="mut">已领 TP</span><b>${f(tSub+tBind+tBuy,4)}</b><div class="mut">认购领取 ${f(tSub,4)} · 赠送领取 ${f(tBind,4)} · 求购市场 ${f(tBuy,4)}</div></div>
     </div>
     <h3 style="margin:12px 0 4px">直推奖励 · ${f(sum(bind))} U</h3>
     ${table(['时间(北京)','哪个下级购买股东','奖励 U','交易'], bindRows, '没有直推奖励')}
-    <h3 style="margin:12px 0 4px">推荐奖励 · 产生 ${f(refEarned,4)} U <span class="mut" style="font-weight:400">${Object.keys(byLv).sort((x,y)=>x-y).map(l=>`第 ${l} 代 ${f(byLv[l],4)}`).join(' · ')}</span></h3>
+    <h3 style="margin:12px 0 4px">推荐奖励 · 产生 ${f(refEarned,4)} U <span class="mut" style="font-weight:400">${Object.keys(byLv).sort((x,y)=>x-y).map(l=>`第 ${l} 代 ${f(byLv[l],4)}`).concat(extra.length?[`额外 5% ${f(extraSum,4)}`]:[]).join(' · ')}</span></h3>
     ${table(['时间(北京)','哪个下级认购','代数','认购金额 U','奖励 U','交易'], refRows, '没有推荐奖励记录')}
     <div class="mut" style="margin:4px 0">领取记录：${subClaim.map(t=>`${TBJ(t.time).slice(5,16)} 领 ${f(t.amount,4)}`).join('，')||'还没有领取过'}</div>
     <h3 style="margin:12px 0 4px">求购市场 · ${f(sum(buyU))} U</h3>
