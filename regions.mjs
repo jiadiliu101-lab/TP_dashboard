@@ -649,12 +649,12 @@ export const REGION_PERIOD_COLS = [
 export const REGION_SUBNODE_COLS = [
   ['indepSubUsdt', '独立认购USDT'],
   ['indepNodeCount', '独立1000U股东(个)'],
-  ['indepNodeUsdt', '独立1000U入金USDT'],
+  ['indepNodeUsdt', '独立购买股东USDT'],
 ];
 export const REGION_PERIOD_SUBNODE_COLS = [
   ['indepSubUsdt', '当日新增认购USDT(去重)'],
   ['indepNodeCount', '当日新增1000U股东(去重,个)'],
-  ['indepNodeUsdt', '当日新增1000U入金USDT(去重)'],
+  ['indepNodeUsdt', '当日新增购买股东USDT(去重)'],
 ];
 
 export function regionAoa(rows, {period = false, notes = {}, subNode = false} = {}) {
@@ -681,7 +681,7 @@ export function regionAoa(rows, {period = false, notes = {}, subNode = false} = 
 }
 
 export function segmentAoa(segments, {period = false, subNode = false} = {}) {
-  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', ...(subNode ? [period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增1000U股东(个)' : '独立1000U股东(个)', period ? '当日新增1000U入金USDT' : '独立1000U入金USDT'] : [])];
+  const head = ['团队', '起始序号', '结束序号', '地址数', period ? '独立业绩(当日)' : '独立业绩', period ? '独立注册(当日)' : '独立注册', period ? '独立提现(当日)' : '独立提现', period ? '独立TP(当日)' : '独立TP', period ? '待领取变动USDT' : '独立待领取USDT', period ? '待领取变动TP' : '独立待领取TP', '等于首地址个人+伞下', ...(subNode ? [period ? '当日新增认购USDT' : '独立认购USDT', period ? '当日新增1000U股东(个)' : '独立1000U股东(个)', period ? '当日新增购买股东USDT' : '独立购买股东USDT'] : [])];
   return [head, ...segments.map(s => {
     const x = period ? (s.period || {}) : (s.live || s);
     return [s.name, s.startId, s.endId, s.rows, x.indepUsdt, x.indepRegs, x.indepWithdraw, x.indepTp, x.indepPendingUsdt, x.indepPendingTp, x.equalsFirstSelfTeam ? '是' : '否', ...(subNode ? [x.indepSubUsdt ?? '', x.indepNodeCount ?? '', x.indepNodeUsdt ?? ''] : [])];

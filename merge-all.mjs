@@ -268,11 +268,11 @@ function writeSnapshots(db, v2Dir, outDir) {
     cfg ??= loadRegionConfig();
     const stats = regionsForSnapshot(snap, cfg);
     fs.writeFileSync(path.join(outDir, `${d.date}.regions.json`), JSON.stringify({date: snap.date, cutLabel: snap.cutLabel, lastBlock: snap.lastBlock, lastTime: snap.lastTime, frozenAt: snap.frozenAt, timezone: 'UTC+8', ...stats}));
-    const dayHead = ['地址', '上级', '当日是否新注册', '当日个人业绩USDT', '当日认购USDT', '当日绑定合约入金USDT', '当日提现USDT', '当日TP到账', '切日累计个人业绩', '切日累计提现', '切日累计TP', '切日伞下人数', '切日伞下业绩'];
+    const dayHead = ['地址', '上级', '当日是否新注册', '当日个人业绩USDT', '当日认购USDT', '当日购买股东USDT', '当日提现USDT', '当日TP到账', '切日累计个人业绩', '切日累计提现', '切日累计TP', '切日伞下人数', '切日伞下业绩'];
     const dayAoa = [dayHead, ...snap.dayRows.map(r => [r.address, r.referrer || '', r.bind ? '是' : '', r.personalUsdt, r.personalSubUsdt, r.personalNodeUsdt, r.personalWithdraw, r.tpReceived, r.cumPersonalUsdt, r.cumPersonalWithdraw, r.cumTpReceived, r.teamCount, r.teamUsdt])];
     fs.writeFileSync(path.join(outDir, `${d.date}.csv`), csvAoa(dayAoa));
     const wb = XLSX.utils.book_new();
-    const pairs = [['总业绩USDT', 'totalUsdt'], ['认购USDT', 'subUsdt'], ['认购笔数', 'subCount'], ['绑定合约入金USDT', 'nodeUsdt'], ['绑定合约入金笔数', 'nodeCount'], ['新增注册', 'binds'], ['USDT提现', 'usdtOut'], ['TP到账', 'tpOut'], ['转入基金会USDT', 'foundationUsdt'], ['USDT待领取', 'pendingUsdt'], ['TP待领取', 'pendingTp']];
+    const pairs = [['总业绩USDT', 'totalUsdt'], ['认购USDT', 'subUsdt'], ['认购笔数', 'subCount'], ['购买股东USDT', 'nodeUsdt'], ['购买股东笔数', 'nodeCount'], ['新增注册', 'binds'], ['USDT提现', 'usdtOut'], ['TP到账', 'tpOut'], ['转入基金会USDT', 'foundationUsdt'], ['USDT待领取', 'pendingUsdt'], ['TP待领取', 'pendingTp']];
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算'], ['指标', '当日（' + snap.date + ' 北京时间 00:00–24:00）', '切日累计'], ...pairs.map(([n, k]) => [n, snap.day[k], snap.cumulative[k]]), ['切日最后区块', snap.lastBlock], ['切日最后时间(北京)', fmtBJ(snap.lastTime)]]), '当日汇总');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dayAoa), '当日地址');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txAoa(snap.tx)), '当日交易');
