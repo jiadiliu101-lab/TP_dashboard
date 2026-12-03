@@ -341,7 +341,7 @@ export function writeBotFiles(db, dir, snapDir) {
     const R = db.regions;
     const slimSeg = s => ({id: s.id, name: s.name, startId: s.startId, endId: s.endId, rows: s.rows, live: s.live, period: s.period});
     fs.writeFileSync(path.join(dir, 'regions.json'), JSON.stringify({
-      generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.rootLive,
+      generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.rootLive, rootRow: R.rootRow,
       segments: (R.segments || []).map(slimSeg), listed: R.listed, listedPeriod: R.listedPeriod,
       checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity,
       outside: R.outside, outsideSum: R.outsideSum,
@@ -396,7 +396,7 @@ export function buildAllView({oldDbPath = OLD_DB, v2Dir = V2_SITE, outDir = OUT,
     fs.writeFileSync(path.join(tmp, 'summary.json'), JSON.stringify({...db.summary, generatedAt: db.generatedAt, todayBeijing: db.todayBeijing, contracts: db.contracts, regions: db.regions && {segments: (db.regions.segments || []).map(s => ({id: s.id, name: s.name, startId: s.startId, endId: s.endId, rows: s.rows, live: s.live, period: s.period})), rootLive: db.regions.rootLive, outsideSum: db.regions.outsideSum, checksum: db.regions.checksum}}, null, 2));
     if (db.regions) {
       const R = db.regions;
-      fs.writeFileSync(path.join(tmp, 'regions.json'), JSON.stringify({generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.root, rootLive: R.rootLive, segments: R.segments, listed: R.listed, listedPeriod: R.listedPeriod, outside: R.outside, outsideSum: R.outsideSum, outsidePeriod: R.outsidePeriod, checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity, rows: R.rows}));
+      fs.writeFileSync(path.join(tmp, 'regions.json'), JSON.stringify({generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.root, rootLive: R.rootLive, rootRow: R.rootRow, segments: R.segments, listed: R.listed, listedPeriod: R.listedPeriod, outside: R.outside, outsideSum: R.outsideSum, outsidePeriod: R.outsidePeriod, checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity, rows: R.rows}));
     }
     writeExports(db, path.join(tmp, 'exports'));
     const snaps = writeSnapshots(db, v2Real, path.join(tmp, 'snapshots'));
