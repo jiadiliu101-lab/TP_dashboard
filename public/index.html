@@ -1201,14 +1201,19 @@ const REGION_UI_COLS_ALL=[['id','序号'],['segmentName','所属团队'],['addre
 // 「全部」页 A 方案：个人就是个人，小区就是小区，伞下就是伞下（小区 = 去重 − 个人 = 伞下 − 下一名单地址的个人+伞下）。
 const REGION_A_COLS=[['id','序号'],['segmentName','所属团队'],['address','地址'],['note','备注'],['label','标签'],
   ['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['xqUsdt','小区业绩'],
-  ['pSub','个人认购'],['xqSub','小区认购'],
-  ['pNodeU','个人购买股东'],['xqNodeU','小区购买股东'],
   ['xqRegs','小区注册'],
   ['pWd','个人已领U'],['xqWd','小区已领U'],
   ['pTp','个人已领TP'],['xqTp','小区已领TP'],
   ['pPendU','个人待领取U'],['xqPendU','小区待领取U'],['pPendTp','个人待领取TP'],['xqPendTp','小区待领取TP']];
+// 业绩 = 认购 + 购买股东：页面上拆分写在业绩格子里；导出时单独成列。
+const REGION_A_EXPORT_EXTRA=[['pSub','个人认购'],['pNodeU','个人购买股东'],['pNodeN','个人股东(个)'],['xqSub','小区认购'],['xqNodeU','小区购买股东'],['xqNodeN','小区股东(个)']];
 const REGION_UI_COLS=()=>SUBNODE_UI()?REGION_A_COLS:REGION_UI_COLS_ALL.filter(([k])=>!/^indep(Sub|Node)/.test(k));
-const regionCols=period=>REGION_UI_COLS();
+const regionCols=(period,forExport)=>{
+  const c=REGION_UI_COLS();
+  if(!forExport||!SUBNODE_UI()) return c;
+  const i=c.findIndex(x=>x[0]==='xqUsdt')+1;
+  return [...c.slice(0,i),...REGION_A_EXPORT_EXTRA,...c.slice(i)];
+};
 const fOr=(v,d=2)=>v==null?'—':f(v,d);
 function regionAsOfText(){
   if(regionMode==='snap') return '';
@@ -1249,6 +1254,22 @@ function regionAView(r, p, period){
     pPendU:p.personalPendingUsdt??0, xqPendU:nz(p.indepPendingUsdt, p.personalPendingUsdt??0),
     pPendTp:p.personalPendingTp??0, xqPendTp:nz(p.indepPendingTp, p.personalPendingTp??0),
   };
+}
+// 待领取 TP 拆分（当前存量，只在「实时累计」显示）：认购返还待领 / 赠送可领；另列尚未释放（不算在待领取里）。
+function regionXqSet(x, rows){
+  const lc=a=>String(a||'').toLowerCase();
+  const me=lc(x.addressLc||x.address);
+  const set=new Set(subtreeOf(me).slice(1));
+  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
+  return {me, set};
+}
+function regionPendTpSplit(x, rows){
+  if(!window.byA) return null;
+  const {me,set}=regionXqSet(x, rows);
+  const one=a=>{ const r=byA.get(a)||{}; return {sub:Number(r.pendingTpSub)||0, gift:Number(r.pendingGiftTp)||0, locked:Number(r.personalLockedTp)||0}; };
+  const xq={sub:0,gift:0,locked:0};
+  for(const a of set){ const o=one(a); xq.sub+=o.sub; xq.gift+=o.gift; xq.locked+=o.locked; }
+  return {p:one(me), xq};
 }
 // 小区成员 = 本地址伞下（不含本人）减去下一名单地址的本人+伞下；已领 U 的三类拆分只给当前这一页的行算。
 function regionWdRange(){
@@ -1347,6 +1368,12 @@ function renderRegionTable(){
         if(k==='indepNodeCount') return `<td>${x[k]==null?'—':f(x[k],0)}</td>`;
         if(k==='indepSubUsdt'||k==='indepNodeUsdt') return `<td>${fOr(x[k],4)}</td>`;
         if(k==='xqRegs') return `<td>${x[k]??''}</td>`;
+        if(SUBNODE_UI()&&(k==='personalUsdt'||k==='xqUsdt')){
+          const p=k==='personalUsdt'; const sb=p?x.pSub:x.xqSub, nu=p?x.pNodeU:x.xqNodeU, nn=p?x.pNodeN:x.xqNodeN;
+          return `<td>${fOr(x[k],4)}${sb!=null?`<div class="mut" style="white-space:nowrap">认购 ${f(sb)} · 购买股东 ${f(nu)}（${f(nn,0)} 个）</div>`:''}</td>`;
+        }
+        if(k==='pPendTp'||k==='xqPendTp'){ const tp=regionMode==='live'&&!regionUsePeriod()?(x.__tp||(x.__tp=regionPendTpSplit(x,(regionSource()||{}).rows||[]))):null; const t=tp&&(k==='pPendTp'?tp.p:tp.xq);
+          return `<td>${fOr(x[k],4)}${t?`<div class="mut" style="white-space:nowrap">认购返还 ${f(t.sub,4)} · 赠送可领 ${f(t.gift,4)}${t.locked>0?` · 尚未释放 ${f(t.locked,4)}`:''}</div>`:''}</td>`; }
         if(k==='pNodeU') return `<td>${fOr(x[k],4)}${x.pNodeN!=null?`<div class="mut">${f(x.pNodeN,0)} 个</div>`:''}</td>`;
         if(k==='xqNodeU') return `<td>${fOr(x[k],4)}${x.xqNodeN!=null?`<div class="mut">${f(x.xqNodeN,0)} 个</div>`:''}</td>`;
         if(k==='pWd'||k==='xqWd'){ const sp=wsplit(); const w=sp&&(k==='pWd'?sp.p:sp.xq); return `<td>${fOr(x[k],4)}${w?`<div class="mut" style="white-space:nowrap">${wdLine(w)}</div>`:''}</td>`; }
@@ -1360,7 +1387,7 @@ function renderRegionTable(){
 function exportRegionCsv(){
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=regionCols(period);
+  const cols=regionCols(period,true);
   const rows=rRows().map(r=>({...r,note:noteOf(r.address)}));
   const tag=regionMode==='snap'?(src.date||'snap')+(period?'-day':'-cum'):(period?'today':'live');
   dl(`tp_regions_${tag}.csv`,toCsv(cols,rows),'text/csv;charset=utf-8');
@@ -1369,7 +1396,7 @@ async function exportRegionX(){
   if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
-  const cols=regionCols(period);
+  const cols=regionCols(period,true);
   const wb=XLSX.utils.book_new();
   const sn=SUBNODE_UI(), nw=period?'今日新增':'独立';
   const segs=(src.segments||[]).map(s=>{const x=period?(s.period||{}):(s.live||{});return [s.name,s.startId,s.endId,s.rows,x.indepUsdt,...(sn?[x.indepSubUsdt??'',x.indepNodeCount??'',x.indepNodeUsdt??'']:[]),x.indepRegs,x.indepWithdraw,x.indepTp,x.indepPendingUsdt,x.indepPendingTp]});
