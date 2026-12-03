@@ -864,7 +864,7 @@ function render(){
   let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 购买股东 ${f(s.nodeUsdt)}`],
     ['sub','认购入金 (USDT)',f(s.subUsdt),`${f(s.subCount,0)} 笔 · ${f(s.subscribers,0)} 个地址`],
     ['node','购买股东 (USDT)',f(s.nodeUsdt),`${f(s.nodeCount,0)} 笔（每笔 1000U）`],
-    ['tp','已领 TP',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind)}`],
+    ['tp','已领 TP',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind,4)} · 求购市场 ${f((s.tpDelivered||0)-(s.tpDeliveredSub||0)-(s.tpDeliveredBind||0),4)}`],
     ['registered','注册(绑定)地址',f(s.registered,0),`含根地址共 ${f(s.addresses,0)} 个`],
     ['withdraw','已领 U',f(s.usdtWithdrawn),`直推奖励 ${f(s.usdtWithdrawnBind)} · 推荐奖励领取 ${f(s.usdtWithdrawnSub)} · 求购市场 ${f((s.usdtWithdrawn||0)-(s.usdtWithdrawnSub||0)-(s.usdtWithdrawnBind||0))}`],
     ['pendingUsdt','USDT 待领取',s.pendingUsdt==null?'—':f(s.pendingUsdt),`${f(s.pendingUsdtCount,0)} 个地址 · 认购合约 pendingUSDT`+(s.pendingUsdtDelta!=null?` · 较今日北京00:00 ${s.pendingUsdtDelta>0?'+':''}${f(s.pendingUsdtDelta)}`:'')],
@@ -879,7 +879,7 @@ function render(){
       <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f(t.totalUsdt)}</b><div class="mut">认购 ${f(t.subUsdt)} + 购买股东 ${f(t.nodeUsdt)}</div></div>
       <div class="kv"><span class="mut">新增注册</span><b>${f(t.binds,0)}</b></div>
       <div class="kv"><span class="mut">已领 U</span><b>${f(t.usdtOut)}</b><div class="mut">${f(t.usdtOutCount,0)} 笔${(w=>w?' · '+wdLine(w):'')(t.start?wdSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}</div></div>
-      <div class="kv"><span class="mut">已领 TP</span><b>${f(t.tpOut,4)}</b><div class="mut">${f(t.tpOutCount,0)} 笔</div></div>
+      <div class="kv"><span class="mut">已领 TP</span><b>${f(t.tpOut,4)}</b><div class="mut">${f(t.tpOutCount,0)} 笔${(w=>w?' · '+tpLine(w):'')(t.start?tpSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}</div></div>
       <div class="kv"><span class="mut">USDT 待领取（当前）</span><b>${t.pendingUsdt==null?'—':f(t.pendingUsdt)}</b><div class="mut">${t.pendingUsdtDelta==null?'较今日 00:00 变动待首次定格后显示':('较今日北京 00:00 '+(t.pendingUsdtDelta>0?'+':'')+f(t.pendingUsdtDelta))}</div></div>
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
     </div>`;
@@ -966,7 +966,7 @@ function lookup(){
   if(!r){o.innerHTML='未找到该地址（未在绑定/认购记录中出现）。';return;}
   const up=[]; let x=r.referrer; while(x&&up.length<30){up.push(x);x=byA.get(x)?.referrer}
   const dl=(DB.children[a]||[]).map(c=>byA.get(c)).sort((p,q)=>q.teamUsdt+q.personalUsdt-p.teamUsdt-p.personalUsdt);
-  const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['伞下股东',nodeCountLabel(r)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 购买股东',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人已领 U',f(r.personalWithdraw),wdLine(wdSum([a]))],['伞下已领 U',f(r.teamWithdraw),wdLine(wdSum(subtreeOf(a).slice(1)))],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人已领 TP',f(r.tpReceived,4)],['伞下已领 TP',f(r.teamTpReceived,4)],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
+  const K=[['直推人数',f(r.directCount,0)],['直推有效(已入金)',f(r.directActive,0)],['伞下总人数',f(r.teamCount,0)],['伞下层级深度',f(r.teamDepth,0)],['伞下股东',nodeCountLabel(r)],['个人业绩 USDT',f(r.personalUsdt)],['伞下业绩 USDT',f(r.teamUsdt)],['伞下认购 / 购买股东',f(r.teamSubUsdt)+' / '+f(r.teamNodeUsdt)],['个人已领 U',f(r.personalWithdraw),wdLine(wdSum([a]))],['伞下已领 U',f(r.teamWithdraw),wdLine(wdSum(subtreeOf(a).slice(1)))],['个人待领取 USDT',f(r.personalPendingUsdt)],['伞下待领取 USDT',f(r.teamPendingUsdt)],['个人已领 TP',f(r.tpReceived,4),tpLine(tpSum([a]))],['伞下已领 TP',f(r.teamTpReceived,4),tpLine(tpSum(subtreeOf(a).slice(1)))],['个人待领取 TP',f(r.personalPendingTp,4)],['伞下待领取 TP',f(r.teamPendingTp,4)]];
   if(!Array.isArray(DB.tx)){o.innerHTML='交易明细加载中，请稍候…';loadTx().then(()=>{ if(document.getElementById('qa').value.trim().toLowerCase()===a) lookup(); });return;}
   enrichBuyOrders();
   const my=DB.tx.filter(t=>t.address===a||t.buyer===a||t.seller===a);
@@ -1284,7 +1284,7 @@ function regionWdSplit(x, rows){
   const me=lc(x.addressLc||x.address);
   let set=new Set(subtreeOf(me).slice(1));
   if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
-  return {p:wdSum([me], rg[0], rg[1]), xq:wdSum([...set], rg[0], rg[1])};
+  return {p:wdSum([me], rg[0], rg[1]), xq:wdSum([...set], rg[0], rg[1]), tp:tpSum([me], rg[0], rg[1]), xqTp:tpSum([...set], rg[0], rg[1])};
 }
 function renderRegions(){
   const src=regionSource();
@@ -1383,6 +1383,7 @@ function renderRegionTable(){
         if(k==='pNodeU') return `<td>${fOr(x[k],4)}${x.pNodeN!=null?`<div class="mut">${f(x.pNodeN,0)} 个</div>`:''}</td>`;
         if(k==='xqNodeU') return `<td>${fOr(x[k],4)}${x.xqNodeN!=null?`<div class="mut">${f(x.xqNodeN,0)} 个</div>`:''}</td>`;
         if(k==='pWd'||k==='xqWd'){ const sp=wsplit(); const w=sp&&(k==='pWd'?sp.p:sp.xq); return `<td>${fOr(x[k],4)}${w?`<div class="mut" style="white-space:nowrap">${wdLine(w)}</div>`:''}</td>`; }
+        if(k==='pTp'||k==='xqTp'){ const sp=wsplit(); const w=sp&&(k==='pTp'?sp.tp:sp.xqTp); return `<td>${fOr(x[k],4)}${w?`<div class="mut" style="white-space:nowrap">${tpLine(w)}</div>`:''}</td>`; }
         if(/^(pSub|xqSub|xqUsdt|pTp|xqTp|pPendU|xqPendU|pPendTp|xqPendTp)$/.test(k)) return `<td>${fOr(x[k],/Tp$/.test(k)?4:4)}</td>`;
         return `<td>${f(x[k],4)}</td>`;
       }).join('')}</tr>`;
@@ -1762,7 +1763,7 @@ function renderTeam(){
       <div class="card"><div class="mut">入金合计 USDT</div><div class="v">${f(T.dep)}</div><div class="s">认购 ${f(T.sub)} + 购买股东 ${f(T.node)} · ${T.depN} 笔</div></div>
       ${DS==='all'?`<div class="card"><div class="mut">新增认购 / 股东</div><div class="subnode big"><div><b>${f(T.sub)}</b><span class="u">U</span></div><div><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">认购 ${f(T.subN,0)} 笔 · ${root?(full?'含下级备注团队（含其下一级）':'到下级手动备注为止'):''}</div></div>`:''}
       <div class="card"><div class="mut">已领 U</div><div class="v">${f(T.wd)}</div><div class="s">${T.wdN} 笔${DS==='all'?(w=>w?'<br>'+wdLine(w):'')(wdSum(members.map(m=>m.address), s?Date.parse(s+'T00:00:00+08:00')/1000:0, e?Date.parse(e+'T00:00:00+08:00')/1000+86400:Infinity)):''}</div></div>
-      <div class="card"><div class="mut">已领 TP</div><div class="v">${f(T.tp,4)}</div><div class="s">新注册 ${T.bind}</div></div>
+      <div class="card"><div class="mut">已领 TP</div><div class="v">${f(T.tp,4)}</div><div class="s">新注册 ${T.bind}${DS==='all'?(w=>w?'<br>'+tpLine(w):'')(tpSum(members.map(m=>m.address), s?Date.parse(s+'T00:00:00+08:00')/1000:0, e?Date.parse(e+'T00:00:00+08:00')/1000+86400:Infinity)):''}</div></div>
     </div>
     <h2 style="margin-top:12px">有活动的成员 <span class="mut">${plist.length} 个</span></h2>
     <div class="tw" style="max-height:320px"><table><tr><th>地址</th><th>备注 / 子备注</th><th>层级</th><th>入金</th><th>已领U</th><th>已领TP</th><th>新注册</th></tr>
@@ -1807,21 +1808,21 @@ function wdCat(t){
   return 'OTHER';
 }
 const WD_CACHE=new Map();
-function wdIndex(from,to){
-  const key=from+'|'+to+'|'+(Array.isArray(DB.tx)?DB.tx.length:0);
+function wdIndex(from,to,type='usdt_out'){
+  const key=type+'|'+from+'|'+to+'|'+(Array.isArray(DB.tx)?DB.tx.length:0);
   if(WD_CACHE.has(key)) return WD_CACHE.get(key);
   const m=new Map();
   for(const t of DB.tx||[]){
-    if(t.type!=='usdt_out'||t.time<from||t.time>=to) continue;
+    if(t.type!==type||t.time<from||t.time>=to) continue;
     const o=m.get(t.address)||{BIND:0,SUB:0,BUY:0,OTHER:0,n:0};
     o[wdCat(t)]+=Number(t.amount)||0; o.n++; m.set(t.address,o);
   }
   if(WD_CACHE.size>12) WD_CACHE.clear();
   WD_CACHE.set(key,m); return m;
 }
-function wdSum(addrs, from=0, to=Infinity){
+function wdSum(addrs, from=0, to=Infinity, type='usdt_out'){
   if(!Array.isArray(DB.tx)) return null;
-  const m=wdIndex(from,to), s={BIND:0,SUB:0,BUY:0,OTHER:0,n:0};
+  const m=wdIndex(from,to,type), s={BIND:0,SUB:0,BUY:0,OTHER:0,n:0};
   for(const a of addrs){ const o=m.get(a); if(!o) continue; s.BIND+=o.BIND; s.SUB+=o.SUB; s.BUY+=o.BUY; s.OTHER+=o.OTHER; s.n+=o.n; }
   return s;
 }
@@ -1829,6 +1830,14 @@ function wdLine(x){
   if(!x) return '';
   const parts=[['BIND','直推奖励'],['SUB','推荐奖励领取'],['BUY','求购市场']].map(([k,n])=>`${n} ${f(x[k])}`);
   if(x.OTHER>0.0001) parts.push('其他 '+f(x.OTHER));
+  return parts.join(' · ');
+}
+// 已领 TP 分三类：认购领取（认购返还的 TP）、赠送领取（赠送 TP 释放后领取）、求购市场（在求购市场买到的 TP）。
+const tpSum=(addrs, from=0, to=Infinity)=>wdSum(addrs, from, to, 'tp_out');
+function tpLine(x){
+  if(!x) return '';
+  const parts=[['SUB','认购领取'],['BIND','赠送领取'],['BUY','求购市场']].map(([k,n])=>`${n} ${f(x[k],4)}`);
+  if(x.OTHER>0.000001) parts.push('其他 '+f(x.OTHER,4));
   return parts.join(' · ');
 }
 function subtreeOf(addr){
@@ -2030,7 +2039,7 @@ function renderTeamL1(box, s, e, from, to){
   box.innerHTML=`<div class="cards" style="margin-top:8px">
       <div class="card card-hl"><div class="mut">${esc(s)}${e&&e!==s?' 至 '+esc(e):''} 新增（各一级去重合计）${cut?' · 截至 '+TBJ(cut).slice(5,16):''}</div><div class="subnode big"><div><span class="mut">新增认购</span><b>${f(T.sub)}</b><span class="u">U</span></div><div><span class="mut">新增股东</span><b>${T.nodeN?'+':''}${f(T.nodeN,0)}</b><span class="u">个</span></div></div><div class="s">入金合计 ${f(T.sub+T.node)} U（认购 ${f(T.subN,0)} 笔 + 1000U ${f(T.node)} U）</div></div>
       <div class="card"><div class="mut">已领 U</div><div class="v">${f(T.wd)}</div><div class="s">${f(T.wdN,0)} 笔${(w=>w?'<br>'+wdLine(w):'')(wdSum([...byA.keys()], from, to))}</div></div>
-      <div class="card"><div class="mut">已领 TP</div><div class="v">${f(T.tp,4)}</div><div class="s">${f(T.tpN,0)} 笔 · 新注册 ${f(T.binds,0)}</div></div>
+      <div class="card"><div class="mut">已领 TP</div><div class="v">${f(T.tp,4)}</div><div class="s">${f(T.tpN,0)} 笔 · 新注册 ${f(T.binds,0)}${(w=>w?'<br>'+tpLine(w):'')(tpSum([...byA.keys()], from, to))}</div></div>
     </div>
     <div class="note" style="margin-top:8px">每笔交易只算给离它最近的一级地址（本人是一级就算本人）；二级/三级算进所属一级；一级下面另有一级时各算各的，所以各行相加 = 合计。要看某个一级的成员和明细，在下拉框里选那个一级；勾选「含下级备注团队」会把它下面的二级/三级连同嵌套的其他一级一起算进去。</div>
     <div class="tw"><table class="tracked"><thead><tr><th class="nm">一级</th><th>新增认购<div class="mut">USDT</div></th><th>新增股东</th><th>入金合计<div class="mut">认购 + 1000U</div></th><th>已领 U</th><th>已领 TP</th><th>新注册</th></tr></thead><tbody>
