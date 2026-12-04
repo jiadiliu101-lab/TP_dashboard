@@ -287,7 +287,7 @@ body.rpc-on header h1{padding-right:130px}
   <section class="box" data-sec="lookup"><h2>地址查询（伞下统计）<input id="qa" placeholder="输入 0x 地址" size="42"><button class="btn" onclick="lookup()">查询</button></h2><div id="addrOut" class="note">输入或点击表格中的地址，查看上级链、直推、伞下人数/业绩、伞下1000U节点数量、提现/待领取/TP 到账。可为此地址添加备注（全站共享，需编辑密码）。</div></section>
   <section class="box" id="rewardSec" style="display:none"><h2>🎁 奖励明细 <input id="ra" placeholder="输入 0x 地址" size="42" onkeydown="if(event.key==='Enter')rewardLookup()"><button class="btn" onclick="rewardLookup()">查询</button></h2><div id="rewardOut" class="mut"></div></section>
   <section data-sec="addresses"><h2>地址伞下分类表 <span class="mut" id="acount"></span><button class="btn" onclick="exportCsv('addresses')">CSV</button><button class="btn" onclick="exportX('addresses')">Excel</button></h2><div class="tw"><table id="ta"></table></div><div class="pager" id="pa"></div></section>
-  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">购买股东(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><h2>求购订单状态（${DS_CN}）</h2><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
+  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">购买股东(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><h2 id="boTitle">求购订单状态</h2><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
   <section data-sec="daily"><h2>每日统计（北京时间 UTC+8）<button class="btn" onclick="exportCsv('daily')">CSV</button></h2><div class="tw"><table id="td"></table></div></section>
   <section class="box note" id="notes" data-sec="notes"></section>
 </div>
@@ -931,12 +931,32 @@ function renderAddr(){
 }
 function sa(k){sortA={k,d:sortA.k==k?-sortA.d:-1};renderAddr()}
 function renderBuyOrders(){
-  const s=DB.summary.buyOrderStats||{total:0,open:0,partial:0,filled:0,cancelled:0}, rows=DB.buyOrders||[];
+  const s=DB.summary.buyOrderStats||{total:0,open:0,partial:0,filled:0,cancelled:0};
+  // 最新挂单在最上面（全部页把旧/新合约合在一起，按创建时间倒序）
+  const rows=[...(DB.buyOrders||[])].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(b.createdBlock||0)-(a.createdBlock||0)||Number(b.orderId)-Number(a.orderId));
   const cards=[['全部订单',s.total],['未成交挂单',s.open],['部分成交仍挂单',s.partial],['已成交',s.filled],['已取消',s.cancelled]];
   document.getElementById('buyOrderStats').innerHTML=cards.map(([n,v])=>`<div class="card"><div class="mut">${n}</div><div class="v">${f(v,0)} 笔</div></div>`).join('');
   document.getElementById('buyOrderNote').textContent=`截至新合约区块 ${DB.summary.dataCutBlock}。成交按 Traded 累计量，取消按 OrderCancelled 事件；部分成交但仍有效的订单计入部分成交挂单。`;
-  document.getElementById('buyOrderTable').innerHTML=`<tr><th>合约</th><th>创建时间(北京时间 UTC+8)</th><th>订单号</th><th>求购方</th><th>代币</th><th>挂单量</th><th>已成交量</th><th>状态</th><th>成交笔数</th></tr>`+
-    (rows.length?rows.map(o=>`<tr><td>${esc(o.csCn||(DS==='new'?'新合约':'旧合约'))}</td><td>${TBJ(o.createdAt)}</td><td>${esc(o.orderId)}</td><td class="a">${AL(o.address)}</td><td>${esc(o.token||'')}</td><td>${f(o.amount,4)}</td><td>${f(o.filledAmount,4)}</td><td><span class="tag">${esc(o.statusCn)}</span></td><td>${f(o.tradeCount,0)}</td></tr>`).join(''):`<tr><td colspan="9" class="mut">当前数据截止区块内尚无求购订单。</td></tr>`);
+  { const el=document.getElementById('boTitle'); if(el) el.textContent='求购订单状态（'+DS_CN+'）'; }
+  // 全部页：加「卖方」列（谁把 TP 卖给了这张求购单）。成交记录在 tx.json 里，没加载完先显示「加载中」，加载后重画。
+  const showSeller=DS==='all';
+  let sellers=null;
+  if(showSeller){
+    if(Array.isArray(DB.tx)){
+      sellers=new Map(); const key=(cs,id)=>(cs||'')+':'+String(id);
+      for(const t of DB.tx) if(t.type==='buy_order_trade'&&t.orderId!=null){ const k=key(t.cs,t.orderId); if(!sellers.has(k)) sellers.set(k,[]); sellers.get(k).push(t); }
+      for(const l of sellers.values()) l.sort((a,b)=>a.block-b.block||a.logIndex-b.logIndex);
+    } else loadTx().then(()=>renderBuyOrders()).catch(()=>{});
+  }
+  const sellerCell=o=>{
+    if(!sellers) return '<td class="mut">加载中…</td>';
+    const l=sellers.get((o.cs||'')+':'+String(o.orderId))||[];
+    if(!l.length) return '<td class="mut">—</td>';
+    return `<td style="white-space:nowrap">${l.map(t=>`${AL(t.seller)} ${noteHtml(t.seller)} <span class="mut">卖 ${f(t.amount,4)} · 收 ${f(t.usdtAmount,4)} U</span>`).join('<br>')}</td>`;
+  };
+  const cols=showSeller?10:9;
+  document.getElementById('buyOrderTable').innerHTML=`<tr><th>合约</th><th>创建时间(北京时间 UTC+8)</th><th>订单号</th><th>求购方</th><th>代币</th><th>挂单量</th><th>已成交量</th><th>状态</th><th>成交笔数</th>${showSeller?'<th>卖方（卖了多少 TP · 收到多少 U）</th>':''}</tr>`+
+    (rows.length?rows.map(o=>`<tr><td>${esc(o.csCn||(DS==='new'?'新合约':'旧合约'))}</td><td>${TBJ(o.createdAt)}</td><td>${esc(o.orderId)}</td><td class="a">${AL(o.address)}</td><td>${esc(o.token||'')}</td><td>${f(o.amount,4)}</td><td>${f(o.filledAmount,4)}</td><td><span class="tag">${esc(o.statusCn)}</span></td><td>${f(o.tradeCount,0)}</td>${showSeller?sellerCell(o):''}</tr>`).join(''):`<tr><td colspan="${cols}" class="mut">当前数据截止区块内尚无求购订单。</td></tr>`);
 }
 // 求购成交 / 取消的链上事件里没有买方地址，只有订单号；买方在「求购订单创建」那条里。按（旧/新合约 + 订单号）补上买方，只用于显示和搜索。
 let BUY_ENRICHED=null;
