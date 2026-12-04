@@ -16,13 +16,13 @@ export async function runIndexer(){
   const bt=fs.existsSync(BT)?JSON.parse(fs.readFileSync(BT)):{};
   // Free mode: head from the two free nodes (lower one, minus a margin). Paid/fallback: the paid node, small reorg margin.
   let head=null;
-  if(R.freeActive()){ try{ head=await R.freeHead(); }catch(e){ if(!(e instanceof R.FreeFail)) throw e; } }
+  if(R.logsFreeActive()){ try{ head=await R.freeHead(); }catch(e){ if(!(e instanceof R.FreeFail)) throw e; } }
   if(head==null) head=parseInt(await rpc('eth_blockNumber',[]),16)-3; // small reorg margin
-  if(R.mode()==='auto' && R.freeActive() && head-st.last>R.CATCHUP_BLOCKS) R.forcePaid('catchup gap '+(head-st.last)+' blocks');
+  if(R.mode()==='auto' && R.logsFreeActive() && head-st.last>R.CATCHUP_BLOCKS) R.forcePaid('catchup gap '+(head-st.last)+' blocks');
   const seen=new Set(raw.map(l=>l.transactionHash+':'+l.logIndex));
   let added=0;
   for(let from=st.last+1; from<=head; ){
-    const span=R.freeActive()?R.FREE_CHUNK-1:CHUNK;
+    const span=R.logsFreeActive()?R.FREE_CHUNK-1:CHUNK;
     const to=Math.min(head,from+span), f='0x'+from.toString(16), t='0x'+to.toString(16);
     const q=[{address:projAddrs,fromBlock:f,toBlock:t},{address:C.USDT,topics:[TRANSFER,null,projTopics],fromBlock:f,toBlock:t},{address:C.USDT,topics:[TRANSFER,projTopics],fromBlock:f,toBlock:t}];
     const [a,b,c]=await Promise.all(q.map(fl=>R.routed(()=>R.freeLogs(fl),()=>rpc('eth_getLogs',[fl]))));

@@ -95,10 +95,19 @@ test('suspicious empty getLogs (free nodes disagree): falls back to paid and kee
   assert.equal(r.tiers.reasons.logs_mismatch, 1);
 });
 
-test('free head error falls back to paid head', async () => {
+test('核对节点取区块号失败：用主节点的区块号，本轮不切付费', async () => {
   const r = await runIndexerWith({effective: 'free', bOpts: {fail: (q) => q.method === 'eth_blockNumber'}});
+  assert.equal(r.st.added, 3); assert.equal(r.tiers.fallbacks, 0); assert.equal(r.tiers.paid, 0);
+  assert.equal(r.tiers.reasons['retry_head_-32005'], 1);
+  assert.ok(r.router.freeActive());
+});
+
+test('两个免费节点都取不到区块号：区块号和日志走付费，读待领取仍是免费', async () => {
+  const r = await runIndexerWith({effective: 'free', aOpts: {fail: (q) => q.method === 'eth_blockNumber'}, bOpts: {fail: (q) => q.method === 'eth_blockNumber'}});
   assert.equal(r.st.added, 3); assert.ok(r.tiers.fallbacks >= 1);
   assert.ok((r.calls.paid.eth_blockNumber || 0) > 0);
+  assert.ok(r.router.freeActive(), 'eth_call 仍走免费');
+  assert.equal(r.router.logsFreeActive(), false);
 });
 
 test('auto mode with a big catch-up gap goes straight to paid (guard, not a fallback)', async () => {

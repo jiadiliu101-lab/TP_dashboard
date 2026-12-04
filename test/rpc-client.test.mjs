@@ -124,3 +124,14 @@ test('日结时段 applyRpcMode 把 free 改成 paid', async () => {
   const res = await applyRpcMode({env, fetchFn, log: () => {}, now: Date.UTC(2026, 11, 4, 16, 5)});
   assert.equal(res.effective, 'paid'); assert.equal(env.TP_RPC_EFFECTIVE, 'paid');
 });
+
+test('节点池：所有节点都在歇（限流过）时仍然再试一遍，不直接判失败', async () => {
+  process.env.TP_RPC_EFFECTIVE = 'free'; R.resetRouter(); resetRpcStats();
+  let fail = true;
+  const fetchFn = async () => fail ? resp(429, {}) : resp(200, {jsonrpc: '2.0', id: 1, result: '0x7'});
+  await assert.rejects(R.freeRpc('eth_call', [], {fetchFn}), R.FreeFail); // 全部限流 → 全部歇着
+  fail = false;
+  assert.equal(await R.freeRpc('eth_call', [], {fetchFn}), '0x7');
+  assert.ok(R.freeActive());
+  delete process.env.TP_RPC_EFFECTIVE; R.resetRouter();
+});
