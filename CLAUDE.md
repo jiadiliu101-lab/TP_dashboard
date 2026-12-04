@@ -52,8 +52,9 @@
 1. 改动推到功能分支（目前基于 `feat/note-chain` 的能力已合并进 main，新分支从 main 开）。
 2. 部署测试站：`gh workflow run refresh-pages.yml --ref <分支>` → https://test.tp-dashboard-aeg.pages.dev/?ds=all&v=<提交号>
    - 测试站 **只在 Claude 的内置浏览器里打开，不用用户的 Chrome**；测试站只读（`functions/api/_middleware.js`）。
-3. 用户看过并说「上线」后：把当前 `main` 推成备份分支 `backup/main-YYYYMMDD-HHMM`（北京时间；代理不能推 tag），再 squash 合并 PR。
-4. 等 Actions 刷新成功、线上检查正常后汇报。出问题：把 `main` 恢复成备份分支内容（Cloudflare 后台 Rollback 会被下次刷新覆盖）。
+3. **发布前完整检查（用户要求，每次必做，有问题不上线）**：PR 上的 `full-check` workflow（全部单元测试 + 本地接口测试）看结果；在测试站逐个核对一级地址数据（与原始 `/bot/a/*.json`、机器人算法、正式站未改动字段对比）；截图确认显示。把检查结果（含失败项及原因）告诉用户。
+4. 用户看过并说「上线」后：把当前 `main` 推成备份分支 `backup/main-YYYYMMDD-HHMM`（北京时间；代理不能推 tag），再 squash 合并 PR。
+5. 等 Actions 刷新成功、线上检查正常后汇报。出问题：把 `main` 恢复成备份分支内容（Cloudflare 后台 Rollback 会被下次刷新覆盖）。
 
 ## 安全
 - 不要让用户把密钥贴到聊天里；Claude 不在任何页面替用户输入密码 / Token。
