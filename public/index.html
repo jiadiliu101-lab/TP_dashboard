@@ -2239,7 +2239,7 @@ function trackedRows(){
     r.indepPendingTp=sub(x=>x.pendingTp||0);
     r.xiaoquUsdt=rnd((r.indepUsdt||0)-(r.personalUsdt||0));
     r.daquUsdt=rnd((r.teamUsdt||0)-(r.xiaoquUsdt||0));
-    if(DS==='all') Object.assign(r, bigLegOf(r.address, r.teamUsdt, kids));
+    if(DS==='all') Object.assign(r, bigLegOf(r.address, r.teamUsdt, kids, r.teamNodeUsdt));
     r.indepDay={
       usdt:sub(x=>x.day?.usdt||0),
       wd:sub(x=>x.day?.wd||0),
@@ -2309,13 +2309,22 @@ function sortNotedTree(rows, ref){
   return out;
 }
 // 「全部」页：大区 = 业绩最大的一条直推线（直推本人+其伞下），小区 = 伞下 − 大区；只有 1 个直推时整个伞下是大区、小区 0；没有直推时都为 0。
-function bigLegOf(addr, team, kids){
+function bigLegOf(addr, team, kids, teamNode){
   const ds=kids[addr]||[];
-  if(ds.length<1) return {daquUsdt:0, xiaoquUsdt:0, bigLeg:null, directN:0};
+  if(ds.length<1) return {daquUsdt:0, xiaoquUsdt:0, bigLeg:null, directN:0, daquNodeUsdt:0, daquSubUsdt:0, xiaoquNodeUsdt:0, xiaoquSubUsdt:0};
   let best=null, bv=-Infinity;
   for(const c of ds){ const m=byA.get(c); const v=(m?.personalUsdt||0)+(m?.teamUsdt||0); if(v>bv){ bv=v; best=c; } }
-  return {daquUsdt:+bv.toFixed(6), xiaoquUsdt:+((team||0)-bv).toFixed(6), bigLeg:best, directN:ds.length};
+  const r6=n=>+(Number(n)||0).toFixed(6);
+  const out={daquUsdt:r6(bv), xiaoquUsdt:r6((team||0)-bv), bigLeg:best, directN:ds.length};
+  // 大区 / 小区再拆 1000U股东 + 认购：大区 = 该直推线；小区 = 伞下 − 大区。对不上（出现负数）就不拆。
+  const m=byA.get(best)||{}, legNode=(m.personalNodeUsdt||0)+(m.teamNodeUsdt||0);
+  const dn=r6(legNode), ds2=r6(bv-legNode), xn=r6((teamNode||0)-legNode), xs=r6(out.xiaoquUsdt-xn);
+  if(dn>-0.005&&ds2>-0.005){ out.daquNodeUsdt=dn; out.daquSubUsdt=ds2; }
+  if(teamNode!=null&&xn>-0.005&&xs>-0.005){ out.xiaoquNodeUsdt=xn; out.xiaoquSubUsdt=xs; }
+  return out;
 }
+// 「股东 N · 认购 S」小字（有拆分时）
+function nodeSubLine(n,s){ return (n!=null&&s!=null)?`<div class="mut">股东 ${f(n)} · 认购 ${f(s)}</div>`:''; }
 function deductedNote(x){
   if(DS==='all'){
     if(!x.bigLeg) return '没有直推，大区、小区为 0';
@@ -2424,8 +2433,8 @@ function renderTracked(){
       <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta">${nameCell}${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
       <td class="num">${f(x.personalUsdt)}</td>
       <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">股东 ${f(umbrellaNodeN(x),0)} 个（本人 ${f(selfNodeN(x),0)}）</div></td>
-      <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}</td>
-      <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}</td>
+      <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}${AL1?nodeSubLine(x.daquNodeUsdt,x.daquSubUsdt):''}</td>
+      <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}${AL1?nodeSubLine(x.xiaoquNodeUsdt,x.xiaoquSubUsdt):''}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
       ${AL1?`<td class="num">${f(x.day.sub)} U · ${f(x.day.nodeN,0)} 个<div class="mut">去重 ${f(x.indepDay.sub)} U · ${f(x.indepDay.nodeN,0)} 个</div></td>`:''}
       ${AL1?'':`<td class="num">${x.since?f(x.since.usdt):'—'}</td>`}
@@ -2449,7 +2458,10 @@ function trackedExportRows(){
 const TRACKED_EXPORT_COLS_ALL_EXTRA=[['day.sub','今日新增认购(伞下)'],['day.nodeN','今日新增股东(伞下,个)'],['indepDay.sub','今日新增认购(去重)'],['indepDay.nodeN','今日新增股东(去重,个)']];
 const trackedExportCols=()=>{ if(DS!=='all') return TRACKED_EXPORT_COLS;
   // 「全部」页不按备注时间算任何数字，去掉「自备注起新增」。
-  const base=TRACKED_EXPORT_COLS.filter(c=>!/^since\./.test(c[0])); const i=base.findIndex(c=>c[0]==='day.binds')+1; return [...base.slice(0,i),...TRACKED_EXPORT_COLS_ALL_EXTRA,...base.slice(i)]; };
+  const base=TRACKED_EXPORT_COLS.filter(c=>!/^since\./.test(c[0])); const i=base.findIndex(c=>c[0]==='day.binds')+1;
+  const withDay=[...base.slice(0,i),...TRACKED_EXPORT_COLS_ALL_EXTRA,...base.slice(i)];
+  const j=withDay.findIndex(c=>c[0]==='xiaoquUsdt')+1; return [...withDay.slice(0,j),...DAQU_SPLIT_COLS,...withDay.slice(j)]; };
+const DAQU_SPLIT_COLS=[['daquNodeUsdt','大区股东(U)'],['daquSubUsdt','大区认购(U)'],['xiaoquNodeUsdt','小区股东(U)'],['xiaoquSubUsdt','小区认购(U)']];
 const TRACKED_EXPORT_COLS=[['note','备注'],['address','地址'],['l1Name','所属一级大区'],['personalUsdt','个人'],['teamUsdt','伞下'],['daquUsdt','大区业绩'],['xiaoquUsdt','小区业绩'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['day.usdt','今日新增'],['day.binds','今日注册'],['wdCum','累计已领U'],['day.wd','今日已领U'],['pendingUsdt','待领取USDT'],['pendingTp','待领取TP'],['since.usdt','自备注起新增'],['createdAt','备注时间(北京)']];
 function exportTrackedCsv(){
   const cols=trackedExportCols();
@@ -2525,7 +2537,7 @@ function drawSnapL2(){
     <td>${x.isFirstLevel?'<span class="mut">（本地址）</span>':(x.l1Name?esc(typeof formatNoteDisplay==='function'?formatNoteDisplay(x.l1Name):x.l1Name):'<span class="mut">未找到一级上级</span>')}${x.l1Ancestor&&!x.isFirstLevel?`<div class="a">${AL(x.l1Ancestor)}</div>`:''}</td>
     <td>${f(x.umbrellaNodeCount!=null?x.umbrellaNodeCount:umbrellaNodeN(x),0)}<div class="mut">本人 ${f(x.selfNodeCount!=null?x.selfNodeCount:selfNodeN(x),0)} · 伞下 ${f(x.teamNodeCount!=null?x.teamNodeCount:teamNodeN(x),0)}</div></td>
     <td>${f(x.personalUsdt)}</td><td>${f(x.selfTeam)}<div class="mut">人数 ${f(x.teamCount,0)}</div></td>
-    <td>${f(x.daquUsdt)}</td><td>${f(x.xiaoquUsdt)}</td><td>${f(x.indepUsdt)}</td>
+    <td>${f(x.daquUsdt)}${nodeSubLine(x.daquNodeUsdt,x.daquSubUsdt)}</td><td>${f(x.xiaoquUsdt)}${nodeSubLine(x.xiaoquNodeUsdt,x.xiaoquSubUsdt)}</td><td>${f(x.indepUsdt)}</td>
     <td>${f(x.dayUsdt)}<div class="mut">${f(x.daySub)} / ${f(x.dayNode)}</div></td>
     <td>${f(x.indepDayUsdt)}<div class="mut">${f(x.indepDaySub)} / ${f(x.indepDayNode)}</div></td>
     <td>${f(x.dayRegs,0)}<div class="mut">去重 ${f(x.indepDayRegs,0)}</div></td>
@@ -2537,7 +2549,7 @@ function drawSnapL2(){
 function exportSnapL2(){
   if(!L2RES) return;
   const {rows}=l2Visible();
-  const cols=[['note','备注'],['address','地址'],['lv','级别'],['depth','层级L'],['l1Name','所属一级'],['l1Ancestor','一级上级地址'],['umbrellaNodeCount','股东数量(伞下1000U含本人)'],['selfNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['personalUsdt','个人累计'],['selfTeam','伞下累计(个人+伞下)'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['daquUsdt','大区'],['xiaoquUsdt','小区'],['indepUsdt','去重业绩'],['dayUsdt','当日新增(伞下)'],['daySub','当日认购'],['dayNode','当日入金'],['indepDayUsdt','当日新增(去重)'],['dayRegs','当日注册'],['indepDayRegs','当日注册(去重)'],['dayWd','当日USDT领取'],['dayTp','当日TP领取'],['pendUsdt','待领取USDT'],['pendUsdtDelta','待领取USDT变动'],['pendTp','待领取TP'],['pendTpDelta','待领取TP变动']];
+  const cols=[['note','备注'],['address','地址'],['lv','级别'],['depth','层级L'],['l1Name','所属一级'],['l1Ancestor','一级上级地址'],['umbrellaNodeCount','股东数量(伞下1000U含本人)'],['selfNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['personalUsdt','个人累计'],['selfTeam','伞下累计(个人+伞下)'],['teamCount','伞下人数'],['umbrellaNodeCount','伞下1000U节点(含本人)'],['personalNodeCount','本人1000U节点'],['teamNodeCount','伞下1000U节点(不含本人)'],['daquUsdt','大区'],['xiaoquUsdt','小区'],['daquNodeUsdt','大区股东(U)'],['daquSubUsdt','大区认购(U)'],['xiaoquNodeUsdt','小区股东(U)'],['xiaoquSubUsdt','小区认购(U)'],['indepUsdt','去重业绩'],['dayUsdt','当日新增(伞下)'],['daySub','当日认购'],['dayNode','当日入金'],['indepDayUsdt','当日新增(去重)'],['dayRegs','当日注册'],['indepDayRegs','当日注册(去重)'],['dayWd','当日USDT领取'],['dayTp','当日TP领取'],['pendUsdt','待领取USDT'],['pendUsdtDelta','待领取USDT变动'],['pendTp','待领取TP'],['pendTpDelta','待领取TP变动']];
   dl(`tp_l2_${L2RES.date}.csv`, toCsv(cols.map(c=>[c[0],c[1]]), rows.map(x=>({...x,note:exportNote(x.address),lv:x.level===3?'三级':x.level===2?'二级':'一级'}))),'text/csv;charset=utf-8');
 }
 

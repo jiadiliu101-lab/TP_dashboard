@@ -87,6 +87,12 @@
       r.bigLeg = ds.length >= 1 ? best : null;
       r.daquUsdt = ds.length >= 1 ? rnd(bv) : 0;
       r.xiaoquUsdt = ds.length >= 1 ? rnd(r.teamUsdt - bv) : 0;
+      // 大区 / 小区拆 1000U股东 + 认购（大区 = 该直推线；小区 = 伞下 − 大区）；出现负数就不拆。
+      var me = byA.get(r.address) || {}, teamNode = Number(me.teamNodeUsdt) || 0;
+      var bm = best ? (byA.get(best) || {}) : {}, legNode = ds.length >= 1 ? (Number(bm.personalNodeUsdt) || 0) + (Number(bm.teamNodeUsdt) || 0) : 0;
+      var dn = rnd(legNode), dsub = rnd(r.daquUsdt - legNode), xn = rnd(teamNode - legNode), xs = rnd(r.xiaoquUsdt - xn);
+      if (dn > -0.005 && dsub > -0.005) { r.daquNodeUsdt = dn; r.daquSubUsdt = dsub; }
+      if (xn > -0.005 && xs > -0.005) { r.xiaoquNodeUsdt = xn; r.xiaoquSubUsdt = xs; }
       r.indepDayUsdt = sub('dayUsdt'); r.indepDaySub = sub('daySub'); r.indepDayNode = sub('dayNode');
       r.indepDayRegs = sub('dayRegs', 0); r.indepDayWd = sub('dayWd'); r.indepDayTp = sub('dayTp');
       r.indepPendUsdt = anyNull('pendUsdt') ? null : sub('pendUsdt'); r.indepPendTp = anyNull('pendTp') ? null : sub('pendTp');

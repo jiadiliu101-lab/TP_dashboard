@@ -40,6 +40,9 @@ test('own-terms stats, dedup, day split, pending delta', () => {
   assert.equal(by['0xr'].daquUsdt, 3010);
   assert.equal(by['0xr'].xiaoquUsdt, 140);
   assert.equal(by['0xr'].bigLeg, '0xa');
+  // 夹具没有股东字段 → 股东 0，认购 = 线业绩；小区同理
+  assert.equal(by['0xr'].daquNodeUsdt, 0); assert.equal(by['0xr'].daquSubUsdt, 3010);
+  assert.equal(by['0xr'].xiaoquNodeUsdt, 0); assert.equal(by['0xr'].xiaoquSubUsdt, 140);
   assert.equal(by['0xa'].dayUsdt, 1060);        // 50 + 10 + 1000
   assert.equal(by['0xa'].daySub, 60); assert.equal(by['0xa'].dayNode, 1000);
   assert.equal(by['0xa'].indepDayUsdt, 50);
