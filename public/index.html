@@ -184,7 +184,7 @@ tr.st-bill-note td{font-size:12px;font-style:italic}
 .nd-prev{margin-top:8px;font-size:13px}.nd-old{margin-top:4px;font-size:12px}
 .nd-btns{display:flex;gap:8px;margin-top:14px;align-items:center}
 table.tracked .addr{display:block;font-weight:400;font-size:11px;color:var(--mut);font-family:ui-monospace,Menlo,monospace}
-table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}table.tracked td.num .mut{font-size:10.5px;line-height:1.35}table.tracked td{overflow:hidden}
 @media(max-width:700px){.cards{grid-template-columns:repeat(2,1fr)}.card .v{font-size:17px}h1{font-size:16px}main{padding:10px 10px 32px}header{padding:10px}}
 @media(max-width:700px){
   /* Compact sticky header (was ~290px = a third of the screen), hides while scrolling down, returns on scroll up. */
@@ -2432,7 +2432,7 @@ function renderTracked(){
     return `<tr>
       <td class="nm"><div class="nm-inner"><span class="tree-lv">L${lv}</span><span class="meta">${nameCell}${(w=>w?`<span class="note-warn" title="${esc(w)}">${esc(w)}</span>`:'')(noteWarnText(x.address,x.note))}<span class="addr">${AL(x.address)}</span></span></div></td>
       <td class="num">${f(x.personalUsdt)}</td>
-      <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">股东 ${f(umbrellaNodeN(x),0)} 个（本人 ${f(selfNodeN(x),0)}）</div></td>
+      <td class="num">${f(x.teamUsdt)}<div class="mut">人数 ${f(x.teamCount,0)}</div><div class="mut">股东 ${f(umbrellaNodeN(x),0)}（本人 ${f(selfNodeN(x),0)}）</div></td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.daquUsdt)}${AL1?nodeSubLine(x.daquNodeUsdt,x.daquSubUsdt):''}</td>
       <td class="num" title="${esc(deductedNote(x))}">${f(x.xiaoquUsdt)}${AL1?nodeSubLine(x.xiaoquNodeUsdt,x.xiaoquSubUsdt):''}</td>
       <td class="num">${f(x.day.usdt)}<div class="mut">注册 ${f(x.day.binds,0)}</div></td>
