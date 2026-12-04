@@ -2323,8 +2323,8 @@ function bigLegOf(addr, team, kids, teamNode){
   if(teamNode!=null&&xn>-0.005&&xs>-0.005){ out.xiaoquNodeUsdt=xn; out.xiaoquSubUsdt=xs; }
   return out;
 }
-// 「股东 N · 认购 S」小字（有拆分时）
-function nodeSubLine(n,s){ return (n!=null&&s!=null)?`<div class="mut">股东 ${f(n)} · 认购 ${f(s)}</div>`:''; }
+// 「股东 N / 认购 S」两行小字（有拆分时）
+function nodeSubLine(n,s){ return (n!=null&&s!=null)?`<div class="mut">股东 ${f(n)}</div><div class="mut">认购 ${f(s)}</div>`:''; }
 function deductedNote(x){
   if(DS==='all'){
     if(!x.bigLeg) return '没有直推，大区、小区为 0';
