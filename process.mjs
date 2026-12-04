@@ -1,7 +1,9 @@
 // Decode raw logs -> data/db.json (all amounts in human units, 18 decimals)
 import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from './regions.mjs';
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
-import {refreshPendingLive} from './lib/pending-refresh.mjs';
+import {refreshPendingLive, loadPendingLive} from './lib/pending-refresh.mjs';
+// 旧合约已停用（2026-12-04）：TP_OLD_FROZEN=1 时不再查链上待领取，沿用最后一次的结果。
+const OLD_FROZEN=process.env.TP_OLD_FROZEN==='1';
 import {buildBuyOrders} from './v2/buy-orders.mjs';
 import {bindInflowByTx, nodePaidAmount} from './lib/paid-amount.mjs';
 const FOUNDATION='0x3a2bbf36955b0ef759dc3118d52958e62fe8115b';
@@ -44,7 +46,14 @@ for(const l of raw){
 // claimable balances (stock at cut block, plus start-of-Beijing-day for 今日变动)
 const addrs=Object.keys(users);
 let pendingLive={byAddress:{}}, pendingStart=null, pendingBal=null, pendingErr=null, pendingReason=null, pendingQueried=0;
-try{
+if(OLD_FROZEN){
+  const prev=loadPendingLive();
+  pendingLive={byAddress:(prev&&prev.byAddress)||{},block:prev?.block};
+  pendingReason='frozen'; pendingQueried=0;
+  const todayStr0=new Date((Math.floor(Date.now()/1000)+8*3600)*1000).toISOString().slice(0,10);
+  pendingStart={date:todayStr0,block:prev?.block,byAddress:pendingLive.byAddress,note:'old contract frozen'};
+  console.log('old pending frozen: reuse', Object.keys(pendingLive.byAddress).length, 'addresses at block', prev?.block);
+}else try{
   const giftAddrs=addrs.filter(a=>users[a].nodeUsdt>0);
   const refreshed=await refreshPendingLive({addrs,giftAddrs,rawLogs:raw,st,fetchPendingMap,contractBalances,label:'old pending'});
   pendingLive={byAddress:refreshed.byAddress,block:refreshed.block};

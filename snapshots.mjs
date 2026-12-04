@@ -4,6 +4,7 @@ import fs from 'fs';
 import XLSX from 'xlsx';
 import {fetchPendingMap, findBlockAtOrBefore, summarizePending, getPending} from './pending.mjs';
 import {previousCutPending} from './lib/pending-sidecar.mjs';
+import {loadPendingLive} from './lib/pending-refresh.mjs';
 import {pendingFields} from './lib/paid-amount.mjs';
 
 export const BJ_OFFSET = 8 * 3600;
@@ -247,8 +248,10 @@ export async function attachPendingToSnapshot(snap, {blockTimes = {}, snapDir = 
   if (!snap?.rows?.length || !snap.dayEnd) return snap;
   const addrs = snap.rows.map(r => r.address);
   const giftAddresses = snap.rows.filter(r => r.personalNodeUsdt > 0).map(r => r.address);
-  const end = await findBlockAtOrBefore(snap.dayEnd - 1, {blockTimes, hint: snap.lastBlock});
-  const live = await fetchPendingMap(addrs, {block: end.block, giftAddresses});
+  // 旧合约已停用：TP_OLD_FROZEN=1 时用最后一次的待领取结果，不再查链上。
+  const frozen = process.env.TP_OLD_FROZEN === '1' ? loadPendingLive() : null;
+  const end = frozen ? {block: frozen.block} : await findBlockAtOrBefore(snap.dayEnd - 1, {blockTimes, hint: snap.lastBlock});
+  const live = frozen ? {byAddress: frozen.byAddress || {}} : await fetchPendingMap(addrs, {block: end.block, giftAddresses});
   let start = null;
   try {
     // Start = previous Beijing 00:00 cut (stored end-of-yesterday). Never hint end-30000:
@@ -257,6 +260,8 @@ export async function attachPendingToSnapshot(snap, {blockTimes = {}, snapDir = 
     if (prev) {
       start = prev;
       snap.pendingStartBlock = prev.block ?? null;
+    } else if (frozen) {
+      start = live;
     } else {
       const s = await findBlockAtOrBefore(snap.dayStart - 1, {blockTimes, hint: Math.max(1, (end.block || 1) - 250000)});
       start = await fetchPendingMap(addrs, {block: s.block, giftAddresses});
