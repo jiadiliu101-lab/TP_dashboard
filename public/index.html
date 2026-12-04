@@ -1188,20 +1188,43 @@ function companyBuyDay(date, set){
   const one=cs=>{
   const ok=x=>!cs||x.cs===cs;
   const made=(DB.buyOrders||[]).filter(o=>ok(o)&&set.has(o.address)&&inDay(o.createdAt));
+  const T=Math.min(to, Math.floor(Date.now()/1000)+1);
+  const openAll=(DB.buyOrders||[]).filter(o=>ok(o)&&set.has(o.address)&&o.createdAt<T).map(o=>orderOpenAt(o,T));
   const fills=DB.tx.filter(t=>ok(t)&&t.type==='buy_order_trade'&&t.buyer&&set.has(t.buyer)&&inDay(t.time));
   const tp=DB.tx.filter(t=>ok(t)&&t.type==='tp_out'&&set.has(t.address)&&inDay(t.time));
   const sum=(l,g)=>l.reduce((s,x)=>s+(Number(g(x))||0),0), by=k=>sum(tp.filter(t=>wdCat(t)===k),t=>t.amount);
   return { madeN:made.length, madeTp:sum(made,o=>o.amount), madeU:sum(made,o=>(Number(o.amount)||0)*Number(o.priceRaw||0)/1e18),
     fillN:fills.length, fillTp:sum(fills,t=>t.amount), fillU:sum(fills,t=>t.usdtAmount),
-    tpIn:sum(tp,t=>t.amount), tpSub:by('SUB'), tpBind:by('BIND'), tpBuy:by('BUY') };
+    tpIn:sum(tp,t=>t.amount), tpSub:by('SUB'), tpBind:by('BIND'), tpBuy:by('BUY'),
+    openTp:sum(openAll,x=>x.tp), openU:sum(openAll,x=>x.u) };
   };
   return { ...one(''), new:one('new'), old:one('old') };
+}
+// 求购单在时刻 T 之前的未成交量：挂单量 − T 之前的成交；T 之前已撤单的算 0。返回 {tp,u}
+let OPENIDX=null;
+function orderOpenIdx(){
+  if(OPENIDX&&OPENIDX.tx===DB.tx&&OPENIDX.bo===DB.buyOrders) return OPENIDX;
+  const fills=new Map(), cancels=new Map(), key=(cs,id)=>(cs||'')+':'+String(id);
+  for(const t of (DB.tx||[])){
+    if(t.type==='buy_order_trade'&&t.orderId!=null){ const k=key(t.cs,t.orderId); if(!fills.has(k)) fills.set(k,[]); fills.get(k).push([t.time, Number(t.amount)||0]); }
+    else if(t.type==='buy_order_cancel'&&t.orderId!=null){ const k=key(t.cs,t.orderId); const c=cancels.get(k); if(c==null||t.time<c) cancels.set(k,t.time); }
+  }
+  OPENIDX={tx:DB.tx, bo:DB.buyOrders, fills, cancels, key};
+  return OPENIDX;
+}
+function orderOpenAt(o, T){
+  const I=orderOpenIdx(), k=I.key(o.cs,o.orderId);
+  const c=I.cancels.get(k); if(c!=null&&c<T) return {tp:0,u:0};
+  let filled=0; for(const [ts,a] of (I.fills.get(k)||[])) if(ts<T) filled+=a;
+  const tp=Math.max(0,(Number(o.amount)||0)-filled);
+  return {tp, u:tp*Number(o.priceRaw||0)/1e18};
 }
 // 公司卡片里的「新合约 / 旧合约」拆分行
 function coSplit(g, kind){
   const n=g('new'), o=g('old');
   if(kind==='made') return `新合约 ${f(n.madeU)} U · ${f(n.madeTp,4)} TP · ${f(n.madeN,0)} 笔<br>旧合约 ${f(o.madeU)} U · ${f(o.madeTp,4)} TP · ${f(o.madeN,0)} 笔`;
   if(kind==='fill') return `新合约 ${f(n.fillU)} U · ${f(n.fillTp,4)} TP · ${f(n.fillN,0)} 笔<br>旧合约 ${f(o.fillU)} U · ${f(o.fillTp,4)} TP · ${f(o.fillN,0)} 笔`;
+  if(kind==='open') return `新合约 ${f(n.openU)} U · ${f(n.openTp,4)} TP<br>旧合约 ${f(o.openU)} U · ${f(o.openTp,4)} TP`;
   return `新合约 ${f(n.tpIn,4)}（求购市场 ${f(n.tpBuy,4)} · 认购领取 ${f(n.tpSub,4)} · 赠送领取 ${f(n.tpBind,4)}）<br>旧合约 ${f(o.tpIn,4)}（求购市场 ${f(o.tpBuy,4)} · 认购领取 ${f(o.tpSub,4)} · 赠送领取 ${f(o.tpBind,4)}）`;
 }
 // 所有定格日总览（全部页）：上面是全部定格日合计，下面每天一行（最新在上）
@@ -1234,6 +1257,8 @@ function renderSnapAll(){
     ['公司挂求购',cc||f(TC('madeU'))+' U',cc?(ready?'没有备注为「公司」的一级':'加载中'):`${f(TC('madeN'),0)} 笔 · ${f(TC('madeTp'),4)} TP<br>`+coSplit(CS,'made')],
     ['公司求购成交',cc||f(TC('fillU'))+' U',cc?'':`买入 ${f(TC('fillTp'),4)} TP · ${f(TC('fillN'),0)} 笔<br>`+coSplit(CS,'fill')],
     ['公司到账 TP',cc||f(TC('tpIn'),4),cc?'':coSplit(CS,'tp')],
+    ...(set?(()=>{ const now=Math.floor(Date.now()/1000)+1; const op=cs=>{ const l=(DB.buyOrders||[]).filter(o=>(!cs||o.cs===cs)&&set.has(o.address)).map(o=>orderOpenAt(o,now)); return {openTp:l.reduce((s,x)=>s+x.tp,0), openU:l.reduce((s,x)=>s+x.u,0)}; };
+      const a=op(''); return [['公司未成交（现在）',f(a.openU)+' U',`${f(a.openTp,4)} TP 还挂着没人卖<br>`+coSplit(op,'open')]]; })():[]),
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   const cv=(r,k,dec)=>r.c?f(r.c[k],dec):'…';
   const dcell=r=>`<td>${r.d.live?`${r.d.date}（今日，未定格）`:`<a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a>`}</td>`;
@@ -1262,13 +1287,15 @@ function renderCoLedger(){
   const keyOf=a=>{ a=String(a||'').toLowerCase(); if(co.has(a)) return '__CO__'; if(cache.has(a)) return cache.get(a);
     const r=firstLevelRegionOf(a, noteOfH, referrerOfLive); const k=r?(co.has(r.address)?'__CO__':r.address):'__NONE__'; cache.set(a,k); return k; };
   const one=cs=>{
-  const Z={oN:0,oTp:0,oU:0,fTp:0,fU:0,fN:0,sTp:0,sU:0,sN:0};
+  const Z={oN:0,oTp:0,oU:0,fTp:0,fU:0,fN:0,pTp:0,pU:0,sTp:0,sU:0,sN:0};
+  const T=Math.min(to, Math.floor(Date.now()/1000)+1);
   const M=new Map(); const row=k=>{ if(!M.has(k)) M.set(k,{key:k, d:{...Z}, c:{...Z}}); return M.get(k); };
   const add=(r,ts,k,v)=>{ r.c[k]+=v; if(ts>=from) r.d[k]+=v; };
   for(const o of (DB.buyOrders||[])){
     if(cs&&o.cs!==cs) continue; if(!(o.createdAt<to)) continue;
     const r=row(keyOf(o.address)), tp=Number(o.amount)||0;
     add(r,o.createdAt,'oN',1); add(r,o.createdAt,'oTp',tp); add(r,o.createdAt,'oU',tp*Number(o.priceRaw||0)/1e18);
+    const op=orderOpenAt(o,T); add(r,o.createdAt,'pTp',op.tp); add(r,o.createdAt,'pU',op.u);
   }
   for(const t of DB.tx){
     if(t.type!=='buy_order_trade'||(cs&&t.cs!==cs)||t.time>=to) continue;
@@ -1280,12 +1307,12 @@ function renderCoLedger(){
   const ordered=sortAddressTree(named, referrerMap());
   const all=[...ordered, ...['__NONE__','__CO__'].map(k=>list.find(r=>r.key===k)).filter(Boolean)];
   const nm=r=>r.key==='__CO__'?'公司':r.key==='__NONE__'?'未归属一级':`${esc(noteRootName(noteOfH(r.key))||sh(r.key))} <span class="mut">${AL(r.key)}</span>`;
-  const g=(p,r)=>`<td>${f(r[p].oN,0)}</td><td>${f(r[p].oTp,4)}</td><td>${f(r[p].oU)}</td><td>${f(r[p].fTp,4)}</td><td>${f(r[p].fU)}</td><td>${f(r[p].sTp,4)}</td><td>${f(r[p].sU)}</td>`;
+  const g=(p,r)=>`<td>${f(r[p].oN,0)}</td><td>${f(r[p].oTp,4)}</td><td>${f(r[p].oU)}</td><td>${f(r[p].fTp,4)}</td><td>${f(r[p].fU)}</td><td>${f(r[p].pTp,4)}</td><td>${f(r[p].pU)}</td><td>${f(r[p].sTp,4)}</td><td>${f(r[p].sU)}</td>`;
   const S=p=>{ const o={...Z}; for(const r of all) for(const k in Z) o[k]+=r[p][k]; return o; };
   const tot={d:S('d'),c:S('c')};
-  const sub='<th>挂单笔数</th><th>挂单 TP</th><th>挂单 U</th><th>已成交 TP</th><th>已成交 U</th><th>卖给公司 TP</th><th>卖给公司收到 U</th>';
-  return `<tr><th rowspan="2">一级</th><th colspan="7">${ov?'今日（未定格）':'当日'}</th><th colspan="7">${ov?'累计至现在':'累计'}</th></tr><tr>${sub}${sub}</tr>`+
-    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${g('d',r)}${g('c',r)}</tr>`).join(''):'<tr><td colspan="15" class="mut">没有求购记录</td></tr>')+
+  const sub='<th>挂单笔数</th><th>挂单 TP</th><th>挂单 U</th><th>已成交 TP</th><th>已成交 U</th><th>未成交 TP</th><th>未成交 U</th><th>卖给公司 TP</th><th>卖给公司收到 U</th>';
+  return `<tr><th rowspan="2">一级</th><th colspan="9">${ov?'今日（未定格）':'当日'}</th><th colspan="9">${ov?'累计至现在':'累计'}</th></tr><tr>${sub}${sub}</tr>`+
+    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${g('d',r)}${g('c',r)}</tr>`).join(''):'<tr><td colspan="19" class="mut">没有求购记录</td></tr>')+
     `<tr><th>合计</th>${g('d',tot).replace(/td>/g,'th>')}${g('c',tot).replace(/td>/g,'th>')}</tr>`;
   };
   tb.innerHTML=[['新合约','new'],['旧合约','old'],['新旧合计','']].map(([n,cs])=>`<h3 style="margin:10px 0 4px">${n}</h3><div class="tw"><table>${one(cs)}</table></div>`).join('');
@@ -1300,6 +1327,7 @@ function companyBuyCards(date){
     ['公司挂求购（当日）',f(c.madeU)+' U',`${c.madeN} 笔 · ${f(c.madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址<br>`+coSplit(k=>c[k],'made')],
     ['公司求购成交（当日）',f(c.fillU)+' U',`买入 ${f(c.fillTp,4)} TP · ${c.fillN} 笔<br>`+coSplit(k=>c[k],'fill')],
     ['公司到账 TP（当日）',f(c.tpIn,4),coSplit(k=>c[k],'tp')],
+    [`公司未成交（截至 ${date} 24:00）`,f(c.openU)+' U',`${f(c.openTp,4)} TP 还挂着没人卖<br>`+coSplit(k=>c[k],'open')],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
 }
 function renderSnapTx(){
