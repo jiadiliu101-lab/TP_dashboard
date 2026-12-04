@@ -1213,7 +1213,7 @@ function renderSnapAll(){
     rows.map(r=>`<tr><td>${r.d.live?`${r.d.date}（今日，未定格）`:`<a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a>`}</td><td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td><td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'tpIn',4)}</td></tr>`).join('')+
     `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('tpIn'),4):'…'}</th></tr>`;
 }
-// 公司求购总账（全部页 · 定格数据）：谁把 TP 卖给了公司求购单，按卖方所属一级汇总，并列出该一级伞下认购。
+// 求购总账（全部页 · 定格数据）：按一级汇总团队的求购挂单（笔数 / TP / U，按挂单时间）、这些单的成交（按成交时间），以及卖给公司求购单的 TP / U。
 // 归属：地址本身是一级就算自己，否则算推荐关系上最近的一级；公司伞下卖给公司的算「公司内部」，找不到一级的算「未归属一级」。
 function renderCoLedger(){
   const box=document.getElementById('snapCoLedgerBox'); if(!box) return;
@@ -1227,31 +1227,36 @@ function renderCoLedger(){
   const ov=SNAP_OV;
   const date=ov?((DB.todayBeijing&&DB.todayBeijing.date)||new Date(Date.now()+8*3600e3).toISOString().slice(0,10)):SNAP.date;
   const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=ov?Infinity:from+86400;
-  document.getElementById('snapCoLedgerTitle').textContent=ov?`公司求购总账（按一级）· 今日 ${date}（未定格）/ 累计至现在`:`公司求购总账（按一级）· ${date} 当日 / 截至 ${date} 累计`;
+  document.getElementById('snapCoLedgerTitle').textContent=ov?`求购总账（按一级）· 今日 ${date}（未定格）/ 累计至现在`:`求购总账（按一级）· ${date} 当日 / 截至 ${date} 累计`;
   const cache=new Map();
   const keyOf=a=>{ a=String(a||'').toLowerCase(); if(co.has(a)) return '__CO__'; if(cache.has(a)) return cache.get(a);
     const r=firstLevelRegionOf(a, noteOfH, referrerOfLive); const k=r?(co.has(r.address)?'__CO__':r.address):'__NONE__'; cache.set(a,k); return k; };
   const one=cs=>{
-  const M=new Map(); const row=k=>{ if(!M.has(k)) M.set(k,{key:k, dSub:0,dTp:0,dU:0,dN:0, cSub:0,cTp:0,cU:0,cN:0}); return M.get(k); };
-  for(const t of DB.tx){
-    if(cs&&t.cs!==cs) continue;
-    if(t.time>=to) continue;
-    const day=t.time>=from;
-    if(t.type==='subscribe'){ const r=row(keyOf(t.address)); r.cSub+=t.amount||0; if(day) r.dSub+=t.amount||0; }
-    else if(t.type==='buy_order_trade'&&t.buyer&&co.has(t.buyer)){ const r=row(keyOf(t.seller)); r.cTp+=t.amount||0; r.cU+=t.usdtAmount||0; r.cN++; if(day){ r.dTp+=t.amount||0; r.dU+=t.usdtAmount||0; r.dN++; } }
+  const Z={oN:0,oTp:0,oU:0,fTp:0,fU:0,fN:0,sTp:0,sU:0,sN:0};
+  const M=new Map(); const row=k=>{ if(!M.has(k)) M.set(k,{key:k, d:{...Z}, c:{...Z}}); return M.get(k); };
+  const add=(r,ts,k,v)=>{ r.c[k]+=v; if(ts>=from) r.d[k]+=v; };
+  for(const o of (DB.buyOrders||[])){
+    if(cs&&o.cs!==cs) continue; if(!(o.createdAt<to)) continue;
+    const r=row(keyOf(o.address)), tp=Number(o.amount)||0;
+    add(r,o.createdAt,'oN',1); add(r,o.createdAt,'oTp',tp); add(r,o.createdAt,'oU',tp*Number(o.priceRaw||0)/1e18);
   }
-  // 只列卖过给公司的一级（当日或累计），再加未归属 / 公司内部
-  const list=[...M.values()].filter(r=>r.cN>0);
+  for(const t of DB.tx){
+    if(t.type!=='buy_order_trade'||(cs&&t.cs!==cs)||t.time>=to) continue;
+    if(t.buyer){ const r=row(keyOf(t.buyer)); add(r,t.time,'fTp',t.amount||0); add(r,t.time,'fU',t.usdtAmount||0); add(r,t.time,'fN',1); }
+    if(t.buyer&&co.has(t.buyer)){ const r=row(keyOf(t.seller)); add(r,t.time,'sTp',t.amount||0); add(r,t.time,'sU',t.usdtAmount||0); add(r,t.time,'sN',1); }
+  }
+  const list=[...M.values()].filter(r=>r.c.oN>0||r.c.sN>0||r.c.fN>0);
   const named=list.filter(r=>!r.key.startsWith('__')).map(r=>({...r, address:r.key, note:noteOfH(r.key)}));
   const ordered=sortAddressTree(named, referrerMap());
-  const extra=['__NONE__','__CO__'].map(k=>list.find(r=>r.key===k)).filter(Boolean);
-  const all=[...ordered, ...extra];
-  const nm=r=>r.key==='__CO__'?'公司内部':r.key==='__NONE__'?'未归属一级':`${esc(noteRootName(noteOfH(r.key))||sh(r.key))} <span class="mut">${AL(r.key)}</span>`;
-  const sum=k=>all.reduce((s,r)=>s+r[k],0);
-  const cells=r=>`<td>${f(r.dSub)}</td><td>${f(r.dTp,4)}</td><td>${f(r.dU)}</td><td>${f(r.dN,0)}</td><td>${f(r.cSub)}</td><td>${f(r.cTp,4)}</td><td>${f(r.cU)}</td><td>${f(r.cN,0)}</td>`;
-  return `<tr><th rowspan="2">一级</th><th colspan="4">${ov?'今日（未定格）':'当日'}</th><th colspan="4">${ov?'累计至现在':'累计'}</th></tr>`+'<tr><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th></tr>'+
-    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${cells(r)}</tr>`).join(''):'<tr><td colspan="9" class="mut">还没有人卖给公司求购单</td></tr>')+
-    `<tr><th>合计</th><th>${f(sum('dSub'))}</th><th>${f(sum('dTp'),4)}</th><th>${f(sum('dU'))}</th><th>${f(sum('dN'),0)}</th><th>${f(sum('cSub'))}</th><th>${f(sum('cTp'),4)}</th><th>${f(sum('cU'))}</th><th>${f(sum('cN'),0)}</th></tr>`;
+  const all=[...ordered, ...['__NONE__','__CO__'].map(k=>list.find(r=>r.key===k)).filter(Boolean)];
+  const nm=r=>r.key==='__CO__'?'公司':r.key==='__NONE__'?'未归属一级':`${esc(noteRootName(noteOfH(r.key))||sh(r.key))} <span class="mut">${AL(r.key)}</span>`;
+  const g=(p,r)=>`<td>${f(r[p].oN,0)}</td><td>${f(r[p].oTp,4)}</td><td>${f(r[p].oU)}</td><td>${f(r[p].fTp,4)}</td><td>${f(r[p].fU)}</td><td>${f(r[p].sTp,4)}</td><td>${f(r[p].sU)}</td>`;
+  const S=p=>{ const o={...Z}; for(const r of all) for(const k in Z) o[k]+=r[p][k]; return o; };
+  const tot={d:S('d'),c:S('c')};
+  const sub='<th>挂单笔数</th><th>挂单 TP</th><th>挂单 U</th><th>已成交 TP</th><th>已成交 U</th><th>卖给公司 TP</th><th>卖给公司收到 U</th>';
+  return `<tr><th rowspan="2">一级</th><th colspan="7">${ov?'今日（未定格）':'当日'}</th><th colspan="7">${ov?'累计至现在':'累计'}</th></tr><tr>${sub}${sub}</tr>`+
+    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${g('d',r)}${g('c',r)}</tr>`).join(''):'<tr><td colspan="15" class="mut">没有求购记录</td></tr>')+
+    `<tr><th>合计</th>${g('d',tot).replace(/td>/g,'th>')}${g('c',tot).replace(/td>/g,'th>')}</tr>`;
   };
   tb.innerHTML=[['新合约','new'],['旧合约','old'],['新旧合计','']].map(([n,cs])=>`<h3 style="margin:10px 0 4px">${n}</h3><div class="tw"><table>${one(cs)}</table></div>`).join('');
 }
