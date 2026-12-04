@@ -112,3 +112,31 @@ test('free mode keeps free for a big gap (no guard), still correct', async () =>
   const r = await runIndexerWith({effective: 'free', mode: 'free', startLast: 1_000});
   assert.equal(r.st.added, 3); assert.equal(r.tiers.fallbacks, 0); assert.equal(r.tiers.paid, 0);
 });
+
+test('核对节点按 100 块拆段；核对节点不可用时只这一笔走付费，整轮不切付费', async () => {
+  process.env.TP_RPC_EFFECTIVE = 'free';
+  const saved = [process.env.TP_FREE_LOGS_URL, process.env.TP_FREE_CHECK_URL];
+  process.env.TP_FREE_LOGS_URL = 'https://pri.example'; process.env.TP_FREE_CHECK_URL = 'https://drpc.example';
+  const R = await import('../lib/rpc-router.mjs?t=chunk');
+  [process.env.TP_FREE_LOGS_URL, process.env.TP_FREE_CHECK_URL] = saved;
+  R.resetRouter();
+  const calls = [];
+  const log = (bn, i) => ({transactionHash: '0x' + bn.toString(16), logIndex: '0x' + i.toString(16), blockNumber: '0x' + bn.toString(16)});
+  const okFetch = async (url, init) => {
+    const body = JSON.parse(init.body); const f = body.params[0];
+    const from = parseInt(f.fromBlock, 16), to = parseInt(f.toBlock, 16);
+    calls.push([url.includes('drpc') ? 'chk' : 'pri', from, to]);
+    if (url.includes('drpc') && to - from + 1 > 100) return {ok: true, json: async () => ({error: {code: 35, message: 'ranges over 100 blocks are not supported'}})};
+    const res = [log(from + 5, 0), log(to, 1)].filter(l => parseInt(l.blockNumber, 16) <= to);
+    // 主节点一次返回整段；核对节点每段返回段内的日志
+    if (url.includes('drpc')) return {ok: true, json: async () => ({result: [150, 250, 300].filter(b => b >= from && b <= to).map(b => log(b, 0))})};
+    return {ok: true, json: async () => ({result: [150, 250, 300].filter(b => b >= from && b <= to).map(b => log(b, 0))})};
+  };
+  const r = await R.freeLogs({fromBlock: '0x64', toBlock: '0x12b'}, {fetchFn: okFetch}); // 100..299
+  assert.equal(r.length, 2);
+  assert.deepEqual(calls.filter(c => c[0] === 'chk').map(c => [c[1], c[2]]), [[100, 199], [200, 299]]);
+  assert.equal(R.freeActive(), true);
+  const badCheck = async (url, init) => url.includes('drpc') ? {ok: false, status: 429, json: async () => ({})} : okFetch(url, init);
+  await assert.rejects(() => R.freeLogs({fromBlock: '0x64', toBlock: '0xc7'}, {fetchFn: badCheck}), e => e.reason === 'check_unavailable');
+  assert.equal(R.freeActive(), true, '核对节点失败不应切整轮付费');
+});

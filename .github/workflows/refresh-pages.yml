@@ -4,7 +4,8 @@ name: Refresh TP dashboard
 
 on:
   # Cadence is owned by Cloudflare Worker tp-refresh-cron:
-  # every 10 minutes by day, every 30 minutes 00:00-08:00 UTC+7.
+  # every 10 minutes by day, every 30 minutes 00:00-08:00 UTC+7; the gate job below
+  # further skips Beijing 03:00-10:00 runs except the one at the top of each hour.
   # Do not add a GitHub schedule here; it would double paid RPC usage.
   workflow_dispatch:
     inputs:
@@ -25,7 +26,23 @@ permissions:
   actions: write
 
 jobs:
+  # 夜间放慢（2026-12-04 用户要求）：北京 03:00–10:00 只在每个整点那次真正刷新，其余 :10/:20/:30… 的触发直接跳过（不查链）。
+  # 手动带 force_deploy 的运行不受影响。北京 00:00 的日结定格不在这个时段内。
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.g.outputs.run }}
+    steps:
+      - id: g
+        run: |
+          h=$(TZ=Asia/Shanghai date +%-H); m=$(TZ=Asia/Shanghai date +%-M)
+          run=true
+          if [ "${{ inputs.force_deploy }}" != "true" ] && [ "${{ github.ref_name }}" = "main" ] && [ "$h" -ge 3 ] && [ "$h" -lt 10 ] && [ "$m" -ge 5 ]; then run=false; fi
+          echo "北京 $h:$m run=$run"; echo "run=$run" >> "$GITHUB_OUTPUT"
+
   refresh:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     env:
@@ -35,6 +52,8 @@ jobs:
       BSC_RPC_PRIMARY: ${{ secrets.BSC_RPC_PRIMARY }}
       RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
       BSC_RPC_V2: "https://1rpc.io/bnb,https://bsc-dataseed.bnbchain.org"
+      # 旧合约已停用：不再查旧合约的链上待领取（日志仍增量拉取，很便宜）
+      TP_OLD_FROZEN: "1"
       CI: "true"
       # 预览：在非 main 分支上手动运行时，部署到 Pages 测试别名 test（https://test.tp-dashboard-aeg.pages.dev，页面顶部显示「测试版本」横幅），
       # 不写回索引缓存/产物，不触发结算锁定，正式站不受影响。main 上一切照旧。
