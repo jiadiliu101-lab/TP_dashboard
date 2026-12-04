@@ -1,16 +1,13 @@
-// 临时：免费节点为什么每次都回退付费（只读）
-const urls={c48:'https://rpc-bsc.48.club',pn:'https://bsc-rpc.publicnode.com'};
-const post=async(u,b)=>{const t=Date.now();try{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),signal:AbortSignal.timeout(25000)});const txt=await r.text();return {status:r.status,ms:Date.now()-t,body:txt.slice(0,300)};}catch(e){return {err:String(e),ms:Date.now()-t};}};
-const head={};
-for(const [k,u] of Object.entries(urls)){const r=await post(u,{jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]});console.log('blockNumber',k,JSON.stringify(r));try{head[k]=parseInt(JSON.parse(r.body).result,16);}catch{}}
-const h=Math.min(...Object.values(head))-10;
-const addrs=['0xcbb47C12195C48cA24e7822A3A8Af82D0A7a9Ef5','0x35FD482B1A2d73eF0ae494fC2E54973Fa3956B15','0xaA9DAb319B719F660FD0564c56DD316c00005408'];
-for(const span of [50,200,500]){
-  const f={fromBlock:'0x'+(h-span).toString(16),toBlock:'0x'+h.toString(16),address:addrs};
-  for(const [k,u] of Object.entries(urls)){const r=await post(u,{jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[f]});console.log('getLogs',span,k,r.status,r.ms,r.err||r.body.slice(0,200));}
-}
-// v2 config addresses
-import('../v2/config.mjs').then(async m=>{console.log('V2C',JSON.stringify(m.C));const f={fromBlock:'0x'+(h-500).toString(16),toBlock:'0x'+h.toString(16),address:Object.values(m.C)};for(const [k,u] of Object.entries(urls)){const r=await post(u,{jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[f]});console.log('getLogsV2',k,r.status,r.ms,r.err||r.body.slice(0,200));}
- const b=[];for(let i=0;i<20;i++)b.push({jsonrpc:'2.0',id:i,method:'eth_call',params:[{to:m.C.SUB,data:'0xbcfb498c'+'0'.repeat(24)+'cbb47c12195c48ca24e7822a3a8af82d0a7a9ef5'},'latest']});
- const r=await post(urls.pn,b);console.log('batch20 pn',r.status,r.ms,r.err||r.body.slice(0,300));
-}).catch(e=>console.log('cfg err',e));
+// 临时：挑一个能做 getLogs 的免费节点（只读）
+const C=['https://bsc-rpc.publicnode.com','https://rpc-bsc.48.club','https://bsc.drpc.org','https://binance.llamarpc.com','https://bsc-mainnet.public.blastapi.io','https://bsc.meowrpc.com','https://bsc-pokt.nodies.app','https://1rpc.io/bnb','https://bsc.blockpi.network/v1/rpc/public','https://bsc-dataseed.bnbchain.org','https://bsc-dataseed1.defibit.io','https://bsc.rpc.blxrbdn.com','https://bsc-mainnet.rpcfast.com','https://bsc.publicnode.com'];
+const post=async(u,b)=>{const t=Date.now();try{const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b),signal:AbortSignal.timeout(20000)});const j=await r.json().catch(()=>null);return {s:r.status,ms:Date.now()-t,j};}catch(e){return {err:String(e).slice(0,80),ms:Date.now()-t};}};
+const hb=await post(C[0],{jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]}); const head=parseInt(hb.j.result,16);
+const proj=['0x85302FEdc4a4DA4acD2b006425fbbF4CD1b53449','0xa7748cE2eB8771fDA920C1C19C11e6125Bf5DCd7','0x923476A7dD7c61c8140344D350Bd0B8BD0dd03aF','0x287Bc7b9852e2d3977A5ddE8e11A458A40ABFA4F','0x101CA242e4b3F955E9Cb9a1D9ACfd7a1cD28221b','0xE2EF6BFeA09848649b1786b014B30675eAA53293','0xcbb47C12195C48cA24e7822A3A8Af82D0A7a9Ef5'];
+const from=head-1800,to=from+499;
+const f={address:proj,fromBlock:'0x'+from.toString(16),toBlock:'0x'+to.toString(16)};
+const TR='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
+const topics=proj.map(a=>'0x'+'0'.repeat(24)+a.slice(2).toLowerCase());
+const f2={address:'0x55d398326f99059fF775485246999027B3197955',topics:[TR,null,topics],fromBlock:f.fromBlock,toBlock:f.toBlock};
+for(const u of C){const a=await post(u,{jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[f]});const b=await post(u,{jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[f2]});
+ const d=x=>x.err?('ERR '+x.err):(x.j&&x.j.error?('E '+JSON.stringify(x.j.error).slice(0,90)):(Array.isArray(x.j&&x.j.result)?('ok '+x.j.result.length+' '+x.ms+'ms'):('? '+x.s)));
+ console.log('NODE',u,'| proj:',d(a),'| usdt:',d(b));}
