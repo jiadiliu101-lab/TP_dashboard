@@ -295,12 +295,15 @@ body.rpc-on header h1{padding-right:130px}
   <section class="box">
     <h2>定格数据（北京时间 UTC+8）
       <select id="snapDate" onchange="loadSnap()"></select>
+      <span id="snapTabs" style="display:none"><button class="btn" id="snapTabPerf" onclick="setSnapTab('perf')">业绩</button><button class="btn" id="snapTabBuy" onclick="setSnapTab('buy')">求购挂单</button></span>
       <button class="btn" id="snapCsvBtn" disabled>当日 CSV</button>
       <button class="btn" id="snapXlsxBtn" disabled>当日 Excel</button>
     </h2>
     <div class="note" id="snapIntro">每个自然日在北京时间 00:00 精确按区块时间切日，一旦生成即冻结不再改写。覆盖前一个 24 小时（00:00–24:00 北京时间），并给出切日时刻的累计值。可从项目起始日 2026-11-27 起回看。</div>
   </section>
   <div class="cards" id="snapCards"></div>
+  <div class="cards" id="snapCoCards" style="display:none"></div>
+  <section id="snapAllCoBox" class="box" style="margin-top:18px;display:none"><h2 id="snapAllCoTitle">公司求购</h2><div class="cards" id="snapAllCoCards"></div><div class="tw" style="margin-top:8px"><table id="snapAllCoTable"></table></div></section>
   <section id="snapAllBox" class="box" style="margin-top:18px;display:none"><h2 id="snapAllTitle">总览</h2><div class="cards" id="snapAllCards"></div><div class="tw" style="margin-top:8px"><table id="snapAllTable"></table></div></section>
   <section id="snapOvL1Box" class="box" style="margin-top:18px;display:none"><h2 id="snapOvL1Title">一级地址业绩</h2><div id="snapOvL1"></div></section>
   <section id="snapCoLedgerBox" class="box" style="margin-top:18px;display:none"><h2 id="snapCoLedgerTitle">公司求购总账（按一级）</h2><div id="snapCoLedger"></div></section>
@@ -1089,13 +1092,22 @@ function fillSnapDates(){
   if(SNAPIDX.some(d=>d.date===prevBj)) sel.value=prevBj;
 }
 let SNAP_OV=false;
-function snapShowDay(day){
-  for(const id of ['snapCards','snapRegionBox']){ const el=document.getElementById(id); if(el) el.style.display=day?'':'none'; }
-  document.querySelectorAll('.snapDayOnly').forEach(el=>el.style.display=day?'':'none');
-  if(!day){ const l2=document.getElementById('snapL2Box'); if(l2) l2.style.display='none'; }
-  const ab=document.getElementById('snapAllBox'); if(ab) ab.style.display=day?'none':'';
-  const l1=document.getElementById('snapOvL1Box'); if(l1) l1.style.display=day?'none':'';
+// 定格数据子标签（全部页）：业绩 / 求购挂单；旧/新合约页只有业绩
+let SNAP_TAB='perf';
+function setSnapTab(t){ SNAP_TAB=t; applySnapVis(); if(SNAP_OV){ renderSnapAll(); renderSnapOvL1(); renderCoLedger(); } }
+function applySnapVis(){
+  const all=DS==='all', perf=!all||SNAP_TAB!=='buy', day=!SNAP_OV;
+  const show=(id,on)=>{ const el=document.getElementById(id); if(el) el.style.display=on?'':'none'; };
+  show('snapTabs', all);
+  const bp=document.getElementById('snapTabPerf'), bb=document.getElementById('snapTabBuy');
+  if(bp){ bp.classList.toggle('primary', perf); bb.classList.toggle('primary', !perf); }
+  show('snapCards', day&&perf); show('snapRegionBox', day&&perf);
+  document.querySelectorAll('.snapDayOnly').forEach(el=>el.style.display=day&&perf?'':'none');
+  if(!(day&&perf)) show('snapL2Box', false); else if(all) show('snapL2Box', true);
+  show('snapAllBox', all&&!day&&perf); show('snapOvL1Box', all&&!day&&perf);
+  show('snapCoCards', all&&day&&!perf); show('snapAllCoBox', all&&!day&&!perf); show('snapCoLedgerBox', all&&!perf&&(!!SNAP||SNAP_OV));
 }
+function snapShowDay(day){ applySnapVis(); }
 // 总览里的一级地址业绩：开始（第一个定格日 00:00）至现在，口径同「团队流水 · 全部一级」
 function renderSnapOvL1(){
   const box=document.getElementById('snapOvL1'); if(!box||!SNAP_OV||!SNAPIDX.length) return;
@@ -1149,13 +1161,14 @@ function renderSnap(){
     ['切日累计注册',f(c.binds,0),`累计提现 ${f(c.usdtOut)} · 累计 TP ${f(c.tpOut,4)}`],
   ];
   document.getElementById('snapCards').innerHTML=`<div class="card today" style="grid-column:1/-1"><div class="mut">${SNAP.cutLabel}</div><div class="s">最后区块 ${SNAP.lastBlock||'—'} · 最后时间（北京） ${TBJ(SNAP.lastTime)} · 冻结于（北京） ${TBJ(SNAP.frozenAt)}</div></div>`+
-    cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')+
-    (DS==='all'?companyBuyCards(SNAP.date):'');
+    cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+  { const cc=document.getElementById('snapCoCards'); if(cc) cc.innerHTML=DS==='all'?companyBuyCards(SNAP.date):''; }
   renderCoLedger();
   renderSnapTables();
   renderSnapRegions();
   renderSnapL2();
   renderSnapTx();
+  applySnapVis();
 }
 // ---- 公司求购（全部页 · 定格数据）：备注为「公司」的一级及其伞下（遇到别的一级就停）当日挂求购、被成交、到账 U ----
 function companyRoots(){
@@ -1195,7 +1208,6 @@ function coSplit(g, kind){
 function renderSnapAll(){
   const box=document.getElementById('snapAllBox'); if(!box) return;
   if(DS!=='all'||!SNAPIDX.length||!SNAP_OV){ box.style.display='none'; return; }
-  box.style.display='';
   const tb=DB.todayBeijing;
   const today=tb&&tb.date&&!SNAPIDX.some(d=>d.date===tb.date)?{date:tb.date, live:true, totalUsdt:tb.totalUsdt, subUsdt:tb.subUsdt, nodeUsdt:tb.nodeUsdt, binds:tb.binds, usdtOut:tb.usdtOut, tpOut:tb.tpOut, cumRegistered:null}:null;
   const days=[...(today?[today]:[]), ...SNAPIDX.slice().reverse()];
@@ -1216,21 +1228,27 @@ function renderSnapAll(){
     ['新增注册',f(T('binds'),0),''],
     ['已领 U',f(T('usdtOut')),''],
     ['已领 TP',f(T('tpOut'),4),''],
+  ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+  document.getElementById('snapAllCoTitle').textContent=`公司求购 · ${SNAPIDX[0].date} 至 现在`;
+  document.getElementById('snapAllCoCards').innerHTML=[
     ['公司挂求购',cc||f(TC('madeU'))+' U',cc?(ready?'没有备注为「公司」的一级':'加载中'):`${f(TC('madeN'),0)} 笔 · ${f(TC('madeTp'),4)} TP<br>`+coSplit(CS,'made')],
     ['公司求购成交',cc||f(TC('fillU'))+' U',cc?'':`买入 ${f(TC('fillTp'),4)} TP · ${f(TC('fillN'),0)} 笔<br>`+coSplit(CS,'fill')],
     ['公司到账 TP',cc||f(TC('tpIn'),4),cc?'':coSplit(CS,'tp')],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   const cv=(r,k,dec)=>r.c?f(r.c[k],dec):'…';
-  document.getElementById('snapAllTable').innerHTML='<tr><th>日期</th><th>总业绩 U</th><th>认购 U</th><th>购买股东 U</th><th>股东</th><th>新增注册</th><th>已领 U</th><th>已领 TP</th><th>公司挂求购 U</th><th>公司挂求购 TP</th><th>公司成交 U</th><th>公司成交 TP</th><th>公司到账 TP</th></tr>'+
-    rows.map(r=>`<tr><td>${r.d.live?`${r.d.date}（今日，未定格）`:`<a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a>`}</td><td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td><td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'tpIn',4)}</td></tr>`).join('')+
-    `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('tpIn'),4):'…'}</th></tr>`;
+  const dcell=r=>`<td>${r.d.live?`${r.d.date}（今日，未定格）`:`<a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a>`}</td>`;
+  document.getElementById('snapAllTable').innerHTML='<tr><th>日期</th><th>总业绩 U</th><th>认购 U</th><th>购买股东 U</th><th>股东</th><th>新增注册</th><th>已领 U</th><th>已领 TP</th></tr>'+
+    rows.map(r=>`<tr>${dcell(r)}<td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td></tr>`).join('')+
+    `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th></tr>`;
+  document.getElementById('snapAllCoTable').innerHTML='<tr><th>日期</th><th>公司挂求购 U</th><th>公司挂求购 TP</th><th>公司成交 U</th><th>公司成交 TP</th><th>公司到账 TP</th></tr>'+
+    rows.map(r=>`<tr>${dcell(r)}<td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'tpIn',4)}</td></tr>`).join('')+
+    `<tr><th>合计</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('tpIn'),4):'…'}</th></tr>`;
 }
 // 求购总账（全部页 · 定格数据）：按一级汇总团队的求购挂单（笔数 / TP / U，按挂单时间）、这些单的成交（按成交时间），以及卖给公司求购单的 TP / U。
 // 归属：地址本身是一级就算自己，否则算推荐关系上最近的一级；公司伞下卖给公司的算「公司内部」，找不到一级的算「未归属一级」。
 function renderCoLedger(){
   const box=document.getElementById('snapCoLedgerBox'); if(!box) return;
   if(DS!=='all'||(!SNAP&&!SNAP_OV)){ box.style.display='none'; return; }
-  box.style.display='';
   const tb=document.getElementById('snapCoLedger');
   if(!Array.isArray(DB.tx)||!DB.children){ tb.innerHTML='<div class="mut">加载中…</div>'; Promise.all([loadRows(),loadTx()]).then(()=>renderCoLedger()).catch(()=>{}); return; }
   const roots=companyRoots(); if(!roots.length){ tb.innerHTML='<div class="mut">没有备注为「公司」的一级地址</div>'; return; }
@@ -2423,7 +2441,7 @@ async function renderSnapL2(refilterOnly){
   const box=document.getElementById('snapL2Box'); if(!box) return;
   // 二级面板是独立模块，只在「全部」视图提供；旧/新合约页保持原样。
   if(typeof DS!=='undefined' && DS!=='all'){ box.style.display='none'; return; }
-  box.style.display='';
+  box.style.display=(SNAP_OV||SNAP_TAB==='buy')?'none':'';
   const tbl=document.getElementById('l2t'), note=document.getElementById('l2Note');
   if(!SNAP||!window.L2Frozen){ tbl.innerHTML=''; note.textContent=''; return; }
   if(refilterOnly===true && L2RES && L2RES.date===SNAP.date){ drawSnapL2(); return; }
