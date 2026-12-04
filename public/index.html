@@ -301,6 +301,7 @@ body.rpc-on header h1{padding-right:130px}
     <div class="note" id="snapIntro">每个自然日在北京时间 00:00 精确按区块时间切日，一旦生成即冻结不再改写。覆盖前一个 24 小时（00:00–24:00 北京时间），并给出切日时刻的累计值。可从项目起始日 2026-11-27 起回看。</div>
   </section>
   <div class="cards" id="snapCards"></div>
+  <section id="snapAllBox" class="box" style="margin-top:18px;display:none"><h2>所有定格日总览</h2><div class="cards" id="snapAllCards"></div><div class="tw" style="margin-top:8px"><table id="snapAllTable"></table></div></section>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
   <section id="snapL2Box" class="box" style="margin-top:18px;display:none">
     <h2>二级地址 · 重点地址定格
@@ -1122,6 +1123,7 @@ function renderSnap(){
   document.getElementById('snapCards').innerHTML=`<div class="card today" style="grid-column:1/-1"><div class="mut">${SNAP.cutLabel}</div><div class="s">最后区块 ${SNAP.lastBlock||'—'} · 最后时间（北京） ${TBJ(SNAP.lastTime)} · 冻结于（北京） ${TBJ(SNAP.frozenAt)}</div></div>`+
     cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')+
     (DS==='all'?companyBuyCards(SNAP.date):'');
+  renderSnapAll();
   renderSnapTables();
   renderSnapRegions();
   renderSnapL2();
@@ -1137,26 +1139,59 @@ function companySet(){
   for(const r of companyRoots()) walk(r);
   return set;
 }
+// 某个北京自然日（00:00–24:00）公司挂求购 / 被成交 / 到账 U；需要 DB.tx、DB.children 已加载
+function companyBuyDay(date, set){
+  enrichBuyOrders();
+  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
+  const inDay=ts=>ts>=from&&ts<to;
+  const made=(DB.buyOrders||[]).filter(o=>set.has(o.address)&&inDay(o.createdAt));
+  const fills=DB.tx.filter(t=>t.type==='buy_order_trade'&&t.buyer&&set.has(t.buyer)&&inDay(t.time));
+  const wd=DB.tx.filter(t=>t.type==='usdt_out'&&set.has(t.address)&&inDay(t.time));
+  const sum=(l,g)=>l.reduce((s,x)=>s+(Number(g(x))||0),0), by=k=>sum(wd.filter(t=>wdCat(t)===k),t=>t.amount);
+  return { madeN:made.length, madeTp:sum(made,o=>o.amount), madeU:sum(made,o=>(Number(o.amount)||0)*Number(o.priceRaw||0)/1e18),
+    fillN:fills.length, fillTp:sum(fills,t=>t.amount), fillU:sum(fills,t=>t.usdtAmount),
+    wdU:sum(wd,t=>t.amount), wdBind:by('BIND'), wdSub:by('SUB'), wdBuy:by('BUY') };
+}
+// 所有定格日总览（全部页）：上面是全部定格日合计，下面每天一行（最新在上）
+function renderSnapAll(){
+  const box=document.getElementById('snapAllBox'); if(!box) return;
+  if(DS!=='all'||!SNAPIDX.length){ box.style.display='none'; return; }
+  box.style.display='';
+  const days=SNAPIDX.slice().reverse();
+  const ready=Array.isArray(DB.tx)&&DB.children;
+  if(!ready) Promise.all([loadRows(),loadTx()]).then(()=>renderSnapAll()).catch(()=>{});
+  const roots=ready?companyRoots():[]; const set=ready&&roots.length?companySet():null;
+  const co=d=>set?companyBuyDay(d.date,set):null;
+  const rows=days.map(d=>({d, c:co(d)}));
+  const T=k=>days.reduce((s,d)=>s+(Number(d[k])||0),0), TC=k=>rows.reduce((s,r)=>s+(r.c?r.c[k]:0),0);
+  const first=days[days.length-1].date, last=days[0].date;
+  const cc=set?null:(ready?'—':'…');
+  document.getElementById('snapAllCards').innerHTML=[
+    ['定格天数',f(days.length,0),`${first} 至 ${last}（北京时间）`],
+    ['总业绩 USDT',f(T('totalUsdt')),`认购 ${f(T('subUsdt'))} + 购买股东 ${f(T('nodeUsdt'))}`],
+    ['购买股东',f(T('nodeUsdt')),`股东 ${f(T('nodeUsdt')/1000,0)} 个`],
+    ['新增注册',f(T('binds'),0),`截至 ${last} 累计 ${f(days[0].cumRegistered,0)}`],
+    ['已领 U',f(T('usdtOut')),''],
+    ['已领 TP',f(T('tpOut'),4),''],
+    ['公司挂求购',cc||f(TC('madeU'))+' U',cc?(ready?'没有备注为「公司」的一级':'加载中'):`${f(TC('madeN'),0)} 笔 · ${f(TC('madeTp'),4)} TP`],
+    ['公司求购成交',cc||f(TC('fillU'))+' U',cc?'':`买入 ${f(TC('fillTp'),4)} TP · ${f(TC('fillN'),0)} 笔`],
+    ['公司到账 U',cc||f(TC('wdU')),cc?'':`直推奖励 ${f(TC('wdBind'))} · 推荐奖励领取 ${f(TC('wdSub'))} · 求购市场 ${f(TC('wdBuy'))}`],
+  ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+  const cv=(r,k,dec)=>r.c?f(r.c[k],dec):'…';
+  document.getElementById('snapAllTable').innerHTML='<tr><th>日期</th><th>总业绩 U</th><th>认购 U</th><th>购买股东 U</th><th>股东</th><th>新增注册</th><th>已领 U</th><th>已领 TP</th><th>公司挂求购 U</th><th>公司挂求购 TP</th><th>公司成交 U</th><th>公司成交 TP</th><th>公司到账 U</th></tr>'+
+    rows.map(r=>`<tr><td><a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a></td><td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td><td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'wdU')}</td></tr>`).join('')+
+    `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('wdU')):'…'}</th></tr>`;
+}
 function companyBuyCards(date){
   const roots=companyRoots();
   if(!roots.length) return `<div class="card"><div class="mut">公司求购</div><div class="v">—</div><div class="s">没有备注为「公司」的一级地址</div></div>`;
   if(!Array.isArray(DB.tx)||!DB.children){ Promise.all([loadRows(),loadTx()]).then(()=>{ if(SNAP&&SNAP.date===date) renderSnap(); }).catch(()=>{}); return `<div class="card"><div class="mut">公司求购</div><div class="v">…</div><div class="s">加载中</div></div>`; }
-  enrichBuyOrders();
-  const set=companySet();
-  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
-  const inDay=ts=>ts>=from&&ts<to;
-  const E18=1e18;
-  const made=(DB.buyOrders||[]).filter(o=>set.has(o.address)&&inDay(o.createdAt));
-  const madeTp=made.reduce((s,o)=>s+(Number(o.amount)||0),0), madeU=made.reduce((s,o)=>s+(Number(o.amount)||0)*Number(o.priceRaw||0)/E18,0);
-  const fills=DB.tx.filter(t=>t.type==='buy_order_trade'&&t.buyer&&set.has(t.buyer)&&inDay(t.time));
-  const fillTp=fills.reduce((s,t)=>s+(t.amount||0),0), fillU=fills.reduce((s,t)=>s+(t.usdtAmount||0),0);
-  const wd=DB.tx.filter(t=>t.type==='usdt_out'&&set.has(t.address)&&inDay(t.time));
-  const by=k=>wd.filter(t=>wdCat(t)===k).reduce((s,t)=>s+(t.amount||0),0);
+  const set=companySet(); const c=companyBuyDay(date, set);
   const names=roots.map(a=>sh(a)).join('、');
   return [
-    ['公司挂求购（当日）',f(madeU)+' U',`${made.length} 笔 · ${f(madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址`],
-    ['公司求购成交（当日）',f(fillU)+' U',`买入 ${f(fillTp,4)} TP · ${fills.length} 笔`],
-    ['公司到账 U（当日）',f(wd.reduce((s,t)=>s+(t.amount||0),0)),`直推奖励 ${f(by('BIND'))} · 推荐奖励领取 ${f(by('SUB'))} · 求购市场 ${f(by('BUY'))}`],
+    ['公司挂求购（当日）',f(c.madeU)+' U',`${c.madeN} 笔 · ${f(c.madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址`],
+    ['公司求购成交（当日）',f(c.fillU)+' U',`买入 ${f(c.fillTp,4)} TP · ${c.fillN} 笔`],
+    ['公司到账 U（当日）',f(c.wdU),`直推奖励 ${f(c.wdBind)} · 推荐奖励领取 ${f(c.wdSub)} · 求购市场 ${f(c.wdBuy)}`],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
 }
 function renderSnapTx(){
