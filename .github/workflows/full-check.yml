@@ -1,0 +1,33 @@
+# 发布前完整检查：装好依赖后跑全部测试（含接口测试）。PR 自动触发，也可手动运行。
+# 只读：不部署、不写线上数据。
+name: full-check
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm ci
+      - name: 单元测试（全部 test/*.test.mjs，接口测试除外）
+        run: node --test $(ls test/*.test.mjs | grep -v '/api.test.mjs$')
+      - name: 启动本地接口服务（本地 KV，测试用口令）
+        run: |
+          mkdir -p site && cp -r public/. site/
+          npx --yes wrangler@4 pages dev site --kv NOTES --port 8811 \
+            --binding ADMIN_EDIT_TOKEN=testtoken123 --binding NOTES_EDIT_TOKEN=testtoken123 \
+            > /tmp/pages-dev.log 2>&1 &
+          for i in $(seq 1 60); do curl -fsS http://localhost:8811/ >/dev/null 2>&1 && break; sleep 2; done
+          tail -5 /tmp/pages-dev.log
+      - name: 接口测试
+        run: BASE=http://localhost:8811 TOKEN=testtoken123 node --test test/api.test.mjs
+      - name: 接口服务日志（失败时看）
+        if: failure()
+        run: tail -80 /tmp/pages-dev.log || true
