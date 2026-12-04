@@ -931,7 +931,9 @@ function renderAddr(){
 }
 function sa(k){sortA={k,d:sortA.k==k?-sortA.d:-1};renderAddr()}
 function renderBuyOrders(){
-  const s=DB.summary.buyOrderStats||{total:0,open:0,partial:0,filled:0,cancelled:0}, rows=DB.buyOrders||[];
+  const s=DB.summary.buyOrderStats||{total:0,open:0,partial:0,filled:0,cancelled:0};
+  // 最新挂单在最上面（全部页把旧/新合约合在一起，按创建时间倒序）
+  const rows=[...(DB.buyOrders||[])].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(b.createdBlock||0)-(a.createdBlock||0)||Number(b.orderId)-Number(a.orderId));
   const cards=[['全部订单',s.total],['未成交挂单',s.open],['部分成交仍挂单',s.partial],['已成交',s.filled],['已取消',s.cancelled]];
   document.getElementById('buyOrderStats').innerHTML=cards.map(([n,v])=>`<div class="card"><div class="mut">${n}</div><div class="v">${f(v,0)} 笔</div></div>`).join('');
   document.getElementById('buyOrderNote').textContent=`截至新合约区块 ${DB.summary.dataCutBlock}。成交按 Traded 累计量，取消按 OrderCancelled 事件；部分成交但仍有效的订单计入部分成交挂单。`;
