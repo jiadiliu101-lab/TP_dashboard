@@ -30,9 +30,11 @@ test('own-terms stats, dedup, day split, pending delta', () => {
   assert.equal(by['0xa'].isSecond, true);       // explicit 二级 note and chain L2
   assert.equal(by['0xc'].depth, 3);
   assert.equal(by['0xa'].selfTeam, 3010);
-  // 大区 = 最大直推线；A 只有一个直推 B（一条线）→ 大区 0、小区 0
-  assert.equal(by['0xa'].daquUsdt, 0);
-  assert.equal(by['0xa'].xiaoquUsdt, 0);
+  // 大区 = 最大直推线；A 只有一个直推 B → 大区 = B 线（个人 0 + 伞下 1010）。
+  // （本夹具 A 的伞下写成 2010，与 B 线 1010 不一致，差额 1000 落在小区；真实数据里一条线时小区为 0。）
+  assert.equal(by['0xa'].daquUsdt, 1010);
+  assert.equal(by['0xa'].xiaoquUsdt, 1000);
+  assert.equal(by['0xa'].bigLeg, '0xb');
   assert.equal(by['0xa'].indepUsdt, 2000);      // 去重仍按备注：个人 1000 + 伞下 2010 − C 的 1010
   // R 有两个直推 A（3010）、D（140）→ 大区 = A 线 3010，小区 = 3150 − 3010 = 140
   assert.equal(by['0xr'].daquUsdt, 3010);
