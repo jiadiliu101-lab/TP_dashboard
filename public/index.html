@@ -1120,11 +1120,44 @@ function renderSnap(){
     ['切日累计注册',f(c.binds,0),`累计提现 ${f(c.usdtOut)} · 累计 TP ${f(c.tpOut,4)}`],
   ];
   document.getElementById('snapCards').innerHTML=`<div class="card today" style="grid-column:1/-1"><div class="mut">${SNAP.cutLabel}</div><div class="s">最后区块 ${SNAP.lastBlock||'—'} · 最后时间（北京） ${TBJ(SNAP.lastTime)} · 冻结于（北京） ${TBJ(SNAP.frozenAt)}</div></div>`+
-    cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
+    cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')+
+    (DS==='all'?companyBuyCards(SNAP.date):'');
   renderSnapTables();
   renderSnapRegions();
   renderSnapL2();
   renderSnapTx();
+}
+// ---- 公司求购（全部页 · 定格数据）：备注为「公司」的一级及其伞下（遇到别的一级就停）当日挂求购、被成交、到账 U ----
+function companyRoots(){
+  return Object.keys(NOTES||{}).filter(a=>!isHiddenRoot(a)&&isFirstLevelLabel(noteOf(a))&&noteBaseName(noteOf(a))==='公司');
+}
+function companySet(){
+  const set=new Set();
+  const walk=a=>{ set.add(a); for(const c of (DB.children?.[a]||[])){ if(isFirstLevelLabel(noteOfH(c))) continue; walk(c); } };
+  for(const r of companyRoots()) walk(r);
+  return set;
+}
+function companyBuyCards(date){
+  const roots=companyRoots();
+  if(!roots.length) return `<div class="card"><div class="mut">公司求购</div><div class="v">—</div><div class="s">没有备注为「公司」的一级地址</div></div>`;
+  if(!Array.isArray(DB.tx)||!DB.children){ Promise.all([loadRows(),loadTx()]).then(()=>{ if(SNAP&&SNAP.date===date) renderSnap(); }).catch(()=>{}); return `<div class="card"><div class="mut">公司求购</div><div class="v">…</div><div class="s">加载中</div></div>`; }
+  enrichBuyOrders();
+  const set=companySet();
+  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
+  const inDay=ts=>ts>=from&&ts<to;
+  const E18=1e18;
+  const made=(DB.buyOrders||[]).filter(o=>set.has(o.address)&&inDay(o.createdAt));
+  const madeTp=made.reduce((s,o)=>s+(Number(o.amount)||0),0), madeU=made.reduce((s,o)=>s+(Number(o.amount)||0)*Number(o.priceRaw||0)/E18,0);
+  const fills=DB.tx.filter(t=>t.type==='buy_order_trade'&&t.buyer&&set.has(t.buyer)&&inDay(t.time));
+  const fillTp=fills.reduce((s,t)=>s+(t.amount||0),0), fillU=fills.reduce((s,t)=>s+(t.usdtAmount||0),0);
+  const wd=DB.tx.filter(t=>t.type==='usdt_out'&&set.has(t.address)&&inDay(t.time));
+  const by=k=>wd.filter(t=>wdCat(t)===k).reduce((s,t)=>s+(t.amount||0),0);
+  const names=roots.map(a=>sh(a)).join('、');
+  return [
+    ['公司挂求购（当日）',f(madeU)+' U',`${made.length} 笔 · ${f(madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址`],
+    ['公司求购成交（当日）',f(fillU)+' U',`买入 ${f(fillTp,4)} TP · ${fills.length} 笔`],
+    ['公司到账 U（当日）',f(wd.reduce((s,t)=>s+(t.amount||0),0)),`直推奖励 ${f(by('BIND'))} · 推荐奖励领取 ${f(by('SUB'))} · 求购市场 ${f(by('BUY'))}`],
+  ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
 }
 function renderSnapTx(){
   if(!SNAP) return;
