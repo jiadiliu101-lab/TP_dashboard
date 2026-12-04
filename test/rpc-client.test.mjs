@@ -48,7 +48,7 @@ test('router: eth_call 每个免费节点都失败时这一笔走付费；连续
     for (let k = 1; k <= R.ALL_FAIL_FLIP; k++) {
       await assert.rejects(R.freeRpc('eth_call', [], {fetchFn}), R.FreeFail);
       assert.equal(R.freeActive(), k < R.ALL_FAIL_FLIP, `${reason} after ${k}`);
-      if (reason !== 'null_result') R.resetCooldown(); // 429 / timeout 会让节点歇 60 秒；测试里清掉，模拟下一笔
+      R.resetCooldown(); // 429 / timeout 会让节点歇 60 秒；测试里清掉，模拟下一笔
     }
     assert.equal(getTierStats().reasons[reason], R.ALL_FAIL_FLIP);
     assert.ok(getTierStats().reasons['retry_' + reason] >= R.CALL_POOL.length);
@@ -96,6 +96,7 @@ test('节点池批量：按节点上限拆小批（dataseed 15 条），id 对�
   R.resetRouter(); resetRpcStats();
   let n = 0;
   const wrongFirst = async (u, o) => { const body = JSON.parse(o.body); n++; return resp(200, body.map((q) => ({id: n === 1 ? q.id + 100 : q.id, result: '0x1'}))); };
+  R.resetCooldown();
   const r2 = await R.freeBatch(reqs.slice(0, 3), {fetchFn: wrongFirst});
   assert.deepEqual(r2.map((x) => x.id), [1, 2, 3]); assert.equal(getTierStats().reasons.retry_error, 1);
   delete process.env.TP_RPC_EFFECTIVE; R.resetRouter();
