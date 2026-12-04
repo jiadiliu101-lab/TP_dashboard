@@ -1148,11 +1148,11 @@ function companyBuyDay(date, set){
   const inDay=ts=>ts>=from&&ts<to;
   const made=(DB.buyOrders||[]).filter(o=>set.has(o.address)&&inDay(o.createdAt));
   const fills=DB.tx.filter(t=>t.type==='buy_order_trade'&&t.buyer&&set.has(t.buyer)&&inDay(t.time));
-  const wd=DB.tx.filter(t=>t.type==='usdt_out'&&set.has(t.address)&&inDay(t.time));
-  const sum=(l,g)=>l.reduce((s,x)=>s+(Number(g(x))||0),0), by=k=>sum(wd.filter(t=>wdCat(t)===k),t=>t.amount);
+  const tp=DB.tx.filter(t=>t.type==='tp_out'&&set.has(t.address)&&inDay(t.time));
+  const sum=(l,g)=>l.reduce((s,x)=>s+(Number(g(x))||0),0), by=k=>sum(tp.filter(t=>wdCat(t)===k),t=>t.amount);
   return { madeN:made.length, madeTp:sum(made,o=>o.amount), madeU:sum(made,o=>(Number(o.amount)||0)*Number(o.priceRaw||0)/1e18),
     fillN:fills.length, fillTp:sum(fills,t=>t.amount), fillU:sum(fills,t=>t.usdtAmount),
-    wdU:sum(wd,t=>t.amount), wdBind:by('BIND'), wdSub:by('SUB'), wdBuy:by('BUY') };
+    tpIn:sum(tp,t=>t.amount), tpSub:by('SUB'), tpBind:by('BIND'), tpBuy:by('BUY') };
 }
 // 所有定格日总览（全部页）：上面是全部定格日合计，下面每天一行（最新在上）
 function renderSnapAll(){
@@ -1177,12 +1177,12 @@ function renderSnapAll(){
     ['已领 TP',f(T('tpOut'),4),''],
     ['公司挂求购',cc||f(TC('madeU'))+' U',cc?(ready?'没有备注为「公司」的一级':'加载中'):`${f(TC('madeN'),0)} 笔 · ${f(TC('madeTp'),4)} TP`],
     ['公司求购成交',cc||f(TC('fillU'))+' U',cc?'':`买入 ${f(TC('fillTp'),4)} TP · ${f(TC('fillN'),0)} 笔`],
-    ['公司到账 U',cc||f(TC('wdU')),cc?'':`直推奖励 ${f(TC('wdBind'))} · 推荐奖励领取 ${f(TC('wdSub'))} · 求购市场 ${f(TC('wdBuy'))}`],
+    ['公司到账 TP',cc||f(TC('tpIn'),4),cc?'':`求购市场 ${f(TC('tpBuy'),4)} · 认购领取 ${f(TC('tpSub'),4)} · 赠送领取 ${f(TC('tpBind'),4)}`],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   const cv=(r,k,dec)=>r.c?f(r.c[k],dec):'…';
-  document.getElementById('snapAllTable').innerHTML='<tr><th>日期</th><th>总业绩 U</th><th>认购 U</th><th>购买股东 U</th><th>股东</th><th>新增注册</th><th>已领 U</th><th>已领 TP</th><th>公司挂求购 U</th><th>公司挂求购 TP</th><th>公司成交 U</th><th>公司成交 TP</th><th>公司到账 U</th></tr>'+
-    rows.map(r=>`<tr><td><a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a></td><td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td><td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'wdU')}</td></tr>`).join('')+
-    `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('wdU')):'…'}</th></tr>`;
+  document.getElementById('snapAllTable').innerHTML='<tr><th>日期</th><th>总业绩 U</th><th>认购 U</th><th>购买股东 U</th><th>股东</th><th>新增注册</th><th>已领 U</th><th>已领 TP</th><th>公司挂求购 U</th><th>公司挂求购 TP</th><th>公司成交 U</th><th>公司成交 TP</th><th>公司到账 TP</th></tr>'+
+    rows.map(r=>`<tr><td><a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a></td><td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td><td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'tpIn',4)}</td></tr>`).join('')+
+    `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('tpIn'),4):'…'}</th></tr>`;
 }
 // 公司求购总账（全部页 · 定格数据）：谁把 TP 卖给了公司求购单，按卖方所属一级汇总，并列出该一级伞下认购。
 // 归属：地址本身是一级就算自己，否则算推荐关系上最近的一级；公司伞下卖给公司的算「公司内部」，找不到一级的算「未归属一级」。
@@ -1233,7 +1233,7 @@ function companyBuyCards(date){
   return [
     ['公司挂求购（当日）',f(c.madeU)+' U',`${c.madeN} 笔 · ${f(c.madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址`],
     ['公司求购成交（当日）',f(c.fillU)+' U',`买入 ${f(c.fillTp,4)} TP · ${c.fillN} 笔`],
-    ['公司到账 U（当日）',f(c.wdU),`直推奖励 ${f(c.wdBind)} · 推荐奖励领取 ${f(c.wdSub)} · 求购市场 ${f(c.wdBuy)}`],
+    ['公司到账 TP（当日）',f(c.tpIn,4),`求购市场 ${f(c.tpBuy,4)} · 认购领取 ${f(c.tpSub,4)} · 赠送领取 ${f(c.tpBind,4)}`],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
 }
 function renderSnapTx(){
