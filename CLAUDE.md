@@ -44,7 +44,7 @@
 ## RPC（2026-12-05 起）
 - 用户最在意：**每天北京 00:00 的日结定格必须准确**。00:00–00:39 的刷新一律走付费节点（`isDailyCutWindow`，`lib/rpc-mode-client.mjs`）。
 - 其余时间按面板开关（现为「免费」）：日志 publicnode 主拉、drpc 核对（100 块一段）；核对节点限流只让那一笔走付费。48.club 已改为只给最近 250 块，不能再用。
-- 读待领取 / 区块（eth_call 等）用免费节点池 `CALL_POOL`（2026-12-05，`lib/rpc-router.mjs`）：publicnode、bloXroute、blastapi（批量 80）+ bnbchain×2、defibit、ninicoin（批量 15）。一个节点失败就换下一个（限流 / 超时的歇 60 秒），全部失败才这一笔走付费，连续 3 笔全失败才整轮切付费。`rpc_stats` 里 `retry_*` = 换节点次数（不是付费）。
+- 读待领取 / 区块（eth_call 等）用免费节点池 `CALL_POOL`（2026-12-05，`lib/rpc-router.mjs`）：publicnode、bloXroute、blastapi（批量 80）+ bnbchain×2、defibit、ninicoin（批量 15）。一个节点失败就换下一个（限流 / 超时的歇 60 秒），全部失败才这一笔走付费，连续 3 笔全失败才整轮切付费。`rpc_stats` 里 `retry_*` = 换节点次数（不是付费）。日志这条线（区块号 / getLogs）出问题只让日志走付费（`logsFallback`），读待领取照样走免费节点池；取区块号时一个节点限流就用另一个。
 - 旧合约停用：`TP_OLD_FROZEN=1`，不查旧合约待领取（沿用最后结果），日志仍增量拉。
 - 夜间：北京 03:00–10:00 只在整点刷新（workflow 的 gate job），手动 force_deploy 不受限。
 - 统计：Actions 日志里的 `rpc_stats` 行（paid/free/fallbacks）。
