@@ -302,6 +302,7 @@ body.rpc-on header h1{padding-right:130px}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapAllBox" class="box" style="margin-top:18px;display:none"><h2 id="snapAllTitle">总览</h2><div class="cards" id="snapAllCards"></div><div class="tw" style="margin-top:8px"><table id="snapAllTable"></table></div></section>
+  <section id="snapOvL1Box" class="box" style="margin-top:18px;display:none"><h2 id="snapOvL1Title">一级地址业绩</h2><div id="snapOvL1"></div></section>
   <section id="snapCoLedgerBox" class="box" style="margin-top:18px;display:none"><h2 id="snapCoLedgerTitle">公司求购总账（按一级）</h2><div id="snapCoLedger"></div></section>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
   <section id="snapL2Box" class="box" style="margin-top:18px;display:none">
@@ -1093,13 +1094,24 @@ function snapShowDay(day){
   document.querySelectorAll('.snapDayOnly').forEach(el=>el.style.display=day?'':'none');
   if(!day){ const l2=document.getElementById('snapL2Box'); if(l2) l2.style.display='none'; }
   const ab=document.getElementById('snapAllBox'); if(ab) ab.style.display=day?'none':'';
+  const l1=document.getElementById('snapOvL1Box'); if(l1) l1.style.display=day?'none':'';
+}
+// 总览里的一级地址业绩：开始（第一个定格日 00:00）至现在，口径同「团队流水 · 全部一级」
+function renderSnapOvL1(){
+  const box=document.getElementById('snapOvL1'); if(!box||!SNAP_OV||!SNAPIDX.length) return;
+  if(!Array.isArray(DB.tx)||!DB.children){ box.innerHTML='<div class="mut">加载中…</div>'; Promise.all([loadRows(),loadTx()]).then(()=>renderSnapOvL1()).catch(()=>{}); return; }
+  const s0=SNAPIDX[0].date, from=Math.floor(Date.parse(s0+'T00:00:00+08:00')/1000);
+  document.getElementById('snapOvL1Title').textContent=`一级地址业绩 · ${s0} 至 现在`;
+  const keep=typeof TEAM!=='undefined'?TEAM:undefined;
+  renderTeamL1(box, s0, '现在', from, Infinity);
+  if(keep!==undefined) TEAM=keep;
 }
 async function loadSnap(){
   const date=document.getElementById('snapDate').value; if(!date) return;
   if(date==='__ALL__'){
     SNAP_OV=true; snapShowDay(false);
     document.getElementById('snapCsvBtn').disabled=true; document.getElementById('snapXlsxBtn').disabled=true;
-    renderSnapAll(); renderCoLedger(); return;
+    renderSnapAll(); renderSnapOvL1(); renderCoLedger(); return;
   }
   SNAP_OV=false; snapShowDay(true);
   let snap=null;
@@ -1121,7 +1133,7 @@ async function loadSnap(){
   }
 }
 function renderSnap(){
-  if(SNAP_OV){ snapShowDay(false); renderSnapAll(); renderCoLedger(); return; }
+  if(SNAP_OV){ snapShowDay(false); renderSnapAll(); renderSnapOvL1(); renderCoLedger(); return; }
   if(!SNAP){document.getElementById('snapCards').innerHTML='<div class="mut">暂无定格数据。每个北京时间自然日结束后自动生成。</div>';return;}
   const d=SNAP.day,c=SNAP.cumulative;
   const cells=[
