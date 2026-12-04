@@ -302,6 +302,7 @@ body.rpc-on header h1{padding-right:130px}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapAllBox" class="box" style="margin-top:18px;display:none"><h2>所有定格日总览</h2><div class="cards" id="snapAllCards"></div><div class="tw" style="margin-top:8px"><table id="snapAllTable"></table></div></section>
+  <section id="snapCoLedgerBox" class="box" style="margin-top:18px;display:none"><h2 id="snapCoLedgerTitle">公司求购总账（按一级）</h2><div class="tw"><table id="snapCoLedger"></table></div></section>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
   <section id="snapL2Box" class="box" style="margin-top:18px;display:none">
     <h2>二级地址 · 重点地址定格
@@ -1124,6 +1125,7 @@ function renderSnap(){
     cells.map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('')+
     (DS==='all'?companyBuyCards(SNAP.date):'');
   renderSnapAll();
+  renderCoLedger();
   renderSnapTables();
   renderSnapRegions();
   renderSnapL2();
@@ -1181,6 +1183,42 @@ function renderSnapAll(){
   document.getElementById('snapAllTable').innerHTML='<tr><th>日期</th><th>总业绩 U</th><th>认购 U</th><th>购买股东 U</th><th>股东</th><th>新增注册</th><th>已领 U</th><th>已领 TP</th><th>公司挂求购 U</th><th>公司挂求购 TP</th><th>公司成交 U</th><th>公司成交 TP</th><th>公司到账 U</th></tr>'+
     rows.map(r=>`<tr><td><a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a></td><td>${f(r.d.totalUsdt)}</td><td>${f(r.d.subUsdt)}</td><td>${f(r.d.nodeUsdt)}</td><td>${f((r.d.nodeUsdt||0)/1000,0)}</td><td>${f(r.d.binds,0)}</td><td>${f(r.d.usdtOut)}</td><td>${f(r.d.tpOut,4)}</td><td>${cv(r,'madeU')}</td><td>${cv(r,'madeTp',4)}</td><td>${cv(r,'fillU')}</td><td>${cv(r,'fillTp',4)}</td><td>${cv(r,'wdU')}</td></tr>`).join('')+
     `<tr><th>合计</th><th>${f(T('totalUsdt'))}</th><th>${f(T('subUsdt'))}</th><th>${f(T('nodeUsdt'))}</th><th>${f(T('nodeUsdt')/1000,0)}</th><th>${f(T('binds'),0)}</th><th>${f(T('usdtOut'))}</th><th>${f(T('tpOut'),4)}</th><th>${set?f(TC('madeU')):'…'}</th><th>${set?f(TC('madeTp'),4):'…'}</th><th>${set?f(TC('fillU')):'…'}</th><th>${set?f(TC('fillTp'),4):'…'}</th><th>${set?f(TC('wdU')):'…'}</th></tr>`;
+}
+// 公司求购总账（全部页 · 定格数据）：谁把 TP 卖给了公司求购单，按卖方所属一级汇总，并列出该一级伞下认购。
+// 归属：地址本身是一级就算自己，否则算推荐关系上最近的一级；公司伞下卖给公司的算「公司内部」，找不到一级的算「未归属一级」。
+function renderCoLedger(){
+  const box=document.getElementById('snapCoLedgerBox'); if(!box) return;
+  if(DS!=='all'||!SNAP){ box.style.display='none'; return; }
+  box.style.display='';
+  const tb=document.getElementById('snapCoLedger');
+  if(!Array.isArray(DB.tx)||!DB.children){ tb.innerHTML='<tr><td class="mut">加载中…</td></tr>'; Promise.all([loadRows(),loadTx()]).then(()=>renderCoLedger()).catch(()=>{}); return; }
+  const roots=companyRoots(); if(!roots.length){ tb.innerHTML='<tr><td class="mut">没有备注为「公司」的一级地址</td></tr>'; return; }
+  enrichBuyOrders();
+  const co=companySet();
+  const date=SNAP.date, from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
+  document.getElementById('snapCoLedgerTitle').textContent=`公司求购总账（按一级）· ${date} 当日 / 截至 ${date} 累计`;
+  const cache=new Map();
+  const keyOf=a=>{ a=String(a||'').toLowerCase(); if(co.has(a)) return '__CO__'; if(cache.has(a)) return cache.get(a);
+    const r=firstLevelRegionOf(a, noteOfH, referrerOfLive); const k=r?(co.has(r.address)?'__CO__':r.address):'__NONE__'; cache.set(a,k); return k; };
+  const M=new Map(); const row=k=>{ if(!M.has(k)) M.set(k,{key:k, dSub:0,dTp:0,dU:0,dN:0, cSub:0,cTp:0,cU:0,cN:0}); return M.get(k); };
+  for(const t of DB.tx){
+    if(t.time>=to) continue;
+    const day=t.time>=from;
+    if(t.type==='subscribe'){ const r=row(keyOf(t.address)); r.cSub+=t.amount||0; if(day) r.dSub+=t.amount||0; }
+    else if(t.type==='buy_order_trade'&&t.buyer&&co.has(t.buyer)){ const r=row(keyOf(t.seller)); r.cTp+=t.amount||0; r.cU+=t.usdtAmount||0; r.cN++; if(day){ r.dTp+=t.amount||0; r.dU+=t.usdtAmount||0; r.dN++; } }
+  }
+  // 只列卖过给公司的一级（当日或累计），再加未归属 / 公司内部
+  const list=[...M.values()].filter(r=>r.cN>0);
+  const named=list.filter(r=>!r.key.startsWith('__')).map(r=>({...r, address:r.key, note:noteOfH(r.key)}));
+  const ordered=sortAddressTree(named, referrerMap());
+  const extra=['__NONE__','__CO__'].map(k=>list.find(r=>r.key===k)).filter(Boolean);
+  const all=[...ordered, ...extra];
+  const nm=r=>r.key==='__CO__'?'公司内部':r.key==='__NONE__'?'未归属一级':`${esc(noteRootName(noteOfH(r.key))||sh(r.key))} <span class="mut">${AL(r.key)}</span>`;
+  const sum=k=>all.reduce((s,r)=>s+r[k],0);
+  const cells=r=>`<td>${f(r.dSub)}</td><td>${f(r.dTp,4)}</td><td>${f(r.dU)}</td><td>${f(r.dN,0)}</td><td>${f(r.cSub)}</td><td>${f(r.cTp,4)}</td><td>${f(r.cU)}</td><td>${f(r.cN,0)}</td>`;
+  tb.innerHTML='<tr><th rowspan="2">一级</th><th colspan="4">当日</th><th colspan="4">累计</th></tr><tr><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th></tr>'+
+    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${cells(r)}</tr>`).join(''):'<tr><td colspan="9" class="mut">还没有人卖给公司求购单</td></tr>')+
+    `<tr><th>合计</th><th>${f(sum('dSub'))}</th><th>${f(sum('dTp'),4)}</th><th>${f(sum('dU'))}</th><th>${f(sum('dN'),0)}</th><th>${f(sum('cSub'))}</th><th>${f(sum('cTp'),4)}</th><th>${f(sum('cU'))}</th><th>${f(sum('cN'),0)}</th></tr>`;
 }
 function companyBuyCards(date){
   const roots=companyRoots();
