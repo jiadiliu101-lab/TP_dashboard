@@ -302,7 +302,7 @@ body.rpc-on header h1{padding-right:130px}
   </section>
   <div class="cards" id="snapCards"></div>
   <section id="snapAllBox" class="box" style="margin-top:18px;display:none"><h2>所有定格日总览</h2><div class="cards" id="snapAllCards"></div><div class="tw" style="margin-top:8px"><table id="snapAllTable"></table></div></section>
-  <section id="snapCoLedgerBox" class="box" style="margin-top:18px;display:none"><h2 id="snapCoLedgerTitle">公司求购总账（按一级）</h2><div class="tw"><table id="snapCoLedger"></table></div></section>
+  <section id="snapCoLedgerBox" class="box" style="margin-top:18px;display:none"><h2 id="snapCoLedgerTitle">公司求购总账（按一级）</h2><div id="snapCoLedger"></div></section>
   <section id="snapRegionBox" class="box" style="margin-top:18px"><h2>当日大区（去重）</h2><div class="cards" id="snapRegionCards"></div><div class="mut" id="snapRegionNote"></div></section>
   <section id="snapL2Box" class="box" style="margin-top:18px;display:none">
     <h2>二级地址 · 重点地址定格
@@ -1191,8 +1191,8 @@ function renderCoLedger(){
   if(DS!=='all'||!SNAP){ box.style.display='none'; return; }
   box.style.display='';
   const tb=document.getElementById('snapCoLedger');
-  if(!Array.isArray(DB.tx)||!DB.children){ tb.innerHTML='<tr><td class="mut">加载中…</td></tr>'; Promise.all([loadRows(),loadTx()]).then(()=>renderCoLedger()).catch(()=>{}); return; }
-  const roots=companyRoots(); if(!roots.length){ tb.innerHTML='<tr><td class="mut">没有备注为「公司」的一级地址</td></tr>'; return; }
+  if(!Array.isArray(DB.tx)||!DB.children){ tb.innerHTML='<div class="mut">加载中…</div>'; Promise.all([loadRows(),loadTx()]).then(()=>renderCoLedger()).catch(()=>{}); return; }
+  const roots=companyRoots(); if(!roots.length){ tb.innerHTML='<div class="mut">没有备注为「公司」的一级地址</div>'; return; }
   enrichBuyOrders();
   const co=companySet();
   const date=SNAP.date, from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
@@ -1200,8 +1200,10 @@ function renderCoLedger(){
   const cache=new Map();
   const keyOf=a=>{ a=String(a||'').toLowerCase(); if(co.has(a)) return '__CO__'; if(cache.has(a)) return cache.get(a);
     const r=firstLevelRegionOf(a, noteOfH, referrerOfLive); const k=r?(co.has(r.address)?'__CO__':r.address):'__NONE__'; cache.set(a,k); return k; };
+  const one=cs=>{
   const M=new Map(); const row=k=>{ if(!M.has(k)) M.set(k,{key:k, dSub:0,dTp:0,dU:0,dN:0, cSub:0,cTp:0,cU:0,cN:0}); return M.get(k); };
   for(const t of DB.tx){
+    if(cs&&t.cs!==cs) continue;
     if(t.time>=to) continue;
     const day=t.time>=from;
     if(t.type==='subscribe'){ const r=row(keyOf(t.address)); r.cSub+=t.amount||0; if(day) r.dSub+=t.amount||0; }
@@ -1216,9 +1218,11 @@ function renderCoLedger(){
   const nm=r=>r.key==='__CO__'?'公司内部':r.key==='__NONE__'?'未归属一级':`${esc(noteRootName(noteOfH(r.key))||sh(r.key))} <span class="mut">${AL(r.key)}</span>`;
   const sum=k=>all.reduce((s,r)=>s+r[k],0);
   const cells=r=>`<td>${f(r.dSub)}</td><td>${f(r.dTp,4)}</td><td>${f(r.dU)}</td><td>${f(r.dN,0)}</td><td>${f(r.cSub)}</td><td>${f(r.cTp,4)}</td><td>${f(r.cU)}</td><td>${f(r.cN,0)}</td>`;
-  tb.innerHTML='<tr><th rowspan="2">一级</th><th colspan="4">当日</th><th colspan="4">累计</th></tr><tr><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th></tr>'+
+  return '<tr><th rowspan="2">一级</th><th colspan="4">当日</th><th colspan="4">累计</th></tr><tr><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th><th>伞下认购 U</th><th>卖给公司 TP</th><th>收到 U</th><th>笔数</th></tr>'+
     (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${cells(r)}</tr>`).join(''):'<tr><td colspan="9" class="mut">还没有人卖给公司求购单</td></tr>')+
     `<tr><th>合计</th><th>${f(sum('dSub'))}</th><th>${f(sum('dTp'),4)}</th><th>${f(sum('dU'))}</th><th>${f(sum('dN'),0)}</th><th>${f(sum('cSub'))}</th><th>${f(sum('cTp'),4)}</th><th>${f(sum('cU'))}</th><th>${f(sum('cN'),0)}</th></tr>`;
+  };
+  tb.innerHTML=[['新合约','new'],['旧合约','old'],['新旧合计','']].map(([n,cs])=>`<h3 style="margin:10px 0 4px">${n}</h3><div class="tw"><table>${one(cs)}</table></div>`).join('');
 }
 function companyBuyCards(date){
   const roots=companyRoots();
