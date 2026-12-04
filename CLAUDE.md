@@ -24,6 +24,11 @@
 - 重点地址表默认只列一级，「显示二级/三级」开关默认关。一级的去重包含其二级 / 三级，只扣嵌套的其他一级。
 - 备注自动显示上级链（「Steve（薛总 › CK·三级）」）；新备注保存为「二级：名字」/「三级：名字」，旧备注不改。
 
+## 大区 / 小区（全部页，2026-12-05 起，用户定的规则）
+- 重点地址表、定格数据一级表（含导出）：大区、小区都显示「股东 · 认购」小字并在导出里分列。大区 = 业绩最大的一条直推线（直推本人+其伞下），随业绩自动切换；小区 = 伞下 − 大区；只有 1 个直推时整个伞下是大区、小区 0（没有分支）；没有直推时都为 0（`bigLegOf` / `l2-frozen.js`）。
+- **去重业绩不变**，仍按备注去重（个人 + 伞下 − 其下最近一层重点地址的个人+伞下），结算不受影响。
+- 旧合约 / 新合约页的重点地址表仍是旧口径（按下级重点）；大区页（区域名单 A 方案）不变。机器人查询卡片同规则（cf-tgagnes `bigLegSplit`）。
+
 ## 奖励明细（全部页「🎁 奖励明细」）
 - 推荐奖励逐笔来自合约 `ReferralReward(address user, address referrer, uint8 level, uint256 amount)` 事件，`process.mjs` / `v2/process.mjs` 输出 `refRewards`，`merge-all.mjs` 合并（去掉新合约迁移导入副本），写到 `refrewards.json`。
 - 直推奖励 100U 与下级 `node`（购买股东）在同一笔交易里。
@@ -47,8 +52,9 @@
 1. 改动推到功能分支（目前基于 `feat/note-chain` 的能力已合并进 main，新分支从 main 开）。
 2. 部署测试站：`gh workflow run refresh-pages.yml --ref <分支>` → https://test.tp-dashboard-aeg.pages.dev/?ds=all&v=<提交号>
    - 测试站 **只在 Claude 的内置浏览器里打开，不用用户的 Chrome**；测试站只读（`functions/api/_middleware.js`）。
-3. 用户看过并说「上线」后：把当前 `main` 推成备份分支 `backup/main-YYYYMMDD-HHMM`（北京时间；代理不能推 tag），再 squash 合并 PR。
-4. 等 Actions 刷新成功、线上检查正常后汇报。出问题：把 `main` 恢复成备份分支内容（Cloudflare 后台 Rollback 会被下次刷新覆盖）。
+3. **发布前完整检查（用户要求，每次必做，有问题不上线）**：PR 上的 `full-check` workflow（全部单元测试 + 本地接口测试）看结果；在测试站逐个核对一级地址数据（与原始 `/bot/a/*.json`、机器人算法、正式站未改动字段对比）；截图确认显示。把检查结果（含失败项及原因）告诉用户。
+4. 用户看过并说「上线」后：把当前 `main` 推成备份分支 `backup/main-YYYYMMDD-HHMM`（北京时间；代理不能推 tag），再 squash 合并 PR。
+5. 等 Actions 刷新成功、线上检查正常后汇报。出问题：把 `main` 恢复成备份分支内容（Cloudflare 后台 Rollback 会被下次刷新覆盖）。
 
 ## 安全
 - 不要让用户把密钥贴到聊天里；Claude 不在任何页面替用户输入密码 / Token。
