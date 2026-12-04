@@ -36,6 +36,13 @@
 - 求购总账（按一级，新合约 / 旧合约 / 新旧合计）：团队挂单（笔数/TP/U）、已成交（按成交时间）、未成交（截至定格时刻，撤单不算）、卖给公司 TP / 收到 U。用户口中的「认购挂单」= 求购挂单，和 10/50/100U 认购是两回事。
 - 求购订单表（全部页）：有「卖方」列，按挂单时间倒序。
 
+## RPC（2026-12-05 起）
+- 用户最在意：**每天北京 00:00 的日结定格必须准确**。00:00–00:39 的刷新一律走付费节点（`isDailyCutWindow`，`lib/rpc-mode-client.mjs`）。
+- 其余时间按面板开关（现为「免费」）：日志 publicnode 主拉、drpc 核对（100 块一段）；核对节点限流只让那一笔走付费。48.club 已改为只给最近 250 块，不能再用。
+- 旧合约停用：`TP_OLD_FROZEN=1`，不查旧合约待领取（沿用最后结果），日志仍增量拉。
+- 夜间：北京 03:00–10:00 只在整点刷新（workflow 的 gate job），手动 force_deploy 不受限。
+- 统计：Actions 日志里的 `rpc_stats` 行（paid/free/fallbacks）。
+
 ## 发布流程（必须遵守）
 1. 改动推到功能分支（目前基于 `feat/note-chain` 的能力已合并进 main，新分支从 main 开）。
 2. 部署测试站：`gh workflow run refresh-pages.yml --ref <分支>` → https://test.tp-dashboard-aeg.pages.dev/?ds=all&v=<提交号>
