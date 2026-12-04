@@ -1,7 +1,7 @@
 /* 二级地址定格 (separate module, 全部 view only). Unrelated to 大区/结算 first-level rules.
  * 一级名单 = notes that are not 二级/三级. Every other noted address is a lower-level address.
- * Same 伞下/大区/小区 arithmetic as the live 重点地址 tab, but only for this panel: 伞下 = all downlines (不去重); 大区 = Σ (个人+伞下) of the nearest noted addresses below;
- * 小区 = 伞下 − 大区; 去重业绩 = 个人 + 小区. Independent of the 大区 (TP团队/Moore团队/公司账号) rules and numbers.
+ * 伞下 = all downlines (不去重); 大区 = 业绩最大的一条直推线（直推本人+其伞下），小区 = 伞下 − 大区，直推不足 2 条时都为 0（2026-12-05 起）;
+ * 去重业绩 = 个人 + 伞下 − Σ (个人+伞下) of the nearest noted addresses below（仍按备注去重）. Independent of the 大区 (TP团队/Moore团队/公司账号) rules and numbers.
  * Inputs are the frozen snapshot rows at the Beijing 00:00 cut, that day's tx, and optional per-address pending maps. */
 (function (g) {
   var LC = function (a) { return String(a || '').toLowerCase(); };
@@ -77,9 +77,16 @@
       r.notedChildren = ch;
       var sub = function (k, d) { var s = Number(r[k]) || 0; ch.forEach(function (c) { var x = by.get(c); s -= x && x[k] != null ? Number(x[k]) || 0 : 0; }); return rnd(s, d); };
       var anyNull = function (k) { return r[k] == null; };
-      r.daquUsdt = rnd(ch.reduce(function (s, c) { return s + (by.get(c).selfTeam || 0); }, 0));
-      r.xiaoquUsdt = rnd(r.teamUsdt - r.daquUsdt);
-      r.indepUsdt = rnd(r.personalUsdt + r.xiaoquUsdt);
+      // 去重业绩仍按备注去重：个人 + 伞下 − 其下最近一层重点地址的（个人+伞下）。
+      var notedBelow = ch.reduce(function (s, c) { return s + (by.get(c).selfTeam || 0); }, 0);
+      r.indepUsdt = rnd(r.personalUsdt + r.teamUsdt - notedBelow);
+      // 大区 = 业绩最大的一条直推线（直推本人+其伞下）；小区 = 伞下 − 大区；直推不足 2 条时都为 0。
+      var ds = kids[r.address] || [], best = null, bv = -Infinity;
+      ds.forEach(function (c) { var m = byA.get(c); var v = m ? (Number(m.personalUsdt) || 0) + (Number(m.teamUsdt) || 0) : 0; if (v > bv) { bv = v; best = c; } });
+      r.directN = ds.length;
+      r.bigLeg = ds.length >= 2 ? best : null;
+      r.daquUsdt = ds.length >= 2 ? rnd(bv) : 0;
+      r.xiaoquUsdt = ds.length >= 2 ? rnd(r.teamUsdt - bv) : 0;
       r.indepDayUsdt = sub('dayUsdt'); r.indepDaySub = sub('daySub'); r.indepDayNode = sub('dayNode');
       r.indepDayRegs = sub('dayRegs', 0); r.indepDayWd = sub('dayWd'); r.indepDayTp = sub('dayTp');
       r.indepPendUsdt = anyNull('pendUsdt') ? null : sub('pendUsdt'); r.indepPendTp = anyNull('pendTp') ? null : sub('pendTp');

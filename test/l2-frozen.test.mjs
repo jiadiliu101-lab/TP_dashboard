@@ -30,9 +30,14 @@ test('own-terms stats, dedup, day split, pending delta', () => {
   assert.equal(by['0xa'].isSecond, true);       // explicit 二级 note and chain L2
   assert.equal(by['0xc'].depth, 3);
   assert.equal(by['0xa'].selfTeam, 3010);
-  assert.equal(by['0xa'].daquUsdt, 1010);       // 其下最近重点地址 c 的个人+伞下
-  assert.equal(by['0xa'].xiaoquUsdt, 1000);
-  assert.equal(by['0xa'].indepUsdt, 2000);      // 个人 1000 + 小区 1000
+  // 大区 = 最大直推线；A 只有一个直推 B（一条线）→ 大区 0、小区 0
+  assert.equal(by['0xa'].daquUsdt, 0);
+  assert.equal(by['0xa'].xiaoquUsdt, 0);
+  assert.equal(by['0xa'].indepUsdt, 2000);      // 去重仍按备注：个人 1000 + 伞下 2010 − C 的 1010
+  // R 有两个直推 A（3010）、D（140）→ 大区 = A 线 3010，小区 = 3150 − 3010 = 140
+  assert.equal(by['0xr'].daquUsdt, 3010);
+  assert.equal(by['0xr'].xiaoquUsdt, 140);
+  assert.equal(by['0xr'].bigLeg, '0xa');
   assert.equal(by['0xa'].dayUsdt, 1060);        // 50 + 10 + 1000
   assert.equal(by['0xa'].daySub, 60); assert.equal(by['0xa'].dayNode, 1000);
   assert.equal(by['0xa'].indepDayUsdt, 50);

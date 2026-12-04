@@ -149,7 +149,10 @@ test('teamRegs counts self only when bound', () => {
 import fs from 'fs';
 test('重点地址 table shows 大区 and 小区 next to 伞下 and leaves 大区页 indep cards alone', () => {
   const html = fs.readFileSync('public/index.html', 'utf8');
-  assert.match(html, /伞下<div class="mut">累计<\/div><\/th><th>大区业绩<div class="mut">下级重点<\/div><\/th><th>小区业绩<div class="mut">去重<\/div>/);
+  // 旧/新合约页仍是「下级重点 / 去重」；全部页是「最大直推线 / 其余直推线」（2026-12-05）
+  assert.match(html, /伞下<div class="mut">累计<\/div><\/th><th>大区业绩<div class="mut">'\+\(AL1\?'最大直推线':'下级重点'\)\+'<\/div><\/th><th>小区业绩<div class="mut">'\+\(AL1\?'其余直推线':'去重'\)\+'<\/div>/);
+  assert.match(html, /function bigLegOf\(addr, team, kids\)/);
+  assert.match(html, /if\(DS==='all'\) Object\.assign\(r, bigLegOf\(r\.address, r\.teamUsdt, kids\)\)/);
   assert.match(html, /f\(x\.daquUsdt\)/);
   assert.match(html, /f\(x\.xiaoquUsdt\)/);
   assert.match(html, /f\(x\.teamUsdt\)/);
