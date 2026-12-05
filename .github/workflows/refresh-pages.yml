@@ -50,6 +50,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: "7561b56d30e5676bcb41c4ac059bcd55"
       BSC_RPC: "https://bsc-rpc.publicnode.com,https://bsc-dataseed.bnbchain.org,https://1rpc.io/bnb"
       BSC_RPC_PRIMARY: ${{ secrets.BSC_RPC_PRIMARY }}
+      # 备用日志核对节点（NodeReal 免费档，带密钥）：drpc 限流时顶上，省掉付费
+      TP_FREE_CHECK2_URL: ${{ secrets.TP_FREE_CHECK2_URL }}
       RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
       BSC_RPC_V2: "https://1rpc.io/bnb,https://bsc-dataseed.bnbchain.org"
       # 旧合约已停用：不再查旧合约的链上待领取（日志仍增量拉取，很便宜）

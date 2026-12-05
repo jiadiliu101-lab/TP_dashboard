@@ -149,3 +149,33 @@ test('核对节点按 100 块拆段；核对节点不可用时只这一笔走付
   await assert.rejects(() => R.freeLogs({fromBlock: '0x64', toBlock: '0xc7'}, {fetchFn: badCheck}), e => e.reason === 'check_unavailable');
   assert.equal(R.freeActive(), true, '核对节点失败不应切整轮付费');
 });
+
+test('drpc 核对限流时换备用核对节点（NodeReal），不走付费', async () => {
+  process.env.TP_RPC_EFFECTIVE = 'free';
+  const saved = [process.env.TP_FREE_LOGS_URL, process.env.TP_FREE_CHECK_URL, process.env.TP_FREE_CHECK2_URL];
+  Object.assign(process.env, {TP_FREE_LOGS_URL: 'https://pri.example', TP_FREE_CHECK_URL: 'https://drpc.example', TP_FREE_CHECK2_URL: 'https://nodereal.example/v1/k'});
+  const R = await import('../lib/rpc-router.mjs?t=check2');
+  const S = await import('../lib/rpc-stats.mjs');
+  [process.env.TP_FREE_LOGS_URL, process.env.TP_FREE_CHECK_URL, process.env.TP_FREE_CHECK2_URL] = saved;
+  if (saved[2] === undefined) delete process.env.TP_FREE_CHECK2_URL;
+  R.resetRouter(); S.resetRpcStats();
+  const seen = [];
+  const lg = (b) => ({transactionHash: '0x' + b.toString(16), logIndex: '0x0', blockNumber: '0x' + b.toString(16)});
+  const fetchFn = async (url, init) => {
+    seen.push(url.includes('drpc') ? 'drpc' : url.includes('nodereal') ? 'nodereal' : 'pri');
+    if (url.includes('drpc')) return {ok: false, status: 429, json: async () => ({})};
+    const f = JSON.parse(init.body).params[0]; const lo = parseInt(f.fromBlock, 16), hi = parseInt(f.toBlock, 16);
+    return {ok: true, json: async () => ({result: [150, 250].filter((b) => b >= lo && b <= hi).map(lg)})};
+  };
+  const r = await R.freeLogs({fromBlock: '0x64', toBlock: '0x12b'}, {fetchFn});
+  assert.equal(r.length, 2);
+  assert.ok(seen.includes('nodereal'));
+  assert.equal(S.getTierStats().fallbacks, 0);
+  assert.equal(S.getTierStats().reasons.retry_check_429, 1);
+  assert.ok(R.logsFreeActive());
+  // 备用节点数据对不上：照旧判不一致走付费
+  R.resetRouter(); S.resetRpcStats();
+  const bad = async (url, init) => url.includes('nodereal') ? {ok: true, json: async () => ({result: []})} : fetchFn(url, init);
+  await assert.rejects(() => R.freeLogs({fromBlock: '0x64', toBlock: '0x12b'}, {fetchFn: bad}), (e) => e.reason === 'logs_mismatch');
+  delete process.env.TP_RPC_EFFECTIVE; R.resetRouter();
+});
