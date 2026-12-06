@@ -190,7 +190,7 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
   /* Compact sticky header (was ~290px = a third of the screen), hides while scrolling down, returns on scroll up. */
   header{transition:transform .2s ease}
   header.hide{transform:translateY(-100%)}
-  header .hrow:first-child>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%}
+  header .htop>div:first-child{min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;width:100%}
   header .dsw{margin:0!important}
   header #cut{flex:1 1 100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   header #cut.open{white-space:normal}
@@ -207,6 +207,8 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
   .clamp:not(.open){display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
   .box.clamp:not(.open){display:block;-webkit-line-clamp:unset;padding-bottom:0;max-height:calc(12px*1.7*3 + 14px)}
 }
+#view-fin h2{font-size:15px}
+@media(max-width:700px){#view-fin h2{font-size:13px;line-height:1.4}}
 .clamp-btn{display:none;background:none;border:0;color:var(--acc);font-size:12px;padding:2px 0;cursor:pointer}
 @media(max-width:700px){.clamp-btn{display:block}}
 #tpBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe-b,0px));z-index:60;display:none;align-items:center;gap:10px;max-width:calc(100vw - 24px);padding:9px 12px;border-radius:10px;background:var(--card);color:var(--fg);border:1px solid var(--acc);box-shadow:0 6px 24px rgba(0,0,0,.35);font-size:13px}
@@ -249,7 +251,7 @@ body.rpc-on header h1{padding-right:130px}
 <body>
 <header>
   <div id="rpcSw" aria-label="RPC 模式"></div>
-  <div class="hrow">
+  <div class="hrow htop">
     <div>
       <h1><span>TP</span> 链上业绩看板 · BSC</h1>
       <div class="dsw" role="tablist" aria-label="合约版本" style="display:inline-flex;gap:0;margin:4px 0;border:1px solid var(--line,#888);border-radius:8px;overflow:hidden">
