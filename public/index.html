@@ -1330,13 +1330,13 @@ function renderSnapAll(){
     ['已领 TP',f(T('tpOut'),4),''],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   document.getElementById('snapAllCoTitle').textContent=`公司求购 · ${rangeTxt}`;
-  const fin=set?(()=>{ const now=endTs; const op=(DB.buyOrders||[]).filter(o=>set.has(o.address)).map(o=>orderOpenAt(o,now)); return {net:TC('madeU')-TC('xU'), fill:TC('fillU'), open:op.reduce((s,x)=>s+x.u,0)}; })():null;
+  const fin=set?(()=>{ const now=endTs; const op=(DB.buyOrders||[]).filter(o=>set.has(o.address)&&o.createdAt<now).map(o=>orderOpenAt(o,now)); return {net:TC('madeU')-TC('xU'), fill:TC('fillU'), open:op.reduce((s,x)=>s+x.u,0)}; })():null;
   document.getElementById('snapAllCoCards').innerHTML=[
     ...(fin?[['公司净挂单（财务对账）',f(fin.net)+' U',`= 挂单 ${f(TC('madeU'))} − 已撤销 ${f(TC('xU'))}<br>= 已成交 ${f(fin.fill)} + 未成交 ${f(fin.open)}${Math.abs(fin.net-fin.fill-fin.open)>0.01?` <span class="err">差 ${f(fin.net-fin.fill-fin.open)}</span>`:''}`]]:[]),
     ['公司挂求购',cc||f(TC('madeU'))+' U',cc?(ready?'没有备注为「公司」的一级':'加载中'):`${f(TC('madeN'),0)} 笔 · ${f(TC('madeTp'),4)} TP<br>已撤销 ${f(TC('xU'))} U · ${f(TC('xTp'),4)} TP · ${f(TC('xN'),0)} 笔 · 净挂单 ${f(TC('madeU')-TC('xU'))} U<br>`+coSplit(CS,'made')],
     ['公司求购成交',cc||f(TC('fillU'))+' U',cc?'':`买入 ${f(TC('fillTp'),4)} TP · ${f(TC('fillN'),0)} 笔<br>`+coSplit(CS,'fill')],
     ['公司到账 TP',cc||f(TC('tpIn'),4),cc?'':coSplit(CS,'tp')],
-    ...(set?(()=>{ const now=endTs; const op=cs=>{ const l=(DB.buyOrders||[]).filter(o=>(!cs||o.cs===cs)&&set.has(o.address)).map(o=>orderOpenAt(o,now)); return {openTp:l.reduce((s,x)=>s+x.tp,0), openU:l.reduce((s,x)=>s+x.u,0)}; };
+    ...(set?(()=>{ const now=endTs; const op=cs=>{ const l=(DB.buyOrders||[]).filter(o=>(!cs||o.cs===cs)&&set.has(o.address)&&o.createdAt<now).map(o=>orderOpenAt(o,now)); return {openTp:l.reduce((s,x)=>s+x.tp,0), openU:l.reduce((s,x)=>s+x.u,0)}; };
       const a=op(''); return [[`公司未成交（${SNAP_TODAY?'现在':SNAPIDX[SNAPIDX.length-1].date+' 24:00'}）`,f(a.openU)+' U',`${f(a.openTp,4)} TP 还挂着没人卖<br>`+coSplit(op,'open')]]; })():[]),
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   const cv=(r,k,dec)=>r.c?f(r.c[k],dec):'…';
