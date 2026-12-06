@@ -1266,7 +1266,7 @@ function renderBuySummary(){
   const head='<th>挂单</th><th>已撤销</th><th>净挂单</th><th>已成交</th><th>未成交</th>';
   const names={co:'公司',user:'用户（非公司）',all:'全部'};
   const rows=[];
-  for(const k of ['co','user','all']) for(const [cs,lab] of [['new','新合约'],['old','旧合约'],['sum',k==='all'?'合计':'小计']]){
+  for(const k of ['user','co','all']) for(const [cs,lab] of [['new','新合约'],['old','旧合约'],['sum',k==='all'?'合计':'小计']]){
     const tag=cs==='sum'?'th':'td';
     rows.push(`<tr><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${cells(D[k][cs])}${cells(C[k][cs])}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
   }
