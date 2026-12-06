@@ -1438,7 +1438,7 @@ function renderFinBal(set){
   if(!FIN_BAL){ loadFinBal(); t.innerHTML='<tr><td class="mut">加载中…</td></tr>'; return null; }
   if(FIN_BAL.missing||!FIN_BAL.byAddress){ h.textContent='链上余额'; t.innerHTML='<tr><td class="mut">暂无数据（每天北京 01:00 后查询一次）</td></tr>'; return null; }
   const keys=FIN_BAL.tokens||['usdt','tp','tpOld'], ix=k=>keys.indexOf(k);
-  const list=[...set].filter(a=>FIN_BAL.byAddress[a]).map(a=>({address:a,v:FIN_BAL.byAddress[a]}));
+  const list=[...set].filter(a=>(FIN_BAL.byAddress[a]||[]).some(x=>x>=0.01)).map(a=>({address:a,v:FIN_BAL.byAddress[a]}));
   const tot=[0,0,0]; for(const x of list) keys.forEach((k,i)=>tot[i]+=x.v[i]||0);
   const g=(v,k)=>v[ix(k)]||0;
   h.textContent=`链上余额 · 公司账号 · ${TBJ(FIN_BAL.time)} 查询（区块 ${FIN_BAL.block}）`;
