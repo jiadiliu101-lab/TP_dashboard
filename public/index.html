@@ -1271,7 +1271,7 @@ function renderBuySummary(){
   for(const k of ['user','co','all']) for(const [cs,lab] of [['new','新合约'],['old','旧合约'],['sum',k==='all'?'合计':'小计']]){
     if(cs==='new') rows.push(hdr);
     const tag=cs==='sum'?'th':'td';
-    rows.push(`<tr><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${cells(D[k][cs])}${cells(C[k][cs])}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
+    rows.push(`<tr${cs==='sum'?` style="background:rgba(240,185,11,${k==='all'?'.22':'.12'})"`:''}><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${cells(D[k][cs])}${cells(C[k][cs])}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
   }
   tb.innerHTML=rows.join('');
 }
