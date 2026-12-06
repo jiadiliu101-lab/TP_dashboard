@@ -1521,7 +1521,7 @@ function renderFinance(){
   cards.innerHTML=[
     ['入金合计（认购 + 购买股东）',f(dep(S))+' U',`认购 ${f(S.sub)} U（${f(S.subN,0)} 笔） · 购买股东 ${f(S.node)} U（股东 ${f(S.nodeN,0)} 个）<br>`+nl(x=>`${f(dep(x))} U（认购 ${f(x.sub)} · 股东 ${f(x.node)}）`)],
     ['求购净挂单（挂单 − 撤单退回）',f(net(S))+' U',`挂单 ${f(S.buy.oU)} U（${f(S.buy.oN,0)} 笔） · 撤单退回 ${f(S.buy.xU)} U（${f(S.buy.xN,0)} 笔）<br>已成交 ${f(S.buy.fU)} U，买到 ${f(S.buy.fTp,4)} TP · 未成交（还挂着）${f(S.buy.pU)} U<br>`+nl(x=>`净挂单 ${f(net(x))} U · 已成交 ${f(x.buy.fU)} · 未成交 ${f(x.buy.pU)}`)],
-    ['已领 U（不含撤单退回）',f(back)+' U',`直推奖励 ${f(S.BIND)} · 推荐奖励领取 ${f(S.SUB)} · 求购市场卖 TP ${f(S.BUY)}${S.OTHER>0.0001?` · 其他 ${f(S.OTHER)}`:''}<br>`+nl(x=>`${f(wdU(x))} U`)],
+    ['已领 U（不含撤单退回）',f(back)+' U',nl(x=>`${f(wdU(x))} U`)],
     ['撤单退回 U（不算已领）',f(S.REFUND)+' U',`撤销求购单时合约退回的 USDT<br>`+nl(x=>`${f(x.REFUND)} U`)],
     ['已领 TP',f(tpU(S),4),`认购领取 ${f(S.tpSUB,4)} · 赠送领取 ${f(S.tpBIND,4)} · 求购市场买到 ${f(S.tpBUY,4)}<br>`+nl(x=>`${f(tpU(x),4)}`)],
     ...(bal?[['链上余额（钱包）',f(bal.usdt)+' USDT',`TP（新合约）${f(bal.tp,4)}${bal.tpOld>0.0001?` · TP（旧合约）${f(bal.tpOld,4)}`:''}<br>${bal.n} 个地址有余额 · ${TBJ(bal.time)} 查询`]]:[]),
