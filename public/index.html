@@ -20,7 +20,7 @@
 (function(){
   try{
     var q=new URLSearchParams(location.search).get('ds'),ds=(q==='new'||q==='old'||q==='all')?q:null;
-    if(!ds){ var v=localStorage.getItem('tpDS'); ds=(v==='new'||v==='all')?v:'old'; }
+    if(!ds) ds='all'; // 进网站默认「全部」（用户 2026-12-07 要求）
     var b=ds==='new'?'v2/':ds==='all'?'all/':'';
     window.__pre={core:fetch(b+'data-core.json').catch(function(){return null}),
       notes:fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}).catch(function(){return null}),
@@ -521,7 +521,7 @@ function applyTelegram(){
 
 // ---- Contract-set switch: old (root paths, unchanged) vs new (/v2/*). Each view loads ONLY its own dataset; never summed. ----
 // 'all' (/all/*) = 旧合约 + 新合约真实新增 merged by merge-all.mjs (migration imports counted once).
-const DS=(()=>{const q=new URLSearchParams(location.search).get('ds');if(q==='new'||q==='old'||q==='all')return q;try{const v=localStorage.getItem('tpDS');return v==='new'||v==='all'?v:'old'}catch(e){return 'old'}})();
+const DS=(()=>{const q=new URLSearchParams(location.search).get('ds');if(q==='new'||q==='old'||q==='all')return q;return 'all'})();
 const BASE=DS==='new'?'v2/':DS==='all'?'all/':'';
 window.DS=DS;window.BASE=BASE;
 // Frozen snapshots: root /snapshots/* now carries the 全部数据 copy (read by the Telegram bot); the 旧合约 view reads its own copy at /old/snapshots/*.
@@ -1086,18 +1086,25 @@ async function editNote(addr){
 
 function fillSnapDates(){
   const sel=document.getElementById('snapDate');
-  sel.innerHTML=(DS==='all'&&SNAPIDX.length?`<option value="__ALL__">总览　${SNAPIDX[0].date} 至 现在</option>`:'')+
+  const tdy=new Date(Date.now()+8*3600e3).toISOString().slice(0,10), hasT=DS==='all'&&!SNAPIDX.some(d=>d.date===tdy);
+  sel.innerHTML=(DS==='all'&&SNAPIDX.length?`<option value="__ALL__">总览　${SNAPIDX[0].date} 至 ${SNAPIDX[SNAPIDX.length-1].date}</option>`:'')+
+    (hasT?`<option value="__TODAY__">${tdy}　今日（未定格，实时）</option>`:'')+
     (SNAPIDX.slice().reverse().map(d=>`<option value="${d.date}">${d.date}　当日业绩 ${f(d.totalUsdt)} U　注册 ${d.binds}</option>`).join('')||'<option>暂无已定格日期</option>');
   // Default: the previous Beijing day (the one frozen at the last Beijing 00:00), so a 12:00 screenshot needs no clicks.
   const prevBj=new Date(Date.now()+8*3600e3-86400e3).toISOString().slice(0,10);
   if(SNAPIDX.some(d=>d.date===prevBj)) sel.value=prevBj;
 }
-let SNAP_OV=false;
+let SNAP_OV=false, SNAP_TODAY=false;
+// 总览 = 第一个定格日 00:00 至 最后一个定格日 24:00（不含今日）；今日单独一项（实时、未定格）
+const snapLastEnd=()=>SNAPIDX.length?Math.floor(Date.parse(SNAPIDX[SNAPIDX.length-1].date+'T00:00:00+08:00')/1000)+86400:0;
+const snapTodayDate=()=>(typeof DB!=='undefined'&&DB&&DB.todayBeijing&&DB.todayBeijing.date)||new Date(Date.now()+8*3600e3).toISOString().slice(0,10);
+const snapLive=()=>SNAP_OV||SNAP_TODAY;
 // 定格数据子标签（全部页）：业绩 / 求购挂单；旧/新合约页只有业绩
 let SNAP_TAB='perf';
-function setSnapTab(t){ SNAP_TAB=t; applySnapVis(); if(SNAP_OV){ renderSnapAll(); renderSnapOvL1(); renderBuySummary(); renderCoLedger(); } }
+function setSnapTab(t){ SNAP_TAB=t; applySnapVis(); if(snapLive()) renderSnapLive(); }
+function renderSnapLive(){ renderSnapAll(); renderSnapOvL1(); renderBuySummary(); renderCoLedger(); if(SNAP_TODAY){ const cc=document.getElementById('snapCoCards'); if(cc) cc.innerHTML=companyBuyCards(snapTodayDate()); } }
 function applySnapVis(){
-  const all=DS==='all', perf=!all||SNAP_TAB!=='buy', day=!SNAP_OV;
+  const all=DS==='all', perf=!all||SNAP_TAB!=='buy', day=!snapLive();
   const show=(id,on)=>{ const el=document.getElementById(id); if(el) el.style.display=on?'':'none'; };
   show('snapTabs', all);
   const bp=document.getElementById('snapTabPerf'), bb=document.getElementById('snapTabBuy');
@@ -1106,28 +1113,34 @@ function applySnapVis(){
   document.querySelectorAll('.snapDayOnly').forEach(el=>el.style.display=day&&perf?'':'none');
   if(!(day&&perf)) show('snapL2Box', false); else if(all) show('snapL2Box', true);
   show('snapAllBox', all&&!day&&perf); show('snapOvL1Box', all&&!day&&perf);
-  show('snapBuySumBox', all&&!perf&&(!!SNAP||SNAP_OV));
-  show('snapCoCards', all&&day&&!perf); show('snapAllCoBox', all&&!day&&!perf); show('snapCoLedgerBox', all&&!perf&&(!!SNAP||SNAP_OV));
+  show('snapBuySumBox', all&&!perf&&(!!SNAP||snapLive()));
+  show('snapCoCards', all&&(day||SNAP_TODAY)&&!perf); show('snapAllCoBox', all&&SNAP_OV&&!perf); show('snapCoLedgerBox', all&&!perf&&(!!SNAP||snapLive()));
 }
 function snapShowDay(day){ applySnapVis(); }
 // 总览里的一级地址业绩：开始（第一个定格日 00:00）至现在，口径同「团队流水 · 全部一级」
 function renderSnapOvL1(){
-  const box=document.getElementById('snapOvL1'); if(!box||!SNAP_OV||!SNAPIDX.length) return;
+  const box=document.getElementById('snapOvL1'); if(!box||!snapLive()||!SNAPIDX.length) return;
   if(!Array.isArray(DB.tx)||!DB.children){ box.innerHTML='<div class="mut">加载中…</div>'; Promise.all([loadRows(),loadTx()]).then(()=>renderSnapOvL1()).catch(()=>{}); return; }
-  const s0=SNAPIDX[0].date, from=Math.floor(Date.parse(s0+'T00:00:00+08:00')/1000);
-  document.getElementById('snapOvL1Title').textContent=`一级地址业绩 · ${s0} 至 现在`;
   const keep=typeof TEAM!=='undefined'?TEAM:undefined;
-  renderTeamL1(box, s0, '现在', from, Infinity);
+  if(SNAP_TODAY){
+    const d=snapTodayDate(), from=Math.floor(Date.parse(d+'T00:00:00+08:00')/1000);
+    document.getElementById('snapOvL1Title').textContent=`一级地址业绩 · ${d}（今日，未定格）`;
+    renderTeamL1(box, d+' 00:00', '现在', from, Infinity);
+  } else {
+    const s0=SNAPIDX[0].date, last=SNAPIDX[SNAPIDX.length-1].date, from=Math.floor(Date.parse(s0+'T00:00:00+08:00')/1000);
+    document.getElementById('snapOvL1Title').textContent=`一级地址业绩 · ${s0} 至 ${last}`;
+    renderTeamL1(box, s0, last+' 24:00', from, snapLastEnd());
+  }
   if(keep!==undefined) TEAM=keep;
 }
 async function loadSnap(){
   const date=document.getElementById('snapDate').value; if(!date) return;
-  if(date==='__ALL__'){
-    SNAP_OV=true; snapShowDay(false);
+  if(date==='__ALL__'||date==='__TODAY__'){
+    SNAP_OV=date==='__ALL__'; SNAP_TODAY=date==='__TODAY__'; applySnapVis();
     document.getElementById('snapCsvBtn').disabled=true; document.getElementById('snapXlsxBtn').disabled=true;
-    renderSnapAll(); renderSnapOvL1(); renderBuySummary(); renderCoLedger(); return;
+    renderSnapLive(); return;
   }
-  SNAP_OV=false; snapShowDay(true);
+  SNAP_OV=false; SNAP_TODAY=false; applySnapVis();
   let snap=null;
   try{snap=await fetchJson(SNAPBASE+'snapshots/'+date+'.core.json')}catch(e){
     try{snap=await fetchJson(SNAPBASE+'snapshots/'+date+'.json')}catch(e2){tpBar('定格数据 '+date+' 加载失败','重试',()=>{tpBar();loadSnap();},'snap',true);return;}
@@ -1147,7 +1160,7 @@ async function loadSnap(){
   }
 }
 function renderSnap(){
-  if(SNAP_OV){ snapShowDay(false); renderSnapAll(); renderSnapOvL1(); renderBuySummary(); renderCoLedger(); return; }
+  if(snapLive()){ applySnapVis(); renderSnapLive(); return; }
   if(!SNAP){document.getElementById('snapCards').innerHTML='<div class="mut">暂无定格数据。每个北京时间自然日结束后自动生成。</div>';return;}
   const d=SNAP.day,c=SNAP.cumulative;
   const cells=[
@@ -1252,15 +1265,17 @@ function buySummaryRange(from, to, isCo){
 }
 function renderBuySummary(){
   const tb=document.getElementById('snapBuySum'); if(!tb) return;
-  if(DS!=='all'||(!SNAP&&!SNAP_OV)) return;
+  if(DS!=='all'||(!SNAP&&!snapLive())) return;
   if(!Array.isArray(DB.tx)||!DB.children){ tb.innerHTML='<tr><td class="mut">加载中…</td></tr>'; Promise.all([loadRows(),loadTx()]).then(()=>renderBuySummary()).catch(()=>{}); return; }
   enrichBuyOrders();
   const co=companySet(), isCo=a=>co.has(String(a||'').toLowerCase());
-  const ov=SNAP_OV;
-  const date=ov?((DB.todayBeijing&&DB.todayBeijing.date)||new Date(Date.now()+8*3600e3).toISOString().slice(0,10)):SNAP.date;
-  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=ov?Infinity:from+86400;
-  const D=buySummaryRange(from,to,isCo), C=buySummaryRange(0,to,isCo);
-  document.getElementById('snapBuySumTitle').textContent=ov?`求购挂单汇总 · 今日 ${date}（未定格）/ 累计至现在`:`求购挂单汇总 · ${date} 当日 / 截至 ${date} 24:00 累计`;
+  const ov=SNAP_OV, td=SNAP_TODAY;
+  const date=td?snapTodayDate():ov?SNAPIDX[SNAPIDX.length-1].date:SNAP.date;
+  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=td?Infinity:from+86400;
+  // 总览：只有一组「累计（第一个定格日 至 最后一个定格日 24:00）」
+  const D=ov?null:buySummaryRange(from,to,isCo), C=buySummaryRange(0,to,isCo);
+  const last=SNAPIDX.length?SNAPIDX[SNAPIDX.length-1].date:date;
+  document.getElementById('snapBuySumTitle').textContent=ov?`求购挂单汇总 · 累计 ${SNAPIDX[0].date} 至 ${last}`:td?`求购挂单汇总 · 今日 ${date}（未定格）/ 截至现在累计`:`求购挂单汇总 · ${date} 当日 / 截至 ${date} 24:00 累计`;
   const cell=(u,tp,n)=>`<td>${f(u)}<div class="mut">${f(tp,4)} TP${n==null?'':` · ${f(n,0)} 笔`}</div></td>`;
   // 未成交是某一时刻的数（今日/当日末 = 累计末），只放在累计那一组，避免两边重复
   const cells=(b,withOpen)=>cell(b.oU,b.oTp,b.oN)+cell(b.xU,b.xTp,b.xN)+cell(b.oU-b.xU,b.oTp-b.xTp,null)+cell(b.fU,b.fTp,b.fN)+(withOpen?cell(b.pU,b.pTp,b.pN):'');
@@ -1268,11 +1283,13 @@ function renderBuySummary(){
   const names={co:'公司',user:'用户（非公司）',all:'全部'};
   const rows=[];
   // 表头在「用户」「公司」「全部」三组上面各放一次，方便单独截图
-  const hdr=`<tr><th rowspan="2"></th><th rowspan="2">合约</th><th colspan="4">${ov?'今日（未定格）':'当日'}</th><th colspan="5">${ov?'累计至现在':'截至当日 24:00 累计'}</th></tr><tr>${head}${head}<th>${ov?'未成交（现在）':'未成交（当日 24:00）'}</th></tr>`;
+  const openLab=td?'未成交（现在）':`未成交（${ov?last:date} 24:00）`;
+  const hdr=ov?`<tr><th rowspan="2"></th><th rowspan="2">合约</th><th colspan="5">累计 ${SNAPIDX[0].date} 至 ${last}</th></tr><tr>${head}<th>${openLab}</th></tr>`
+    :`<tr><th rowspan="2"></th><th rowspan="2">合约</th><th colspan="4">${td?'今日（未定格）':'当日'}</th><th colspan="5">${td?'截至现在累计':'截至当日 24:00 累计'}</th></tr><tr>${head}${head}<th>${openLab}</th></tr>`;
   for(const k of ['user','co','all']) for(const [cs,lab] of [['new','新合约'],['old','旧合约'],['sum',k==='all'?'合计':'小计']]){
     if(cs==='new') rows.push(hdr);
     const tag=cs==='sum'?'th':'td';
-    rows.push(`<tr${cs==='sum'?` style="background:rgba(240,185,11,${k==='all'?'.22':'.12'})"`:''}><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${cells(D[k][cs],false)}${cells(C[k][cs],true)}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
+    rows.push(`<tr${cs==='sum'?` style="background:rgba(240,185,11,${k==='all'?'.22':'.12'})"`:''}><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${D?cells(D[k][cs],false):''}${cells(C[k][cs],true)}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
   }
   tb.innerHTML=rows.join('');
 }
@@ -1287,11 +1304,14 @@ function coSplit(g, kind){
 // 所有定格日总览（全部页）：上面是全部定格日合计，下面每天一行（最新在上）
 function renderSnapAll(){
   const box=document.getElementById('snapAllBox'); if(!box) return;
-  if(DS!=='all'||!SNAPIDX.length||!SNAP_OV){ box.style.display='none'; return; }
-  const tb=DB.todayBeijing;
-  const today=tb&&tb.date&&!SNAPIDX.some(d=>d.date===tb.date)?{date:tb.date, live:true, totalUsdt:tb.totalUsdt, subUsdt:tb.subUsdt, nodeUsdt:tb.nodeUsdt, binds:tb.binds, usdtOut:tb.usdtOut, tpOut:tb.tpOut, cumRegistered:null}:null;
-  const days=[...(today?[today]:[]), ...SNAPIDX.slice().reverse()];
-  document.getElementById('snapAllTitle').textContent=`总览 · ${SNAPIDX[0].date} 至 现在`+(today&&tb.asOf?`（今日截至北京 ${TBJ(tb.asOf).slice(11,16)}，未定格）`:'');
+  if(DS!=='all'||!SNAPIDX.length||!snapLive()){ box.style.display='none'; return; }
+  const tb=DB.todayBeijing||{};
+  const today={date:snapTodayDate(), live:true, totalUsdt:tb.totalUsdt, subUsdt:tb.subUsdt, nodeUsdt:tb.nodeUsdt, binds:tb.binds, usdtOut:tb.usdtOut, tpOut:tb.tpOut, cumRegistered:null};
+  // 总览只含已定格日；「今日」单独一项
+  const days=SNAP_TODAY?[today]:SNAPIDX.slice().reverse();
+  const endTs=SNAP_TODAY?Math.floor(Date.now()/1000)+1:snapLastEnd();
+  const rangeTxt=SNAP_TODAY?`${today.date}（今日，未定格${tb.asOf?`，截至北京 ${TBJ(tb.asOf).slice(11,16)}`:''}）`:`${SNAPIDX[0].date} 至 ${SNAPIDX[SNAPIDX.length-1].date}`;
+  document.getElementById('snapAllTitle').textContent=(SNAP_TODAY?'今日 · ':'总览 · ')+rangeTxt;
   const ready=Array.isArray(DB.tx)&&DB.children;
   if(!ready) Promise.all([loadRows(),loadTx()]).then(()=>renderSnapAll()).catch(()=>{});
   const roots=ready?companyRoots():[]; const set=ready&&roots.length?companySet():null;
@@ -1302,22 +1322,22 @@ function renderSnapAll(){
   const first=days[days.length-1].date, last=days[0].date;
   const cc=set?null:(ready?'—':'…');
   document.getElementById('snapAllCards').innerHTML=[
-    ['定格天数',f(days.length,0),`${first} 至 ${last}（北京时间）`],
+    [SNAP_TODAY?'日期':'定格天数',SNAP_TODAY?today.date:f(days.length,0),SNAP_TODAY?'今日，未定格':`${first} 至 ${last}（北京时间）`],
     ['总业绩 USDT',f(T('totalUsdt')),`认购 ${f(T('subUsdt'))} + 购买股东 ${f(T('nodeUsdt'))}`],
     ['购买股东',f(T('nodeUsdt')),`股东 ${f(T('nodeUsdt')/1000,0)} 个`],
     ['新增注册',f(T('binds'),0),''],
     ['已领 U',f(T('usdtOut')),''],
     ['已领 TP',f(T('tpOut'),4),''],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-  document.getElementById('snapAllCoTitle').textContent=`公司求购 · ${SNAPIDX[0].date} 至 现在`;
-  const fin=set?(()=>{ const now=Math.floor(Date.now()/1000)+1; const op=(DB.buyOrders||[]).filter(o=>set.has(o.address)).map(o=>orderOpenAt(o,now)); return {net:TC('madeU')-TC('xU'), fill:TC('fillU'), open:op.reduce((s,x)=>s+x.u,0)}; })():null;
+  document.getElementById('snapAllCoTitle').textContent=`公司求购 · ${rangeTxt}`;
+  const fin=set?(()=>{ const now=endTs; const op=(DB.buyOrders||[]).filter(o=>set.has(o.address)).map(o=>orderOpenAt(o,now)); return {net:TC('madeU')-TC('xU'), fill:TC('fillU'), open:op.reduce((s,x)=>s+x.u,0)}; })():null;
   document.getElementById('snapAllCoCards').innerHTML=[
     ...(fin?[['公司净挂单（财务对账）',f(fin.net)+' U',`= 挂单 ${f(TC('madeU'))} − 已撤销 ${f(TC('xU'))}<br>= 已成交 ${f(fin.fill)} + 未成交 ${f(fin.open)}${Math.abs(fin.net-fin.fill-fin.open)>0.01?` <span class="err">差 ${f(fin.net-fin.fill-fin.open)}</span>`:''}`]]:[]),
     ['公司挂求购',cc||f(TC('madeU'))+' U',cc?(ready?'没有备注为「公司」的一级':'加载中'):`${f(TC('madeN'),0)} 笔 · ${f(TC('madeTp'),4)} TP<br>已撤销 ${f(TC('xU'))} U · ${f(TC('xTp'),4)} TP · ${f(TC('xN'),0)} 笔 · 净挂单 ${f(TC('madeU')-TC('xU'))} U<br>`+coSplit(CS,'made')],
     ['公司求购成交',cc||f(TC('fillU'))+' U',cc?'':`买入 ${f(TC('fillTp'),4)} TP · ${f(TC('fillN'),0)} 笔<br>`+coSplit(CS,'fill')],
     ['公司到账 TP',cc||f(TC('tpIn'),4),cc?'':coSplit(CS,'tp')],
-    ...(set?(()=>{ const now=Math.floor(Date.now()/1000)+1; const op=cs=>{ const l=(DB.buyOrders||[]).filter(o=>(!cs||o.cs===cs)&&set.has(o.address)).map(o=>orderOpenAt(o,now)); return {openTp:l.reduce((s,x)=>s+x.tp,0), openU:l.reduce((s,x)=>s+x.u,0)}; };
-      const a=op(''); return [['公司未成交（现在）',f(a.openU)+' U',`${f(a.openTp,4)} TP 还挂着没人卖<br>`+coSplit(op,'open')]]; })():[]),
+    ...(set?(()=>{ const now=endTs; const op=cs=>{ const l=(DB.buyOrders||[]).filter(o=>(!cs||o.cs===cs)&&set.has(o.address)).map(o=>orderOpenAt(o,now)); return {openTp:l.reduce((s,x)=>s+x.tp,0), openU:l.reduce((s,x)=>s+x.u,0)}; };
+      const a=op(''); return [[`公司未成交（${SNAP_TODAY?'现在':SNAPIDX[SNAPIDX.length-1].date+' 24:00'}）`,f(a.openU)+' U',`${f(a.openTp,4)} TP 还挂着没人卖<br>`+coSplit(op,'open')]]; })():[]),
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
   const cv=(r,k,dec)=>r.c?f(r.c[k],dec):'…';
   const dcell=r=>`<td>${r.d.live?`${r.d.date}（今日，未定格）`:`<a href="#" onclick="document.getElementById('snapDate').value='${r.d.date}';loadSnap();return false">${r.d.date}</a>`}</td>`;
@@ -1335,16 +1355,17 @@ function renderSnapAll(){
 // 归属：地址本身是一级就算自己，否则算推荐关系上最近的一级；公司伞下卖给公司的算「公司内部」，找不到一级的算「未归属一级」。
 function renderCoLedger(){
   const box=document.getElementById('snapCoLedgerBox'); if(!box) return;
-  if(DS!=='all'||(!SNAP&&!SNAP_OV)){ box.style.display='none'; return; }
+  if(DS!=='all'||(!SNAP&&!snapLive())){ box.style.display='none'; return; }
   const tb=document.getElementById('snapCoLedger');
   if(!Array.isArray(DB.tx)||!DB.children){ tb.innerHTML='<div class="mut">加载中…</div>'; Promise.all([loadRows(),loadTx()]).then(()=>renderCoLedger()).catch(()=>{}); return; }
   const roots=companyRoots(); if(!roots.length){ tb.innerHTML='<div class="mut">没有备注为「公司」的一级地址</div>'; return; }
   enrichBuyOrders();
   const co=companySet();
-  const ov=SNAP_OV;
-  const date=ov?((DB.todayBeijing&&DB.todayBeijing.date)||new Date(Date.now()+8*3600e3).toISOString().slice(0,10)):SNAP.date;
-  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=ov?Infinity:from+86400;
-  document.getElementById('snapCoLedgerTitle').textContent=ov?`求购总账（按一级）· 今日 ${date}（未定格）/ 累计至现在`:`求购总账（按一级）· ${date} 当日 / 截至 ${date} 累计`;
+  const ov=SNAP_OV, td=SNAP_TODAY;
+  const last=SNAPIDX.length?SNAPIDX[SNAPIDX.length-1].date:'';
+  const date=td?snapTodayDate():ov?last:SNAP.date;
+  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=td?Infinity:from+86400;
+  document.getElementById('snapCoLedgerTitle').textContent=ov?`求购总账（按一级）· 累计 ${SNAPIDX[0].date} 至 ${last}`:td?`求购总账（按一级）· 今日 ${date}（未定格）/ 截至现在累计`:`求购总账（按一级）· ${date} 当日 / 截至 ${date} 累计`;
   const cache=new Map();
   const keyOf=a=>{ a=String(a||'').toLowerCase(); if(co.has(a)) return '__CO__'; if(cache.has(a)) return cache.get(a);
     const r=firstLevelRegionOf(a, noteOfH, referrerOfLive); const k=r?(co.has(r.address)?'__CO__':r.address):'__NONE__'; cache.set(a,k); return k; };
@@ -1374,26 +1395,27 @@ function renderCoLedger(){
   const S=p=>{ const o={...Z}; for(const r of all) for(const k in Z) o[k]+=r[p][k]; return o; };
   const tot={d:S('d'),c:S('c')};
   const sub='<th>挂单笔数</th><th>挂单 TP</th><th>挂单 U</th><th>已撤销 TP</th><th>已撤销 U</th><th>已成交 TP</th><th>已成交 U</th><th>未成交 TP</th><th>未成交 U</th><th>卖给公司 TP</th><th>卖给公司收到 U</th>';
-  return `<tr><th rowspan="2">一级</th><th colspan="11">${ov?'今日（未定格）':'当日'}</th><th colspan="11">${ov?'累计至现在':'累计'}</th></tr><tr>${sub}${sub}</tr>`+
-    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${g('d',r)}${g('c',r)}</tr>`).join(''):'<tr><td colspan="23" class="mut">没有求购记录</td></tr>')+
-    `<tr><th>合计</th>${g('d',tot).replace(/td>/g,'th>')}${g('c',tot).replace(/td>/g,'th>')}</tr>`;
+  const gd=(r)=>ov?'':g('d',r);
+  return `<tr><th rowspan="2">一级</th>${ov?'':`<th colspan="11">${td?'今日（未定格）':'当日'}</th>`}<th colspan="11">${ov?`累计 ${SNAPIDX[0].date} 至 ${last}`:td?'截至现在累计':'累计'}</th></tr><tr>${ov?'':sub}${sub}</tr>`+
+    (all.length?all.map(r=>`<tr><td>${nm(r)}</td>${gd(r)}${g('c',r)}</tr>`).join(''):`<tr><td colspan="${ov?12:23}" class="mut">没有求购记录</td></tr>`)+
+    `<tr><th>合计</th>${gd(tot).replace(/td>/g,'th>')}${g('c',tot).replace(/td>/g,'th>')}</tr>`;
   };
   tb.innerHTML=[['新合约','new'],['旧合约','old'],['新旧合计','']].map(([n,cs])=>`<h3 style="margin:10px 0 4px">${n}</h3><div class="tw"><table>${one(cs)}</table></div>`).join('');
 }
 function companyBuyCards(date){
   const roots=companyRoots();
   if(!roots.length) return `<div class="card"><div class="mut">公司求购</div><div class="v">—</div><div class="s">没有备注为「公司」的一级地址</div></div>`;
-  if(!Array.isArray(DB.tx)||!DB.children){ Promise.all([loadRows(),loadTx()]).then(()=>{ if(SNAP&&SNAP.date===date) renderSnap(); }).catch(()=>{}); return `<div class="card"><div class="mut">公司求购</div><div class="v">…</div><div class="s">加载中</div></div>`; }
+  if(!Array.isArray(DB.tx)||!DB.children){ Promise.all([loadRows(),loadTx()]).then(()=>{ if((SNAP&&SNAP.date===date)||SNAP_TODAY) renderSnap(); }).catch(()=>{}); return `<div class="card"><div class="mut">公司求购</div><div class="v">…</div><div class="s">加载中</div></div>`; }
   const set=companySet(); const c=companyBuyDay(date, set);
   const names=roots.map(a=>sh(a)).join('、');
   const dayEnd=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000)+86400;
   const cu=buySummaryRange(0, dayEnd, a=>set.has(String(a||'').toLowerCase())).co.sum;
   return [
-    [`公司净挂单（截至 ${date} 24:00，财务对账）`,f(cu.oU-cu.xU)+' U',`= 挂单 ${f(cu.oU)} − 已撤销 ${f(cu.xU)}<br>= 已成交 ${f(cu.fU)} + 未成交 ${f(cu.pU)}`],
-    ['公司挂求购（当日）',f(c.madeU)+' U',`${c.madeN} 笔 · ${f(c.madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址<br>已撤销 ${f(c.xU)} U · ${f(c.xTp,4)} TP · ${c.xN} 笔 · 净挂单 ${f(c.madeU-c.xU)} U<br>`+coSplit(k=>c[k],'made')],
-    ['公司求购成交（当日）',f(c.fillU)+' U',`买入 ${f(c.fillTp,4)} TP · ${c.fillN} 笔<br>`+coSplit(k=>c[k],'fill')],
-    ['公司到账 TP（当日）',f(c.tpIn,4),coSplit(k=>c[k],'tp')],
-    [`公司未成交（截至 ${date} 24:00）`,f(c.openU)+' U',`${f(c.openTp,4)} TP 还挂着没人卖<br>`+coSplit(k=>c[k],'open')],
+    [`公司净挂单（截至${SNAP_TODAY?'现在':` ${date} 24:00`}，财务对账）`,f(cu.oU-cu.xU)+' U',`= 挂单 ${f(cu.oU)} − 已撤销 ${f(cu.xU)}<br>= 已成交 ${f(cu.fU)} + 未成交 ${f(cu.pU)}`],
+    [SNAP_TODAY?'公司挂求购（今日）':'公司挂求购（当日）',f(c.madeU)+' U',`${c.madeN} 笔 · ${f(c.madeTp,4)} TP · 公司 ${names} 及伞下 ${set.size} 个地址<br>已撤销 ${f(c.xU)} U · ${f(c.xTp,4)} TP · ${c.xN} 笔 · 净挂单 ${f(c.madeU-c.xU)} U<br>`+coSplit(k=>c[k],'made')],
+    [SNAP_TODAY?'公司求购成交（今日）':'公司求购成交（当日）',f(c.fillU)+' U',`买入 ${f(c.fillTp,4)} TP · ${c.fillN} 笔<br>`+coSplit(k=>c[k],'fill')],
+    [SNAP_TODAY?'公司到账 TP（今日）':'公司到账 TP（当日）',f(c.tpIn,4),coSplit(k=>c[k],'tp')],
+    [`公司未成交（截至${SNAP_TODAY?'现在':` ${date} 24:00`}）`,f(c.openU)+' U',`${f(c.openTp,4)} TP 还挂着没人卖<br>`+coSplit(k=>c[k],'open')],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
 }
 function renderSnapTx(){
@@ -2563,7 +2585,7 @@ async function renderSnapL2(refilterOnly){
   const box=document.getElementById('snapL2Box'); if(!box) return;
   // 二级面板是独立模块，只在「全部」视图提供；旧/新合约页保持原样。
   if(typeof DS!=='undefined' && DS!=='all'){ box.style.display='none'; return; }
-  box.style.display=(SNAP_OV||SNAP_TAB==='buy')?'none':'';
+  box.style.display=(snapLive()||SNAP_TAB==='buy')?'none':'';
   const tbl=document.getElementById('l2t'), note=document.getElementById('l2Note');
   if(!SNAP||!window.L2Frozen){ tbl.innerHTML=''; note.textContent=''; return; }
   if(refilterOnly===true && L2RES && L2RES.date===SNAP.date){ drawSnapL2(); return; }
