@@ -1436,9 +1436,9 @@ let FIN_BAL=null, finBalP=null, finBalBusy=false;
 function loadFinBal(){ if(!finBalP) finBalP=apiFetch('/api/balances',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(j=>{FIN_BAL=j&&j.byAddress?j:{missing:true}; if(view==='fin') renderFinance();}).catch(()=>{FIN_BAL={missing:true}; if(view==='fin') renderFinance();}); return finBalP; }
 const FIN_TOK={usdt:'0x55d398326f99059fF775485246999027B3197955',tp:'0x85302FEdc4a4DA4acD2b006425fbbF4CD1b53449',tpOld:'0x4ce320F72EEb64949aA6D94BF5c677cE652D5E00'};
 const FIN_POOL=[['https://bsc-rpc.publicnode.com',80],['https://bsc-mainnet.public.blastapi.io',80],['https://bsc.rpc.blxrbdn.com',80],['https://bsc-dataseed.bnbchain.org',15],['https://1rpc.io/bnb',15]];
-async function finRpcBatch(reqs){
+async function finRpcBatch(reqs, start=0){
   let last;
-  for(const [u,mb] of FIN_POOL){
+  for(let q=0;q<FIN_POOL.length;q++){ const [u,mb]=FIN_POOL[(start+q)%FIN_POOL.length];
     try{
       const out=[];
       for(let i=0;i<reqs.length;i+=mb){
@@ -1463,14 +1463,15 @@ async function finBalRefresh(full){
   finBalBusy=true; const keys=['usdt','tp','tpOld'];
   try{
     const [bn]=await finRpcBatch([{jsonrpc:'2.0',id:0,method:'eth_blockNumber',params:[]}]);
-    const block=bn.result, by={}, per=80;
-    for(let i=0;i<list.length;i+=per){
-      msg.textContent=`查询中 ${Math.min(i+per,list.length)}/${list.length}`;
-      const part=list.slice(i,i+per), reqs=[];
+    const block=bn.result, by={}, per=26, parts=[];
+    for(let i=0;i<list.length;i+=per) parts.push(list.slice(i,i+per));
+    let next=0, done=0;
+    const worker=async(w)=>{ while(next<parts.length){ const part=parts[next++], reqs=[];
       part.forEach((a,k)=>keys.forEach((t,j)=>reqs.push({jsonrpc:'2.0',id:k*3+j+1,method:'eth_call',params:[{to:FIN_TOK[t],data:'0x70a08231'+a.slice(2).padStart(64,'0')},block]})));
-      const res=await finRpcBatch(reqs), m=new Map(res.map(x=>[x.id,x.result]));
+      const res=await finRpcBatch(reqs, w), m=new Map(res.map(x=>[x.id,x.result]));
       part.forEach((a,k)=>{ by[a]=keys.map((t,j)=>{ const h=m.get(k*3+j+1)||'0x0'; return Number(BigInt(h==='0x'?'0x0':h.slice(0,66))/10n**12n)/1e6; }); });
-    }
+      done+=part.length; msg.textContent=`查询中 ${done}/${list.length}`; } };
+    await Promise.all([0,1,2].map(worker));
     const time=Math.floor(Date.now()/1000), blockN=parseInt(block,16);
     const merged=full?{}:{...prev}; for(const [a,v] of Object.entries(by)){ if(v.some(x=>x>0)) merged[a]=v; else delete merged[a]; }
     FIN_BAL={tokens:keys,time,block:blockN,full:full?time:(FIN_BAL&&FIN_BAL.full)||null,byAddress:merged};
