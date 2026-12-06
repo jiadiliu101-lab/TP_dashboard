@@ -161,6 +161,7 @@ install_bundle() {
   cp -a "$src/raw_logs.json" "$src/block_times.json" "$src/state.json" data/
   copy_pages_state "$src" data
   copy_optional_json "$src/pending_live.json" data/pending_live.json
+  copy_optional_json "$src/balances.json" data/balances.json
   copy_optional_json "$src/refresh_meta.json" data/refresh_meta.json
   if [ -d "$src/pending_start" ]; then
     rm -rf data/pending_start
@@ -258,6 +259,7 @@ PY
   cp -a "$src/state.json" "$src/raw_logs.json" "$src/block_times.json" index-state/
   copy_pages_state "$src" index-state
   copy_optional_json "$src/pending_live.json" index-state/pending_live.json
+  copy_optional_json "$src/balances.json" index-state/balances.json
   copy_optional_json "$src/refresh_meta.json" index-state/refresh_meta.json
   if [ -d "$src/pending_start" ]; then
     copy_valid_json_tree "$src/pending_start" index-state/pending_start
@@ -295,6 +297,7 @@ cmd_stage() {
   cp -a data/raw_logs.json data/block_times.json data/state.json index-state/
   copy_pages_state data index-state
   copy_optional_json data/pending_live.json index-state/pending_live.json
+  copy_optional_json data/balances.json index-state/balances.json
   copy_optional_json data/refresh_meta.json index-state/refresh_meta.json
   copy_valid_json_tree data/pending_start index-state/pending_start
   copy_valid_json_tree data/snapshots index-state/snapshots

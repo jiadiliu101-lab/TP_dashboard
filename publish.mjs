@@ -16,6 +16,7 @@ import {writeSnapshotRegions} from './regions.mjs';
 import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrella.mjs';
 import {writePendingSidecars} from './lib/pending-sidecar.mjs';
 import {correctPendingDeltas} from './lib/correct-pending-deltas.mjs';
+import {refreshBalances} from './lib/balances.mjs'; // 链上余额（财务页），北京每天查一次，只走免费节点
 import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 import {copyPublicAssets} from './lib/public-assets.mjs';
@@ -397,6 +398,7 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
     if (src.length) console.log('pending deltas (source snaps)', src.map(r => `${r.date}:${r.before?.pendingUsdtDelta}->${r.after?.pendingUsdtDelta}`).join(', '));
   } catch (e) { console.error('WARN source pending delta correction failed:', e?.message || e); }
   buildSite(db, snapInfo);
+  const bal = await refreshBalances({siteDir: 'site'});
   const prev = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE)) : {};
   const v2cut = v2Summary()?.dataCutBlock ?? null;
   const snapDates = (snapInfo.index||[]).map(d=>d.date);
@@ -418,7 +420,7 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   });
   logRpcStats('old');
   const decision = deployNeeded({force, oldAdded, v2Added, prev, snapDates, figures});
-  const changed = decision.needed;
+  const changed = decision.needed || bal.queried;
   console.log(`refresh meta oldAdded=${oldAdded} v2Added=${v2Added} old pending=${db.summary.pendingReason}/${db.summary.pendingQueried} v2 pending=${v2Meta?.pendingReason}/${v2Meta?.pendingQueried} deploy=${decision.reason}`);
   let deploy = null;
   let deployErr = null;
