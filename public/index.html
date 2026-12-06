@@ -1533,7 +1533,7 @@ function renderFinance(){
   const days=[...(SNAPIDX.some(d=>d.date===tdy)?[]:[tdy]), ...SNAPIDX.map(d=>d.date).reverse()];
   const rows=days.map(d=>{ const from=Math.floor(Date.parse(d+'T00:00:00+08:00')/1000); return {d, live:d===tdy&&!SNAPIDX.some(x=>x.date===tdy), x:finRange(set, from, from+86400).sum}; });
   const td=v=>`<td>${v}</td>`;
-  const line=r=>{ const x=r.x; return `<tr><td>${r.d}${r.live?'（今日，未定格）':''}</td>${td(f(x.sub))}${td(f(x.node)+`<div class="mut">${f(x.nodeN,0)} 个</div>`)}${td(f(dep(x)))}${td(f(x.buy.oU))}${td(f(x.buy.xU))}${td(f(net(x)))}${td(f(x.buy.fU)+`<div class="mut">${f(x.buy.fTp,4)} TP</div>`)}${td(f(wdU(x))+`<div class="mut">直推 ${f(x.BIND)} · 推荐 ${f(x.SUB)} · 卖TP ${f(x.BUY)}</div>`)}${td(f(x.REFUND))}${td(f(tpU(x),4))}</tr>`; };
+  const line=r=>{ const x=r.x; return `<tr><td>${r.d}${r.live?'（今日，未定格）':''}</td>${td(f(x.sub))}${td(f(x.node)+`<div class="mut">${f(x.nodeN,0)} 个</div>`)}${td(f(dep(x)))}${td(f(x.buy.oU))}${td(f(x.buy.xU))}${td(f(net(x)))}${td(f(x.buy.fU)+`<div class="mut">${f(x.buy.fTp,4)} TP</div>`)}${td(f(wdU(x)))}${td(f(x.REFUND))}${td(f(tpU(x),4))}</tr>`; };
   const tot=rows.reduce((a,r)=>{ for(const k of ['sub','node','nodeN','BIND','SUB','BUY','OTHER','REFUND','tpSUB','tpBIND','tpBUY','tpOTHER']) a[k]=(a[k]||0)+r.x[k]; for(const k of ['oU','xU','fU','fTp']) a.buy[k]=(a.buy[k]||0)+r.x.buy[k]; return a; },{buy:{}});
   daily.innerHTML='<tr><th>日期</th><th>认购 U</th><th>购买股东 U</th><th>入金合计 U</th><th>求购挂单 U</th><th>撤单退回 U</th><th>求购净挂单 U</th><th>求购已成交 U</th><th>已领 U（不含退回）</th><th>撤单退回 U</th><th>已领 TP</th></tr>'+
     rows.map(line).join('')+line({d:'合计',x:tot}).replace('<tr><td>合计</td>','<tr style="background:rgba(240,185,11,.18)"><th>合计</th>');
