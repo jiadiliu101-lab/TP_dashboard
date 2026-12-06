@@ -326,7 +326,7 @@ body.rpc-on header h1{padding-right:130px}
 <div id="view-fin" class="view">
   <section class="box"><h2 id="finTitle">财务对账 · 公司账号</h2><div id="finCards" class="cards"></div></section>
   <section class="box" style="margin-top:18px"><h2>每日明细</h2><div class="tw"><table id="finDaily"></table></div></section>
-  <section class="box" style="margin-top:18px"><h2 id="finBalTitle">链上余额</h2><div class="tw"><table id="finBal"></table></div></section>
+  <section class="box" style="margin-top:18px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 id="finBalTitle" style="margin:0;flex:1">链上余额</h2><button class="btn" id="finBalBtn" onclick="finBalRefresh(false)">刷新余额</button><button class="btn" id="finBalAll" onclick="finBalRefresh(true)">全部重查</button><span id="finBalMsg" class="mut"></span></div><div class="tw"><table id="finBal"></table></div></section>
 </div>
 <div id="view-settle" class="view">
   <section class="box">
@@ -1431,17 +1431,68 @@ function finRange(set, from, to){
   for(const cs of ['new','old','sum']) R[cs].buy=bs[cs];
   return R;
 }
-let FIN_BAL=null, finBalP=null;
-function loadFinBal(){ if(!finBalP) finBalP=fetchJson(BASE+'balances.json').then(j=>{FIN_BAL=j; if(view==='fin') renderFinance();}).catch(()=>{FIN_BAL={missing:true}; if(view==='fin') renderFinance();}); return finBalP; }
+// 链上余额：只在点按钮时用免费节点在浏览器里查；结果存 /api/balances，平时显示上一次的结果
+let FIN_BAL=null, finBalP=null, finBalBusy=false;
+function loadFinBal(){ if(!finBalP) finBalP=apiFetch('/api/balances',{cache:'no-store'}).then(r=>r.ok?r.json():{}).then(j=>{FIN_BAL=j&&j.byAddress?j:{missing:true}; if(view==='fin') renderFinance();}).catch(()=>{FIN_BAL={missing:true}; if(view==='fin') renderFinance();}); return finBalP; }
+const FIN_TOK={usdt:'0x55d398326f99059fF775485246999027B3197955',tp:'0x85302FEdc4a4DA4acD2b006425fbbF4CD1b53449',tpOld:'0x4ce320F72EEb64949aA6D94BF5c677cE652D5E00'};
+const FIN_POOL=[['https://bsc-rpc.publicnode.com',80],['https://bsc-mainnet.public.blastapi.io',80],['https://bsc.rpc.blxrbdn.com',80],['https://bsc-dataseed.bnbchain.org',15],['https://1rpc.io/bnb',15]];
+async function finRpcBatch(reqs){
+  let last;
+  for(const [u,mb] of FIN_POOL){
+    try{
+      const out=[];
+      for(let i=0;i<reqs.length;i+=mb){
+        const part=reqs.slice(i,i+mb), ac=new AbortController(), tm=setTimeout(()=>ac.abort(),20000);
+        const r=await fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(part),signal:ac.signal}).finally(()=>clearTimeout(tm));
+        if(!r.ok) throw new Error('http'+r.status);
+        const j=await r.json();
+        if(!Array.isArray(j)||j.length!==part.length||j.some(x=>x.error||x.result==null)) throw new Error('bad');
+        out.push(...j);
+      }
+      return out;
+    }catch(e){ last=e; }
+  }
+  throw last||new Error('全部免费节点失败');
+}
+async function finBalRefresh(full){
+  if(finBalBusy) return;
+  const set=companySet(), msg=document.getElementById('finBalMsg');
+  const prev=(FIN_BAL&&FIN_BAL.byAddress)||{};
+  const list=full?[...set]:[...set].filter(a=>(prev[a]||[]).some(x=>x>=0.01));
+  if(!list.length){ msg.textContent='没有有余额的地址，请点「全部重查」'; return; }
+  finBalBusy=true; const keys=['usdt','tp','tpOld'];
+  try{
+    const [bn]=await finRpcBatch([{jsonrpc:'2.0',id:0,method:'eth_blockNumber',params:[]}]);
+    const block=bn.result, by={}, per=80;
+    for(let i=0;i<list.length;i+=per){
+      msg.textContent=`查询中 ${Math.min(i+per,list.length)}/${list.length}`;
+      const part=list.slice(i,i+per), reqs=[];
+      part.forEach((a,k)=>keys.forEach((t,j)=>reqs.push({jsonrpc:'2.0',id:k*3+j+1,method:'eth_call',params:[{to:FIN_TOK[t],data:'0x70a08231'+a.slice(2).padStart(64,'0')},block]})));
+      const res=await finRpcBatch(reqs), m=new Map(res.map(x=>[x.id,x.result]));
+      part.forEach((a,k)=>{ by[a]=keys.map((t,j)=>{ const h=m.get(k*3+j+1)||'0x0'; return Number(BigInt(h==='0x'?'0x0':h.slice(0,66))/10n**12n)/1e6; }); });
+    }
+    const time=Math.floor(Date.now()/1000), blockN=parseInt(block,16);
+    const merged=full?{}:{...prev}; for(const [a,v] of Object.entries(by)){ if(v.some(x=>x>0)) merged[a]=v; else delete merged[a]; }
+    FIN_BAL={tokens:keys,time,block:blockN,full:full?time:(FIN_BAL&&FIN_BAL.full)||null,byAddress:merged};
+    renderFinance();
+    msg.textContent='保存中…';
+    const tok=getToken();
+    if(!tok){ msg.textContent=`已查 ${list.length} 个地址，未保存（没有编辑密码）`; return; }
+    const r=await fetch('/api/balances',{method:'POST',credentials:'same-origin',headers:{'content-type':'application/json','X-Edit-Token':tok},body:JSON.stringify({full,time,block:blockN,byAddress:by})});
+    if(r.status===401) sessionStorage.removeItem('tp_notes_token');
+    msg.textContent=r.ok?`已查 ${list.length} 个地址，已保存`:`已查 ${list.length} 个地址，未保存（${r.status===403?'测试站只读':r.status===401?'编辑密码不对':'HTTP '+r.status}）`;
+  }catch(e){ msg.textContent='查询失败：'+(e&&e.message||e)+'（保留上一次结果）'; }
+  finally{ finBalBusy=false; }
+}
 function renderFinBal(set){
   const t=document.getElementById('finBal'), h=document.getElementById('finBalTitle'); if(!t) return null;
   if(!FIN_BAL){ loadFinBal(); t.innerHTML='<tr><td class="mut">加载中…</td></tr>'; return null; }
-  if(FIN_BAL.missing||!FIN_BAL.byAddress){ h.textContent='链上余额'; t.innerHTML='<tr><td class="mut">暂无数据（每天北京 01:00 后查询一次）</td></tr>'; return null; }
+  if(FIN_BAL.missing||!FIN_BAL.byAddress){ h.textContent='链上余额'; t.innerHTML='<tr><td class="mut">暂无数据</td></tr>'; return null; }
   const keys=FIN_BAL.tokens||['usdt','tp','tpOld'], ix=k=>keys.indexOf(k);
   const list=[...set].filter(a=>(FIN_BAL.byAddress[a]||[]).some(x=>x>=0.01)).map(a=>({address:a,v:FIN_BAL.byAddress[a]}));
   const tot=[0,0,0]; for(const x of list) keys.forEach((k,i)=>tot[i]+=x.v[i]||0);
   const g=(v,k)=>v[ix(k)]||0;
-  h.textContent=`链上余额 · 公司账号 · ${TBJ(FIN_BAL.time)} 查询（区块 ${FIN_BAL.block}）`;
+  h.textContent=`链上余额 · 公司账号 · ${TBJ(FIN_BAL.time)} 查询（区块 ${FIN_BAL.block}）${FIN_BAL.full&&FIN_BAL.full!==FIN_BAL.time?` · 全部重查 ${TBJ(FIN_BAL.full)}`:''}`;
   const rowsSorted=sortAddressTree(list, referrerMap());
   t.innerHTML='<tr><th>地址</th><th>备注</th><th>USDT</th><th>TP（新合约）</th><th>TP（旧合约）</th></tr>'+
     `<tr style="background:rgba(240,185,11,.18)"><th>合计（${list.length} 个地址有余额）</th><th></th><th>${f(tot[ix('usdt')])}</th><th>${f(tot[ix('tp')],4)}</th><th>${f(tot[ix('tpOld')],4)}</th></tr>`+
