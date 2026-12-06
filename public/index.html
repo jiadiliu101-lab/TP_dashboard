@@ -1262,16 +1262,17 @@ function renderBuySummary(){
   const D=buySummaryRange(from,to,isCo), C=buySummaryRange(0,to,isCo);
   document.getElementById('snapBuySumTitle').textContent=ov?`求购挂单汇总 · 今日 ${date}（未定格）/ 累计至现在`:`求购挂单汇总 · ${date} 当日 / 截至 ${date} 24:00 累计`;
   const cell=(u,tp,n)=>`<td>${f(u)}<div class="mut">${f(tp,4)} TP${n==null?'':` · ${f(n,0)} 笔`}</div></td>`;
-  const cells=b=>cell(b.oU,b.oTp,b.oN)+cell(b.xU,b.xTp,b.xN)+cell(b.oU-b.xU,b.oTp-b.xTp,null)+cell(b.fU,b.fTp,b.fN)+cell(b.pU,b.pTp,b.pN);
-  const head='<th>挂单</th><th>已撤销</th><th>净挂单</th><th>已成交</th><th>未成交</th>';
+  // 未成交是某一时刻的数（今日/当日末 = 累计末），只放在累计那一组，避免两边重复
+  const cells=(b,withOpen)=>cell(b.oU,b.oTp,b.oN)+cell(b.xU,b.xTp,b.xN)+cell(b.oU-b.xU,b.oTp-b.xTp,null)+cell(b.fU,b.fTp,b.fN)+(withOpen?cell(b.pU,b.pTp,b.pN):'');
+  const head='<th>挂单</th><th>已撤销</th><th>净挂单</th><th>已成交</th>';
   const names={co:'公司',user:'用户（非公司）',all:'全部'};
   const rows=[];
   // 表头在「用户」「公司」「全部」三组上面各放一次，方便单独截图
-  const hdr=`<tr><th rowspan="2"></th><th rowspan="2">合约</th><th colspan="5">${ov?'今日（未定格）':'当日'}</th><th colspan="5">${ov?'累计至现在':'截至当日累计'}</th></tr><tr>${head}${head}</tr>`;
+  const hdr=`<tr><th rowspan="2"></th><th rowspan="2">合约</th><th colspan="4">${ov?'今日（未定格）':'当日'}</th><th colspan="5">${ov?'累计至现在':'截至当日 24:00 累计'}</th></tr><tr>${head}${head}<th>${ov?'未成交（现在）':'未成交（当日 24:00）'}</th></tr>`;
   for(const k of ['user','co','all']) for(const [cs,lab] of [['new','新合约'],['old','旧合约'],['sum',k==='all'?'合计':'小计']]){
     if(cs==='new') rows.push(hdr);
     const tag=cs==='sum'?'th':'td';
-    rows.push(`<tr${cs==='sum'?` style="background:rgba(240,185,11,${k==='all'?'.22':'.12'})"`:''}><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${cells(D[k][cs])}${cells(C[k][cs])}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
+    rows.push(`<tr${cs==='sum'?` style="background:rgba(240,185,11,${k==='all'?'.22':'.12'})"`:''}><${tag}>${cs==='new'?names[k]:''}</${tag}><${tag}>${lab}</${tag}>${cells(D[k][cs],false)}${cells(C[k][cs],true)}</tr>`.replace(/<td>/g,cs==='sum'?'<th>':'<td>').replace(/<\/td>/g,cs==='sum'?'</th>':'</td>'));
   }
   tb.innerHTML=rows.join('');
 }
