@@ -12,6 +12,7 @@ import {attachRegions, regionAoa, segmentAoa, regionsForSnapshot, loadRegionConf
 import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrella.mjs';
 import {buildDaySnapshot, beijingDayStart, fmtBJ} from './snapshots.mjs';
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
+import {buildMealData} from './lib/meal-data.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OLD_DB = path.join(DIR, 'data/db.json');
@@ -403,6 +404,8 @@ export function buildAllView({oldDbPath = OLD_DB, v2Dir = V2_SITE, outDir = OUT,
       const R = db.regions;
       fs.writeFileSync(path.join(tmp, 'regions.json'), JSON.stringify({generatedAt: R.generatedAt, todayLabel: R.todayLabel, root: R.root, rootLive: R.rootLive, rootRow: R.rootRow, segments: R.segments, listed: R.listed, listedPeriod: R.listedPeriod, outside: R.outside, outsideSum: R.outsideSum, outsidePeriod: R.outsidePeriod, checksum: R.checksum, periodChecksum: R.periodChecksum, integrity: R.integrity, rows: R.rows}));
     }
+    // 餐补客服机器人数据（全部视图专用）
+    fs.writeFileSync(path.join(tmp, 'meal.json'), JSON.stringify(buildMealData(db.rows, db.tx, {root: (db.regions && db.regions.root) || '0x91af615af7eb28370b1e419cce75ab55f1094437', generatedAt: db.generatedAt, cut: {old: db.summary && db.summary.oldCut, new: db.summary && db.summary.newCut}})));
     writeExports(db, path.join(tmp, 'exports'));
     const snaps = writeSnapshots(db, v2Real, path.join(tmp, 'snapshots'));
     writeSnapshotSidecarsInDir(path.join(tmp, 'snapshots'));
