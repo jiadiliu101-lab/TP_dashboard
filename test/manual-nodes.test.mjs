@@ -13,3 +13,9 @@ test('manual nodes: only listed, only after start, at most count', () => {
   assert.equal(m('0x' + 'c'.repeat(40), MANUAL_FROM + 10), null);
   assert.deepEqual(m.unmatched(), [{address: B, left: 1}]);
 });
+
+test('manual nodes: list file found from any cwd', async () => {
+  const {loadManualNodes} = await import('../lib/manual-nodes.mjs');
+  const cwd = process.cwd(); process.chdir('v2');
+  try { assert.ok(loadManualNodes().length >= 1); } finally { process.chdir(cwd); }
+});
