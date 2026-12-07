@@ -1932,13 +1932,24 @@ function settleDayRows(rec){
 }
 const SETTLE_REGION_ORDER=['tp','moore','company'];
 const SETTLE_REGION_CN={tp:'TP团队',moore:'Moore团队',company:'公司账号'};
-function settleNameCell(r){
+// 后台录入股东（资金直付基金会，tx.manual）：结算行标「后台录入 N 个 · 20%」
+function settleManualTag(r, range, nosettle){
+  if(!range||!Array.isArray(DB.tx)) return '';
+  const from=Date.parse(range.from+'T00:00:00+08:00')/1000, to=Date.parse(range.to+'T00:00:00+08:00')/1000+86400;
+  const man=DB.tx.filter(t=>t.manual&&t.type==='node'&&t.time>=from&&t.time<to); if(!man.length) return '';
+  const mem=new Set(teamMembers(String(r.address).toLowerCase(),false).map(x=>x.address));
+  let n=0,u=0; for(const t of man) if(mem.has(t.address)){ n++; u+=Number(t.amount)||0; }
+  if(!n) return '';
+  const rate=Number(r.rate)||20;
+  return `<span class="tag-nosettle">后台录入 ${n} 个${nosettle?'':` · ${rate}% ${stM(u*rate/100)}`}</span>`;
+}
+function settleNameCell(r, range, nosettle){
   const lv=(r.treeDepth||0)+1;
   const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
   const raw=noteOf(r.address)||r.note||'';
   const ci=chainInfo(r.address, raw);
   const warn=ci&&ci.level>=2?` <span class="note-warn">${esc(ci.warning||'未并入一级')}</span>`:'';
-  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, raw))}${tag}${warn}</td>`;
+  return `<td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, raw))}${tag}${settleManualTag(r, range, nosettle)}${warn}</td>`;
 }
 function settleGroups(rows){
   return SETTLE_REGION_ORDER.map(id=>{
@@ -2020,13 +2031,13 @@ function settleCard(title, sub, rows, tot, range){
           const id='st'+(++SETTLE_SEQ);
           const lv=(r.treeDepth||0)+1;
           const tag=r.region==='company'?'<span class="tag-nosettle">不结算</span>':'';
-          body+=`<tr class="${g.nosettle?'nosettle':''} st-l1"><td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, noteOf(r.address)||r.note||''))}${tag} <span class="st-open" role="button" tabindex="0" aria-expanded="false" onclick="settleToggle('${id}',this)"><span class="st-caret">▸</span> 账单 ${r.children.length+1} 项</span></td><td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
+          body+=`<tr class="${g.nosettle?'nosettle':''} st-l1"><td class="nm"><span class="tree-lv">L${lv}</span>${esc(noteShown(r.address, noteOf(r.address)||r.note||''))}${tag}${settleManualTag(r, range, g.nosettle)} <span class="st-open" role="button" tabindex="0" aria-expanded="false" onclick="settleToggle('${id}',this)"><span class="st-caret">▸</span> 账单 ${r.children.length+1} 项</span></td><td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
           const bill=(name,x,cls)=>`<tr class="st-bill ${cls||''}" data-st-parent="${id}" style="display:none"><td class="nm">${name}</td><td class="num">${stM(x.indep)}</td><td class="num">${g.nosettle?'—':stM(x.pay)}</td></tr>`;
           body+=bill('本人及未备注伞下', r.own);
           for(const c of r.children) body+=bill(`${esc(noteShown(c.address, noteOf(c.address)||c.note||''))} <span class="mut">${esc(String(c.address).slice(0,6)+'…'+String(c.address).slice(-4))}</span>`, c);
           continue;
         }
-        body+=`<tr class="${g.nosettle?'nosettle':''}">${settleNameCell(r)}<td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
+        body+=`<tr class="${g.nosettle?'nosettle':''}">${settleNameCell(r, range, g.nosettle)}<td class="num">${stM(r.indep)}</td><td class="num">${pay}</td></tr>`;
       }
       body+=`<tr class="subtot${g.nosettle?' nosettle':''}"><td>${esc(g.name)}小计</td><td class="num">${stM(g.tot.indep)}</td><td class="num">${g.nosettle?'—':stM(g.tot.pay)}</td></tr>`;
     }

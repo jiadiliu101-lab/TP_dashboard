@@ -5,6 +5,7 @@ import {refreshPendingLive} from '../lib/pending-refresh.mjs';
 import {FOUNDATION} from './config.mjs';
 import {buildBuyOrders} from './buy-orders.mjs';
 import {bindInflowByTx, nodePaidAmount} from '../lib/paid-amount.mjs';
+import {loadManualNodes, manualMatcher, NODE_PRICE} from '../lib/manual-nodes.mjs';
 const T='0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const ORDER_CREATED='0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469';
 // Verified BuyOrder ABI: status changes are emitted by Traded and OrderCancelled.
@@ -26,6 +27,7 @@ const bindInByTx=bindInflowByTx(raw,C);
 // V2: admin migration re-emitted BOUND in batches (05:00-05:03 UTC+7, last batch block 136499089). Batch txs (>=2 BOUND) or <=136499089 = migrated.
 const boundPerTx={};for(const l of raw)if(nm[l.address]==='BIND'&&l.topics[0]===EV.BOUND)boundPerTx[l.transactionHash]=(boundPerTx[l.transactionHash]||0)+1;
 const MIGRATION_LAST_BIND_BLOCK=136499089;
+const manualMatch=manualMatcher(loadManualNodes());const MANUAL={nodes:0,usdt:0};
 const eventSubIdx=new Set();const MIG={binds:0,subs:0,subUsdt:0,subsSilent:0,nodes:0,nodeUsdt:0,seedBlock:seed?.block??null};
 for(const l of raw){
   const ts=bt[l.blockNumber],base={block:l.blockNumber,time:ts,tx:l.transactionHash,logIndex:l.logIndex};
@@ -54,7 +56,9 @@ for(const l of raw){
   else if(c==='SUB'&&t0===EV.EXTRA){refRewards.push({time:ts,block:l.blockNumber,tx:l.transactionHash,logIndex:l.logIndex,referrer:A(l.topics[1]),user:null,level:0,kind:'extra',amount:U(W(l)[0]),migrated:!inflowTx.has(l.transactionHash)});}
   else if(c==='SUB'&&t0===EV.QUALIFIED){u(A(l.topics[1])).qualified=true;}
   else if(c==='BIND'&&t0===EV.NODE_A){const user=A(l.topics[1]);const ev=U(W(l)[0]);
-    if(!inflowTx.has(l.transactionHash)){u(user).migratedNodeUsdt+=ev;MIG.nodes++;MIG.nodeUsdt+=ev;tx.push({...base,type:'node_migrated',typeCn:'迁移导入1000U节点(非新入金)',address:user,amount:ev,token:'USDT'});continue;}
+    if(!inflowTx.has(l.transactionHash)){const mm=manualMatch(user,ts);
+      if(mm){const xu=u(user);xu.nodeUsdt+=NODE_PRICE;xu.nodeCount++;MANUAL.nodes++;MANUAL.usdt+=NODE_PRICE;tx.push({...base,type:'node',typeCn:'后台录入股东(资金直付基金会)',manual:true,address:user,amount:NODE_PRICE,token:'USDT',eventValue:ev});continue;}
+      u(user).migratedNodeUsdt+=ev;MIG.nodes++;MIG.nodeUsdt+=ev;tx.push({...base,type:'node_migrated',typeCn:'迁移导入1000U节点(非新入金)',address:user,amount:ev,token:'USDT'});continue;}
     const amt=nodePaidAmount(ev,bindInByTx[l.transactionHash]);const xu=u(user);xu.nodeUsdt+=amt;xu.nodeCount++;tx.push({...base,type:'node',typeCn:'绑定合约入金(1000U)',address:user,amount:amt,token:'USDT',...(amt!==ev?{eventValue:ev}:{}) });}
   else if(t0===T&&(c==='TP'||c==='USDT')){
     const from=A(l.topics[1]),to=A(l.topics[2]),amt=U(BigInt(l.data));const fc=nm[from],tc=nm[to];
@@ -127,7 +131,7 @@ const daily={},hourly={};for(const t of tx){for(const [m,k] of [[daily,day(t.tim
 // Reconstruct order status from contract lifecycle events. Never infer an outcome from age.
 const {buyOrders,buyOrderStats}=buildBuyOrders(tx);
 const sum=(f,k)=>tx.filter(f).reduce((s,t)=>s+t[k],0);
-const summary={contractSet:'new',contractSetCn:'新合约',migration:{...MIG,subUsdt:+MIG.subUsdt.toFixed(6)},dataCutBlock:st.last,dataCutTime:st.lastTime,startBlock:136498500,buyOrderStats,
+const summary={contractSet:'new',contractSetCn:'新合约',migration:{...MIG,subUsdt:+MIG.subUsdt.toFixed(6)},manualNodes:{...MANUAL,unmatched:manualMatch.unmatched()},dataCutBlock:st.last,dataCutTime:st.lastTime,startBlock:136498500,buyOrderStats,
   subUsdt:sum(t=>t.type==='subscribe','amount'),subCount:tx.filter(t=>t.type==='subscribe').length,subscribers:rows.filter(r=>r.personalSubUsdt>0).length,
   nodeUsdt:sum(t=>t.type==='node','amount'),nodeCount:tx.filter(t=>t.type==='node').length,
   registered:tx.filter(t=>t.type==='bind').length,addresses:rows.length,
