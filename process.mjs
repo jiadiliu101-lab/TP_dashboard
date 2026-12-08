@@ -20,6 +20,8 @@ const tx=[];const refRewards=[];const users={};const ref={};const bindIdx={};
 const u=a=>users[a]??={address:a,referrer:null,bindTime:null,subUsdt:0,subCount:0,nodeUsdt:0,nodeCount:0,refRewardAccrued:0,usdtWithdrawn:0,tpReceived:0,tpWithdrawn:0,qualified:false};
 // BIND NODE_A word0 may be 1000/1.01 (990.099); use the USDT actually paid into BIND in that tx.
 const bindInByTx=bindInflowByTx(raw,C);
+// 撤销求购单退回的 USDT 不算提现 / 已领 U（用户 2026-12-08）：同一笔交易里有 OrderCancelled 的 usdt_out 记为 usdt_refund
+const CANCEL_TX=new Set(raw.filter(l=>nm[l.address]==='BUY'&&l.topics[0]===ORDER_CANCELLED).map(l=>l.transactionHash));
 for(const l of raw){
   const ts=bt[l.blockNumber],base={block:l.blockNumber,time:ts,tx:l.transactionHash,logIndex:l.logIndex};
   const c=nm[l.address],t0=l.topics[0];
@@ -38,6 +40,7 @@ for(const l of raw){
     if(['SUB','BIND','WD','STAKE','BUY'].includes(fc)&&!nm[to]){
       if(to===FOUNDATION){tx.push({...base,type:'foundation',typeCn:'转入基金会',address:to,from:fc,amount:amt,token:c});continue;}
       if(c==='TP'){const x=u(to);x.tpReceived+=amt;if(fc==='WD')x.tpWithdrawn+=amt;tx.push({...base,type:'tp_out',typeCn:fc==='SUB'?'TP到账(认购领取)':fc==='BIND'?'TP到账(赠送领取)':'TP到账('+fc+')',address:to,from:fc,amount:amt,token:'TP'});}
+      else if(fc==='BUY'&&CANCEL_TX.has(l.transactionHash)){u(to).usdtRefund=(u(to).usdtRefund||0)+amt;tx.push({...base,type:'usdt_refund',typeCn:'求购撤单退回(不算提现)',address:to,from:fc,amount:amt,token:'USDT'});}
       else{const x=u(to);x.usdtWithdrawn+=amt;tx.push({...base,type:'usdt_out',typeCn:fc==='SUB'?'USDT提现(推荐奖励领取)':fc==='BIND'?'USDT直推奖励(绑定合约)':'USDT提现('+fc+')',address:to,from:fc,amount:amt,token:'USDT'});}
     }
   }

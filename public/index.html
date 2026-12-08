@@ -1425,7 +1425,7 @@ function finRange(set, from, to){
     const b=R[t.cs==='old'?'old':'new'], v=Number(t.amount)||0;
     if(t.type==='subscribe'){ b.sub+=v; b.subN++; }
     else if(t.type==='node'){ b.node+=v; b.nodeN++; }
-    else if(t.type==='usdt_out'){ b[wdCat(t)]+=v; }
+    else if(t.type==='usdt_out'||t.type==='usdt_refund'){ b[wdCat(t)]+=v; }
     else if(t.type==='tp_out'){ b['tp'+wdCat(t)]+=v; }
   }
   R.sum=Z(); for(const k in R.sum) R.sum[k]=R.new[k]+R.old[k];
@@ -2269,7 +2269,7 @@ function isCancelTx(h){
 }
 function wdCat(t){
   const f0=String(t.from||'');
-  if(t.type==='usdt_out'&&isCancelTx(t.tx)) return 'REFUND';
+  if(t.type==='usdt_refund'||(t.type==='usdt_out'&&isCancelTx(t.tx))) return 'REFUND';
   if(f0==='BIND'||f0==='SUB'||f0==='BUY') return f0;
   const c=String(t.typeCn||'');
   if(c.includes('直推奖励')) return 'BIND';
@@ -2283,9 +2283,11 @@ function wdIndex(from,to,type='usdt_out'){
   if(WD_CACHE.has(key)) return WD_CACHE.get(key);
   const m=new Map();
   for(const t of DB.tx||[]){
-    if(t.type!==type||t.time<from||t.time>=to) continue;
+    // 撤单退回（2026-12-08 起数据里单列为 usdt_refund，不算已领 U）只进 REFUND，不计笔数
+    const isRef=type==='usdt_out'&&t.type==='usdt_refund';
+    if((t.type!==type&&!isRef)||t.time<from||t.time>=to) continue;
     const o=m.get(t.address)||{BIND:0,SUB:0,BUY:0,OTHER:0,REFUND:0,n:0};
-    o[wdCat(t)]+=Number(t.amount)||0; o.n++; m.set(t.address,o);
+    o[wdCat(t)]+=Number(t.amount)||0; if(!isRef) o.n++; m.set(t.address,o);
   }
   if(WD_CACHE.size>12) WD_CACHE.clear();
   WD_CACHE.set(key,m); return m;
@@ -2304,8 +2306,8 @@ function wdLine(x){
   if(x.REFUND>0.0001) out+=`<br>另有撤单退回 ${f(x.REFUND)}（不计入已领）`;
   return out;
 }
-// 已领 U 大数字扣掉撤单退回（流水数据里含撤单退回）
-const wdNet=(total,w)=>w&&w.REFUND?(Number(total)||0)-w.REFUND:total;
+// 已领 U 大数字：数据里已经不含撤单退回（usdt_refund 单列），原样显示
+const wdNet=(total)=>total;
 // 已领 TP 分三类：认购领取（认购返还的 TP）、赠送领取（赠送 TP 释放后领取）、求购市场（在求购市场买到的 TP）。
 const tpSum=(addrs, from=0, to=Infinity)=>wdSum(addrs, from, to, 'tp_out');
 function tpLine(x){
@@ -2359,8 +2361,8 @@ async function rewardLookup(){
   if(!r){ out.innerHTML='未找到该地址。'; return; }
   const hx=txByHash();
   const who=x=>`${AL(x)} ${noteHtml(x)}`;
-  const mine=DB.tx.filter(t=>t.address===a&&(t.type==='usdt_out'||t.type==='tp_out')).sort((x,y)=>y.time-x.time);
-  const U=k=>mine.filter(t=>t.type==='usdt_out'&&wdCat(t)===k), T=k=>mine.filter(t=>t.type==='tp_out'&&wdCat(t)===k);
+  const mine=DB.tx.filter(t=>t.address===a&&(t.type==='usdt_out'||t.type==='usdt_refund'||t.type==='tp_out')).sort((x,y)=>y.time-x.time);
+  const U=k=>mine.filter(t=>(t.type==='usdt_out'||t.type==='usdt_refund')&&wdCat(t)===k), T=k=>mine.filter(t=>t.type==='tp_out'&&wdCat(t)===k);
   const sum=l=>l.reduce((s,t)=>s+(Number(t.amount)||0),0);
   const cs=t=>t.csCn?`<span class="mut"> · ${t.csCn}</span>`:(t.cs?`<span class="mut"> · ${t.cs==='old'?'旧合约':'新合约'}</span>`:'');
   const table=(head,rows,empty)=>`<div class="tw" style="max-height:300px"><table><tr>${head.map(h=>`<th>${h}</th>`).join('')}</tr>${rows.join('')||`<tr><td colspan="${head.length}" class="mut">${empty}</td></tr>`}</table></div>`;
