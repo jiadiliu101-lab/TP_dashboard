@@ -75,6 +75,6 @@
 - AWS：建议建只读 IAM 用户代替 root 登录（用户未确认）。
 - cf-tgagnes 临时分支 `tmp/render-report-1203` 需用户在 GitHub 上手动删除。
 
-## 看板问答数据（2026-12-09 起，全部页数据，给 cf-tgagnes @Gm077bot 私聊问答用）
+## 看板问答数据（2026-12-09 起，全部页数据，给 cf-tgagnes 问答机器人 @openclaw562_bot 用）
 - `lib/qa-stats.mjs`：每次刷新（publish.mjs 在 buildSite 之后）写 `all/bot/qa-stats.json`（根目录 `bot/` 同一份，约 10KB）：按北京日、按合约（new / old）汇总 认购 / 购买股东 / 注册 / 已领 U 三类 / 已领 TP 三类 / 求购挂单·成交（卖出 TP、卖方收到 U、手续费 TP）·撤单 / 转入基金会，另有当前未成交求购单、待领取。不需要备注。
 - 用户 12-09 核对口径：新合约卖出 TP 累计 = 看板 buyOrderStats.filledAmount；每日总业绩 = `bot/daily.json`。
