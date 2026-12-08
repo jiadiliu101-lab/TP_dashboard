@@ -412,6 +412,12 @@ const pg={addresses:1,tx:1,snap:1,snapCum:1,snapTx:1,regions:1,snapL2:1};
 let sortA={k:'tree',d:1},sortS={k:'tree',d:1},sortR={k:'id',d:1};   // reassigned by sa()/ss()/sr(); const made column sorting throw
 const PS=50;
 const f=(n,d=2)=>n==null||n===''?'':Number(n).toLocaleString('zh-CN',{maximumFractionDigits:d});
+// 提现率 = 已领 U ÷ 业绩，口径同机器人日报（cf-tgagnes rateText）
+function rateText(withdraw, usdt){
+  const w=Number(withdraw), u=Number(usdt);
+  if(!Number.isFinite(w)||!Number.isFinite(u)||u<=0) return '—';
+  return (Math.round((w/u)*10000)/100).toFixed(2)+'%';
+}
 function selfNodeN(r){ if(!r) return 0; const v=r.selfNodeCount??r.personalNodeCount; if(v!=null&&v!=='') return Number(v)||0; return Math.round((Number(r.personalNodeUsdt)||0)/1000); }
 function teamNodeN(r){ if(!r) return 0; if(r.teamNodeCount!=null&&r.teamNodeCount!=='') return Number(r.teamNodeCount)||0; return Math.round((Number(r.teamNodeUsdt)||0)/1000); }
 function umbrellaNodeN(r){ return selfNodeN(r)+teamNodeN(r); }
@@ -894,6 +900,7 @@ function render(){
     ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
     ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔',(DS==='new'?'0xE2EF…3293':DS==='all'?'0x9f34… / 0xE2EF…3293':'0x9f34…')+' 尚无用户提现记录'],
     ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),DS==='new'?'0xb17e…8d1b（新基金会）':DS==='all'?'旧 0x3a2b…115b + 新 0xb17e…8d1b':'0x3a2b…115b']];
+  if(DS==='all') C.splice(C.findIndex(c=>c[0]==='withdraw')+1,0,['withdrawRate','累计提现率',rateText(s.usdtWithdrawn,s.totalUsdt),'']);
   C=cfgList(C, SITECFG&&SITECFG.homeCards);
   document.getElementById('cards').innerHTML=C.map(c=>`<div class="card"><div class="mut">${esc(c[1])}</div><div class="v">${c[2]}</div><div class="s">${c[3]}</div></div>`).join('');
   document.getElementById('todayBox').innerHTML=`<h2 style="margin-top:0">今日（自 ${t.date||'—'} 00:00 北京时间 UTC+8）</h2>
@@ -902,6 +909,7 @@ function render(){
       <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f(t.totalUsdt)}</b><div class="mut">认购 ${f(t.subUsdt)} + 购买股东 ${f(t.nodeUsdt)}</div></div>
       <div class="kv"><span class="mut">新增注册</span><b>${f(t.binds,0)}</b></div>
       ${(w=>`<div class="kv"><span class="mut">已领 U</span><b>${f(wdNet(t.usdtOut,w))}</b><div class="mut">${f(t.usdtOutCount,0)} 笔${w?' · '+wdLine(w):''}</div></div>`)(t.start?wdSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}
+      ${DS==='all'?`<div class="kv"><span class="mut">今日提现率</span><b>${rateText(t.usdtOut,t.totalUsdt)}</b></div>`:''}
       <div class="kv"><span class="mut">已领 TP</span><b>${f(t.tpOut,4)}</b><div class="mut">${f(t.tpOutCount,0)} 笔${(w=>w?' · '+tpLine(w):'')(t.start?tpSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}</div></div>
       <div class="kv"><span class="mut">USDT 待领取（当前）</span><b>${t.pendingUsdt==null?'—':f(t.pendingUsdt)}</b><div class="mut">${t.pendingUsdtDelta==null?'较今日 00:00 变动待首次定格后显示':('较今日北京 00:00 '+(t.pendingUsdtDelta>0?'+':'')+f(t.pendingUsdtDelta))}</div></div>
       <div class="kv"><span class="mut">TP 待领取（当前）</span><b>${t.pendingTp==null?'—':f(t.pendingTp,4)}</b><div class="mut">${t.lockedTpGift?('尚未释放 '+f(t.lockedTpGift,4)):''}${t.pendingTpDelta!=null?((t.lockedTpGift?' · ':'')+'较今日北京 00:00 '+(t.pendingTpDelta>0?'+':'')+f(t.pendingTpDelta,4)):''}</div></div>
