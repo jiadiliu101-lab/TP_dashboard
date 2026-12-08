@@ -21,6 +21,8 @@ jobs:
       - name: 启动本地接口服务（本地 KV，测试用口令）
         run: |
           mkdir -p site && cp -r public/. site/
+          # 大区名单（大区设置的序号范围检查要用；正式站由刷新生成，测试服务器用固定的一份）
+          cp test/fixtures/regions-max222.json site/regions.json
           npx --yes wrangler@4 pages dev site --kv NOTES --port 8811 \
             --binding ADMIN_EDIT_TOKEN=testtoken123 --binding NOTES_EDIT_TOKEN=testtoken123 \
             > /tmp/pages-dev.log 2>&1 &
