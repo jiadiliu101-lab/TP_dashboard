@@ -1767,8 +1767,9 @@ function renderRegions(){
     const x=period?(s.period||{}):(s.live||{});
     const extra=s.id==='company'?'= 首地址个人+伞下':'';
     const nw=period?'新增':'';
+    const wdRate=DS==='all'&&s.id!=='company'?`<br>提现率 当日 ${rateText(s.period?.indepWithdraw,s.period?.indepUsdt)} · 累计 ${rateText(s.live?.indepWithdraw,s.live?.indepUsdt)}`:'';
     const subNode=!SUBNODE_UI()?'':`<div class="subnode"><div><span class="mut">${nw}认购</span><b>${fOr(x.indepSubUsdt)}</b><span class="u">U</span></div><div><span class="mut">${nw}1000U股东</span><b>${x.indepNodeCount==null?'—':(period?'+':'')+f(x.indepNodeCount,0)}</b><span class="u">个</span></div></div>`;
-    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div>${subNode}<div class="s">注册 ${f(x.indepRegs,0)} · 已领U ${f(x.indepWithdraw)} · 已领TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${extra?'<br>'+extra:''}</div></div>`;
+    return `<div class="card"><div class="mut"><span class="seg ${segClass(s.id)}">${esc(s.name)}</span>　序号 ${s.startId||'—'}–${s.endId||'—'}</div><div class="v">${f(x.indepUsdt)}</div>${subNode}<div class="s">注册 ${f(x.indepRegs,0)} · 已领U ${f(x.indepWithdraw)} · 已领TP ${f(x.indepTp,4)} · 待领取 ${f(x.indepPendingUsdt)} U / ${f(x.indepPendingTp,4)} TP${wdRate}${extra?'<br>'+extra:''}</div></div>`;
   }).join('');
   const lsum=period?(src.listedPeriod||{}):(src.listed||{});
   const asOf=regionAsOfText();

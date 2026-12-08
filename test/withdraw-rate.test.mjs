@@ -20,3 +20,10 @@ test('两张提现率卡片只在「全部」页显示', () => {
   assert.match(html, /\$\{DS==='all'\?`<div class="kv"><span class="mut">今日提现率<\/span><b>\$\{rateText\(t\.usdtOut,t\.totalUsdt\)\}/);
   assert.equal(SITE_CARDS.indexOf('withdrawRate'), SITE_CARDS.indexOf('withdraw') + 1);
 });
+
+test('大区卡片显示提现率（当日 + 累计，公司账号不显示，只在「全部」页）', () => {
+  assert.match(html, /const wdRate=DS==='all'&&s\.id!=='company'\?`<br>提现率 当日 \$\{rateText\(s\.period\?\.indepWithdraw,s\.period\?\.indepUsdt\)\} · 累计 \$\{rateText\(s\.live\?\.indepWithdraw,s\.live\?\.indepUsdt\)\}`:'';/);
+  assert.match(html, /TP\$\{wdRate\}\$\{extra\?/);
+  assert.equal(rateText(2207.54, 1100), '200.69%');
+  assert.equal(rateText(3085.78, 13230), '23.32%');
+});
