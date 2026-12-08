@@ -1,6 +1,6 @@
 // Shared address notes (private). Reads need the dashboard session cookie (same-origin) or a bot token
 // (X-Edit-Token / X-Notes-Key, see lib/notes-auth.mjs); writes require NOTES_EDIT_TOKEN. Binding: NOTES (KV).
-import {authorized, deny} from '../../lib/notes-auth.mjs';
+import {authorized, deny, pipelineRead} from '../../lib/notes-auth.mjs';
 // Each item: {note, createdAt, updatedAt}. createdAt is set once, on first save,
 // and is never overwritten so "自备注起新增" can be computed.
 const cors = {'x-robots-tag': 'noindex'}; // same-origin only: no CORS
@@ -35,7 +35,7 @@ export async function onRequestOptions() {
 }
 
 export async function onRequestGet({ request, env }) {
-  if (!(await authorized(request, env))) return deny();
+  if (!pipelineRead(request, env) && !(await authorized(request, env))) return deny();
   const all = (await env.NOTES.get('all', {type: 'json'})) || {};
   const notes = {};
   for (const [k, v] of Object.entries(all)) notes[k] = normalizeItem(k, v);

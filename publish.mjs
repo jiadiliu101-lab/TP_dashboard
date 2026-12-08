@@ -16,7 +16,8 @@ import {writeSnapshotRegions} from './regions.mjs';
 import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrella.mjs';
 import {writePendingSidecars} from './lib/pending-sidecar.mjs';
 import {correctPendingDeltas} from './lib/correct-pending-deltas.mjs';
-import {buildAllView} from './merge-all.mjs'; // 全部数据 view -> site/all (see ALL-VIEW.md)
+import {buildAllView} from './merge-all.mjs';
+import {writeTeamReport} from './lib/team-report.mjs'; // 业绩播报机器人数据 site/all/bot/teams.json // 全部数据 view -> site/all (see ALL-VIEW.md)
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 import {copyPublicAssets} from './lib/public-assets.mjs';
 import {siteFigures, deployNeeded, writeRefreshMeta, readRefreshMeta} from './lib/pending-refresh.mjs';
@@ -397,6 +398,7 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
     if (src.length) console.log('pending deltas (source snaps)', src.map(r => `${r.date}:${r.before?.pendingUsdtDelta}->${r.after?.pendingUsdtDelta}`).join(', '));
   } catch (e) { console.error('WARN source pending delta correction failed:', e?.message || e); }
   buildSite(db, snapInfo);
+  await writeTeamReport('site'); // 需要备注（RPC_PIPELINE_TOKEN 只读），失败只记日志，不影响看板
   const prev = fs.existsSync(STATE) ? JSON.parse(fs.readFileSync(STATE)) : {};
   const v2cut = v2Summary()?.dataCutBlock ?? null;
   const snapDates = (snapInfo.index||[]).map(d=>d.date);
