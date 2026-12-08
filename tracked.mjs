@@ -23,7 +23,9 @@ function notesAuthHeaders() {
   let t = process.env.TP_NOTES_TOKEN || process.env.NOTES_EDIT_TOKEN || '';
   if (!t) { try { t = fs.readFileSync(new URL('./data/notes_edit_token', import.meta.url), 'utf8').trim(); } catch {} }
   if (!t) { try { t = fs.readFileSync('/workspace/tp-dashboard/data/notes_edit_token', 'utf8').trim(); } catch {} }
-  return t ? {'X-Edit-Token': t} : {};
+  if (t) return {'X-Edit-Token': t};
+  const pipe = process.env.RPC_PIPELINE_TOKEN || '';
+  return pipe ? {'X-Pipeline-Token': pipe} : {};
 }
 
 export async function loadNotes({url = NOTES_URL, timeout = 8000} = {}) {
