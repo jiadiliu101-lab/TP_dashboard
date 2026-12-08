@@ -85,9 +85,10 @@ test('admin: seed, edit, versions, rollback, undo, policy, kill switch', async (
   assert.equal(fn.ok, false);
   const fn2 = await post('/api/admin', {op: 'write', path: 'functions/ext/hello.js', content: 'export async function onRequestGet(){return new Response("hi")}'});
   assert.equal(fn2.ok, true);
-  const lay = await post('/api/admin', {op: 'edit', path: 'daily-report/layout.mjs', edits: [{old_text: "const RULE = '────────────────────';", new_text: "const RULE = '══════════';"}]});
-  assert.equal(lay.ok, true); assert.equal(lay.status, 'draft');
-  const evil = await post('/api/admin', {op: 'edit', path: 'daily-report/layout.mjs', edits: [{old_text: "const RULE = '══════════';", new_text: "const RULE = process.env.X;"}]});
+  // 改日报模板里真实存在的一行（模板里没有 RULE 分隔线常量，原测试找不到要改的行）
+  const lay = await post('/api/admin', {op: 'edit', path: 'daily-report/layout.mjs', edits: [{old_text: 'function padEndW(s, w) {', new_text: 'function padEndW(s, w) { // 测试草稿'}]});
+  assert.equal(lay.ok, true, JSON.stringify(lay)); assert.equal(lay.status, 'draft');
+  const evil = await post('/api/admin', {op: 'edit', path: 'daily-report/layout.mjs', edits: [{old_text: 'function padEndW(s, w) { // 测试草稿', new_text: 'function padEndW(s, w) { const k = process.env.X;'}]});
   assert.equal(evil.ok, false);
   const st = await get('/api/admin?op=status');
   assert.equal(st.layoutDraftDiffers, true);
