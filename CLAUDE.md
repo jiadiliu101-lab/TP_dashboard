@@ -46,6 +46,10 @@
 - 刷新任务读备注：请求头 `X-Pipeline-Token` = `RPC_PIPELINE_TOKEN`（`lib/notes-auth.mjs` `pipelineRead`），**只对 GET /api/notes 有效**，不能写备注、不能改结算。没读到备注时 `notesOk:false`、不给数字，机器人这一轮不发。
 - 用户 12-09 核对过：0xD6eB… 扣掉 0xfb1a… 一级线后总业绩 144,610、伞下已领 19,958.35、团队卖出 TP 5,966.49。
 
+## 刷新心跳 / 失败提醒（2026-12-09 起）
+- 刷新任务（refresh job）最后一步在正式站 main 上 POST `/api/refresh-status`（`lib/refresh-status.mjs`，KV 键 `sys:refresh`，需 `X-Pipeline-Token` = `RPC_PIPELINE_TOKEN`，只能写这一个键）；GET 公开（只有时间和成功 / 失败）。cf-tgagnes `src/dash-watch.mjs` 读它，连续 2 次失败或太久没成功就私聊主人。
+- Pages 免费套餐每次部署最多 20,000 个文件：`publish.mjs` `pruneDuplicateAddressFiles` 部署前删掉 all / old / v2 下重复的 `bot/a`，日志打印 `site files=`，超过 19,000 报警（12-09 超限停更近 4 小时）。
+
 ## RPC（2026-12-05 起）
 - 用户最在意：**每天北京 00:00 的日结定格必须准确**。00:00–00:39 的刷新一律走付费节点（`isDailyCutWindow`，`lib/rpc-mode-client.mjs`）。
 - 其余时间按面板开关（现为「免费」）：日志 publicnode 主拉、drpc 核对（100 块一段）；drpc 不可用时换备用核对节点 NodeReal（仓库密钥 `TP_FREE_CHECK2_URL`，免费档 1,000 万 CU/月、150 CUPS），都不行才只让那一笔走付费。48.club 已改为只给最近 250 块，不能再用。
