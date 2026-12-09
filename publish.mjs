@@ -258,7 +258,26 @@ export function buildBotFiles(db) {
   }
 }
 
+// Cloudflare Pages 免费套餐每次部署最多 20,000 个文件（12-09 地址数增长后超限，部署全部失败）。
+// 每个地址一份的机器人文件只需要根目录 bot/a（机器人、查询服务器都读根目录）；all / old / v2 下的同名副本没人读，部署前删掉。
+export function pruneDuplicateAddressFiles(siteDir = path.join(ROOT, 'site')) {
+  let removed = 0;
+  for (const d of ['all/bot/a', 'old/bot/a', 'v2/bot/a']) {
+    const p = path.join(siteDir, d);
+    if (!fs.existsSync(p)) continue;
+    removed += fs.readdirSync(p).length;
+    fs.rmSync(p, {recursive: true, force: true});
+  }
+  let count = 0;
+  const walk = (p) => { for (const e of fs.readdirSync(p, {withFileTypes: true})) { if (e.isDirectory()) walk(path.join(p, e.name)); else count++; } };
+  if (fs.existsSync(siteDir)) walk(siteDir);
+  console.log(`site files=${count} (removed duplicate address files=${removed}, Pages limit 20000)`);
+  if (count > 19000) console.error(`WARN site files ${count} close to Cloudflare Pages 20000-file limit`);
+  return {count, removed};
+}
+
 export function deployPages(message) {
+  pruneDuplicateAddressFiles();
   const token = process.env.CLOUDFLARE_API_TOKEN_2 || process.env.CLOUDFLARE_API_TOKEN;
   if (!token) throw new Error('CLOUDFLARE_API_TOKEN is not set; refusing to deploy');
   let lastOut = '';
