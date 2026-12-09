@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import {pruneDuplicateAddressFiles} from '../publish.mjs';
+import {pruneDuplicateAddressFiles, pruneOversizeFiles, DROP_FULL_JSON_AT} from '../publish.mjs';
 
 test('pages file limit: keep root bot/a, drop all/old/v2 copies', () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'site-'));
@@ -18,4 +18,21 @@ test('pages file limit: keep root bot/a, drop all/old/v2 copies', () => {
   assert.ok(fs.existsSync(path.join(d, 'bot/a/0x1.json')));
   assert.ok(fs.existsSync(path.join(d, 'all/bot/teams.json')));
   assert.ok(!fs.existsSync(path.join(d, 'all/bot/a')));
+});
+
+test('pages 25M file limit: drop oversize data.json only when split files exist', () => {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'site-'));
+  const big = Buffer.alloc(DROP_FULL_JSON_AT + 1);
+  for (const sub of ['all', 'v2']) {
+    fs.mkdirSync(path.join(d, sub), {recursive: true});
+    fs.writeFileSync(path.join(d, sub, 'data.json'), big);
+  }
+  for (const x of ['data-core.json', 'rows.json', 'tx.json']) fs.writeFileSync(path.join(d, 'all', x), '{}');
+  fs.writeFileSync(path.join(d, 'data.json'), '{}');
+  const r = pruneOversizeFiles(d);
+  assert.deepEqual(r.dropped, ['all/data.json']);
+  assert.ok(!fs.existsSync(path.join(d, 'all/data.json')));
+  assert.ok(fs.existsSync(path.join(d, 'all/rows.json')));
+  assert.ok(fs.existsSync(path.join(d, 'v2/data.json')), 'no split files -> keep');
+  assert.ok(fs.existsSync(path.join(d, 'data.json')), 'small -> keep');
 });

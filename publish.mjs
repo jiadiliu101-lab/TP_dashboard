@@ -273,7 +273,35 @@ export function pruneDuplicateAddressFiles(siteDir = path.join(ROOT, 'site')) {
   if (fs.existsSync(siteDir)) walk(siteDir);
   console.log(`site files=${count} (removed duplicate address files=${removed}, Pages limit 20000)`);
   if (count > 19000) console.error(`WARN site files ${count} close to Cloudflare Pages 20000-file limit`);
-  return {count, removed};
+  const big = pruneOversizeFiles(siteDir);
+  return {count: count - big.dropped.length, removed, ...big};
+}
+
+// Cloudflare Pages 单个文件最大 25 MiB（12-10 00:20 起 all/data.json 达到 25 MiB，部署全部失败）。
+// 完整 data.json 只是兼容用：页面先读 data-core.json + rows.json + tx.json，只有这些读失败才退回 data.json，
+// 机器人 / 查询服务器都不读它。所以超限时，有拆分文件的目录就不部署它的 data.json。
+export const PAGES_FILE_LIMIT = 25 * 1024 * 1024;
+export const DROP_FULL_JSON_AT = 24 * 1024 * 1024;
+export function pruneOversizeFiles(siteDir = path.join(ROOT, 'site')) {
+  const sizes = [];
+  const walk = (p) => { for (const e of fs.readdirSync(p, {withFileTypes: true})) { const f = path.join(p, e.name); if (e.isDirectory()) walk(f); else sizes.push([path.relative(siteDir, f), fs.statSync(f).size]); } };
+  if (fs.existsSync(siteDir)) walk(siteDir);
+  sizes.sort((a, b) => b[1] - a[1]);
+  const mb = (n) => (n / 1048576).toFixed(1) + 'M';
+  console.log('site largest ' + sizes.slice(0, 5).map(([f, n]) => `${f}=${mb(n)}`).join(' ') + ' (Pages file limit 25M)');
+  const dropped = [];
+  for (const [rel, n] of sizes) {
+    if (n < DROP_FULL_JSON_AT || path.basename(rel) !== 'data.json') continue;
+    const dir = path.join(siteDir, path.dirname(rel));
+    if (!['data-core.json', 'rows.json', 'tx.json'].every(x => fs.existsSync(path.join(dir, x)))) continue;
+    fs.rmSync(path.join(siteDir, rel));
+    dropped.push(rel);
+    console.log(`dropped ${rel} (${mb(n)}) before deploy: page uses data-core/rows/tx`);
+  }
+  const over = sizes.filter(([f, n]) => n >= PAGES_FILE_LIMIT && !dropped.includes(f));
+  if (over.length) console.error('WARN files over Pages 25M limit: ' + over.map(([f, n]) => `${f}=${mb(n)}`).join(' '));
+  else for (const [f, n] of sizes) if (n >= 20 * 1048576 && !dropped.includes(f)) console.error(`WARN ${f} ${mb(n)} close to Pages 25M file limit`);
+  return {dropped, over: over.map(([f]) => f)};
 }
 
 export function deployPages(message) {
