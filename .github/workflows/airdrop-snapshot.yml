@@ -1,0 +1,80 @@
+# TP 新合约每日持币快照 + 空投清单（北京时间 00:00 快照，00:05 起运行）。
+# 规则：持币 >= 600 TP；空投 = 持币/600，保留 3 位小数，第 4 位四舍五入；每天独立核算；
+#       排除项目方根地址、基金会、公司账号（v2/regions「公司账号」分组）、合约地址（7702 智能钱包算钱包）。
+# 结果只发到 Telegram，不上传产物、不提交到仓库、日志不打印地址（仓库是公开的）。
+# 节点：先用 NodeReal 免费档（TP_FREE_CHECK2_URL），失败的那一笔才走付费节点。
+name: TP airdrop snapshot
+
+on:
+  schedule:
+    - cron: "5 16 * * *" # UTC 16:05 = 北京 00:05
+  workflow_dispatch:
+    inputs:
+      date:
+        description: 快照日期（北京时间该日 00:00），留空 = 最近一次 00:00
+        required: false
+        default: ""
+
+concurrency:
+  group: tp-airdrop-snapshot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BSC_RPC_PRIMARY: ${{ secrets.TP_FREE_CHECK2_URL }}
+      BSC_RPC_SECONDARY: ${{ secrets.BSC_RPC_PRIMARY }}
+      LOG_CHUNK: "5000"
+      OUT_DIR: ${{ github.workspace }}/airdrop-state
+      TP_DASHBOARD_DIR: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Restore transfer cache
+        uses: actions/cache/restore@v4
+        with:
+          path: airdrop-state/transfer-cache.json
+          key: tp-airdrop-${{ github.run_id }}
+          restore-keys: |
+            tp-airdrop-
+
+      - name: Build snapshot
+        id: snap
+        env:
+          SNAP_DATE: ${{ inputs.date }}
+        run: |
+          set +e
+          if [ -n "$SNAP_DATE" ]; then
+            if ! [[ "$SNAP_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then echo "日期格式应为 YYYY-MM-DD"; echo "code=2" >> "$GITHUB_OUTPUT"; exit 0; fi
+            node tp-airdrop/airdrop-snapshot.mjs --date "$SNAP_DATE"
+          else
+            node tp-airdrop/airdrop-snapshot.mjs
+          fi
+          echo "code=$?" >> "$GITHUB_OUTPUT"
+
+      - name: Save transfer cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: airdrop-state/transfer-cache.json
+          key: tp-airdrop-${{ github.run_id }}
+
+      - name: Send to Telegram
+        if: always()
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_AIRDROP_CHAT_ID }}
+        run: bash tp-airdrop/notify.sh "${{ steps.snap.outputs.code }}"
+
+      - name: Fail when the snapshot failed
+        if: steps.snap.outputs.code != '0'
+        run: exit 1
