@@ -40,3 +40,7 @@ v2/site/
 v2/exports/
 v2/published/
 v2/preview-site/
+
+# TP airdrop outputs (holder lists stay off the public repo)
+tp-airdrop/airdrop-output/
+airdrop-state/
