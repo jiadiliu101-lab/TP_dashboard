@@ -6,9 +6,6 @@
 name: TP airdrop snapshot
 
 on:
-  # TEMP: 分支测试用，合并前删除
-  push:
-    branches: [feat/airdrop-snapshot]
   schedule:
     - cron: "5 16 * * *" # UTC 16:05 = 北京 00:05
   workflow_dispatch:
