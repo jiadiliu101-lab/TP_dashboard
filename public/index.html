@@ -268,6 +268,7 @@ body.rpc-on header h1{padding-right:130px}
       <button class="btn" id="nav-tree" onclick="showView('tree')">网体图</button>
       <button class="btn" id="nav-snap" onclick="showView('snap')">定格数据</button>
       <button class="btn" id="nav-settle" onclick="showView('settle')">结算</button>
+      <button class="btn" id="nav-airdrop" onclick="showView('airdrop')">空投</button>
       <button class="btn" id="nav-fin" onclick="showView('fin')" style="display:none">财务</button>
       <button class="btn" id="themeToggle" type="button" onclick="toggleTheme()" title="切换浅色 / 深色外观" aria-label="切换浅色或深色">深色</button>
     </nav>
@@ -325,6 +326,7 @@ body.rpc-on header h1{padding-right:130px}
   <section class="snapDayOnly"><h2>当日交易 <span class="mut" id="stcount"></span></h2><div class="tw"><table id="stx"></table></div><div class="pager" id="pst"></div></section>
 </div>
 
+<div id="view-airdrop" class="view"><iframe id="airdropFrame" title="TP 空投" style="width:100%;height:calc(100vh - 150px);min-height:560px;border:0;background:transparent" loading="lazy"></iframe></div>
 <div id="view-fin" class="view">
   <section class="box"><h2 id="finTitle">财务对账 · 公司账号</h2><div id="finCards" class="cards"></div></section>
   <section class="box" style="margin-top:18px"><h2>每日明细</h2><div class="tw"><table id="finDaily"></table></div></section>
@@ -569,6 +571,7 @@ function applySettleNav(){
   const b=document.getElementById('nav-settle');
   if(b) b.style.display=DS==='all'?'':'none';
   const fb=document.getElementById('nav-fin'); if(fb) fb.style.display=DS==='all'?'':'none';
+  const ab=document.getElementById('nav-airdrop'); if(ab) ab.style.display=DS==='all'?'':'none';
 }
 function applyTreeNav(){
   const b=document.getElementById('nav-tree');
@@ -784,7 +787,7 @@ async function init(){
     await Promise.all([loadNotes(), loadSiteConfig().then(()=>applySiteConfig()), loadSnapIndex()]);
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
-    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':(hash==='settle'&&DS==='all')?'settle':(hash==='finance'&&DS==='all')?'fin':dv;
+    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':(hash==='settle'&&DS==='all')?'settle':(hash==='airdrop'&&DS==='all')?'airdrop':(hash==='finance'&&DS==='all')?'fin':dv;
     const wantTree=dest==='tree'&&DS==='all';
     const rowsReady=wantTree?null:loadRows();
     const txReady=wantTree?null:rowsReady.then(()=>loadTx());   // rows first: the 3 MB tx table no longer competes with the address table for bandwidth
@@ -809,6 +812,7 @@ function showView(v){
   if(v==='settle'&&DS!=='all') v='home';
   if(v==='fin'&&DS!=='all') v='home';
   if(v==='tree'&&DS!=='all') v='home';
+  if(v==='airdrop'&&DS!=='all') v='home';
   view=v;
   document.getElementById('view-home').classList.toggle('on',v==='home');
   document.getElementById('view-snap').classList.toggle('on',v==='snap');
@@ -817,6 +821,8 @@ function showView(v){
   document.getElementById('view-tree').classList.toggle('on',v==='tree');
   document.getElementById('view-settle').classList.toggle('on',v==='settle');
   document.getElementById('view-fin').classList.toggle('on',v==='fin');
+  document.getElementById('view-airdrop').classList.toggle('on',v==='airdrop');
+  document.getElementById('nav-airdrop').classList.toggle('active',v==='airdrop');
   document.getElementById('nav-fin').classList.toggle('active',v==='fin');
   document.getElementById('nav-settle').classList.toggle('active',v==='settle');
   document.getElementById('nav-home').classList.toggle('active',v==='home');
@@ -839,9 +845,10 @@ function showView(v){
   }
   else if(v==='settle'){ if(SETTLE) renderSettle(); loadSettle(); }
   else if(v==='fin'){ renderFinance(); }
+  else if(v==='airdrop'){ const f=document.getElementById('airdropFrame'); if(f&&!f.getAttribute('src')) f.setAttribute('src','/airdrop.html'); }
   else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
   try{ const b=document.getElementById('nav-'+v), n=b.parentNode; if(n.scrollWidth>n.clientWidth) n.scrollTo({left:b.offsetLeft-(n.clientWidth-b.offsetWidth)/2,behavior:'smooth'}); }catch(e){}
-  history.replaceState(null,'', v==='fin'?'#finance':v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':v==='tree'?'#tree':'#');
+  history.replaceState(null,'', v==='fin'?'#finance':v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':v==='tree'?'#tree':v==='airdrop'?'#airdrop':'#');
 }
 let searchTimer=null;
 function onGlobalSearch(){
