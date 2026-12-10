@@ -164,7 +164,7 @@ function snapshotXlsx(snap) {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(cumAoa), '切日累计地址');
   const txHead = ['时间(北京)','类型','地址','数量','币种','区块','交易哈希'];
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([txHead, ...snap.tx.map(t => [fmtBJ(t.time), t.typeCn, t.address, t.amount ?? '', t.token || '', t.block, t.tx])]), '当日交易');
-  return XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'});
+  return XLSX.write(wb, {type: 'buffer', bookType: 'xlsx', compression: true});
 }
 
 export function generateSnapshots(db, {force = false} = {}) {
