@@ -577,7 +577,9 @@
       const lab = raw ? g.parseNoteLabel(raw) : null;
       if (lab && lab.level === 2) {
         // 名字：结构化写法取 name；「二级：薛总」这类去掉前面的级别字样
+        // 「二级(张总)」这种括号里写名字、后面没内容的，名字就是括号里的
         const name = (lab.claimedParent && lab.name) ? lab.name
+          : lab.claimedParent ? lab.claimedParent
           : String(lab.raw).replace(/^(?:二级|l2)(?![0-9a-z])\s*[:：\-—–]?\s*/i, '').trim() || lab.raw;
         return {addr: p, name: name};
       }

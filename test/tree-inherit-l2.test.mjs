@@ -30,3 +30,9 @@ test('网体图：结构化二级备注取名字，不重复「二级」', () =>
   const who = load(rows, {[A(2)]: '二级（谦哥）：张三'});
   assert.match(who(A(3)), />二级：张三</);
 });
+
+test('网体图：「二级(张总)」括号里的就是名字', () => {
+  const rows = [{address: A(1), referrer: ''}, {address: A(2), referrer: A(1)}, {address: A(3), referrer: A(2)}];
+  const who = load(rows, {[A(2)]: '二级(张总)'});
+  assert.match(who(A(3)), />二级：张总</);
+});
