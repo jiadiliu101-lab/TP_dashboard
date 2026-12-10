@@ -274,7 +274,24 @@ export function pruneDuplicateAddressFiles(siteDir = path.join(ROOT, 'site')) {
   console.log(`site files=${count} (removed duplicate address files=${removed}, Pages limit 20000)`);
   if (count > 19000) console.error(`WARN site files ${count} close to Cloudflare Pages 20000-file limit`);
   const big = pruneOversizeFiles(siteDir);
-  return {count: count - big.dropped.length, removed, ...big};
+  const files = count - big.dropped.length;
+  const warn = limitWarning(files, big.near);
+  if (warn) console.error('WARN deploy limits: ' + warn);
+  // 给刷新心跳用（workflow 最后一步读它，机器人据此提前私聊主人）；'' = 量过、没有接近限额。
+  try { fs.writeFileSync(LIMITS_FILE, JSON.stringify({files, warn})); } catch {}
+  return {count: files, removed, ...big};
+}
+
+// 提前报警（2026-12-11 用户要求「预防再撞上限」）：文件数 ≥ 18,000，或有不会被自动去掉的单个文件 ≥ 20 MiB，
+// 就把一句话写进刷新心跳，机器人私聊主人。部署前就知道，不用等到真正失败。
+export const LIMITS_FILE = path.join(ROOT, 'deploy-limits.json');
+export const WARN_FILES_AT = 18000;
+export const WARN_FILE_BYTES = 20 * 1024 * 1024;
+export function limitWarning(files, near = []) {
+  const parts = [];
+  if (files >= WARN_FILES_AT) parts.push(`文件数 ${files}（上限 20000）`);
+  for (const [f, n] of near.slice(0, 3)) parts.push(`${f} ${(n / 1048576).toFixed(1)}M（单个文件上限 25M）`);
+  return parts.join('；');
 }
 
 // Cloudflare Pages 单个文件最大 25 MiB（12-10 00:20 起 all/data.json 达到 25 MiB，部署全部失败）。
@@ -301,7 +318,10 @@ export function pruneOversizeFiles(siteDir = path.join(ROOT, 'site')) {
   const over = sizes.filter(([f, n]) => n >= PAGES_FILE_LIMIT && !dropped.includes(f));
   if (over.length) console.error('WARN files over Pages 25M limit: ' + over.map(([f, n]) => `${f}=${mb(n)}`).join(' '));
   else for (const [f, n] of sizes) if (n >= 20 * 1048576 && !dropped.includes(f)) console.error(`WARN ${f} ${mb(n)} close to Pages 25M file limit`);
-  return {dropped, over: over.map(([f]) => f)};
+  // 接近 25M、又不会被上面自动去掉的文件（有拆分文件的 data.json 到 24M 会自动去掉，不算）
+  const droppable = (rel) => path.basename(rel) === 'data.json' && ['data-core.json', 'rows.json', 'tx.json'].every(x => fs.existsSync(path.join(siteDir, path.dirname(rel), x)));
+  const near = sizes.filter(([f, n]) => n >= WARN_FILE_BYTES && !dropped.includes(f) && !droppable(f));
+  return {dropped, over: over.map(([f]) => f), near};
 }
 
 export function deployPages(message) {

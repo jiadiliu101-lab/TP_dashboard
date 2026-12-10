@@ -44,3 +44,4 @@ v2/preview-site/
 # TP airdrop outputs (holder lists stay off the public repo)
 tp-airdrop/airdrop-output/
 airdrop-state/
+deploy-limits.json

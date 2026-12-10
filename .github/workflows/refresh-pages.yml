@@ -147,9 +147,15 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           [ -n "$RPC_PIPELINE_TOKEN" ] || { echo "no RPC_PIPELINE_TOKEN, skip heartbeat"; exit 0; }
+          body=$(jq -nc --arg s "$STATUS" --arg u "$RUN_URL" '{status:$s,url:$u}')
+          # 本轮部署前量过 Pages 限额（publish.mjs 写 deploy-limits.json）就带上提示；没部署就不带，沿用上次。
+          if [ -f deploy-limits.json ]; then
+            body=$(jq -c --argjson b "$body" '$b + {warn: (.warn // "")}' deploy-limits.json 2>/dev/null || echo "$body")
+            echo "deploy limits: $(cat deploy-limits.json)"
+          fi
           curl -s -m 20 -X POST https://tp-dashboard-aeg.pages.dev/api/refresh-status \
             -H "X-Pipeline-Token: $RPC_PIPELINE_TOKEN" -H 'content-type: application/json' \
-            -d "{\"status\":\"$STATUS\",\"url\":\"$RUN_URL\"}" || true
+            -d "$body" || true
           echo
       - name: Stage index state
         id: state

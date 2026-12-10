@@ -727,7 +727,7 @@ export function writeSnapshotRegions({force = true} = {}) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(liveAoa), '切日累计名单');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(segDay), '当日增量分段');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dayAoa), '当日增量名单');
-    fs.writeFileSync(`exports/snapshots/${snap.date}-regions.xlsx`, XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}));
+    fs.writeFileSync(`exports/snapshots/${snap.date}-regions.xlsx`, XLSX.write(wb, {type: 'buffer', bookType: 'xlsx', compression: true}));
     written.push(snap.date);
   }
   return written;

@@ -243,7 +243,7 @@ function writeExports(db, dir) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(segmentAoa(R.segments, {period: true, subNode: true})), '大区今日分段');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(regionAoa(R.rows, {period: true, subNode: true})), '大区今日名单');
   }
-  fs.writeFileSync(path.join(dir, 'tp_dashboard.xlsx'), XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}));
+  fs.writeFileSync(path.join(dir, 'tp_dashboard.xlsx'), XLSX.write(wb, {type: 'buffer', bookType: 'xlsx', compression: true}));
 }
 
 // Frozen daily snapshots for the combined view. Days before the new contracts existed are the old snapshot files verbatim
@@ -282,7 +282,7 @@ function writeSnapshots(db, v2Dir, outDir) {
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['全部数据 = 旧合约 + 新合约真实新增，迁移导入不重复计算'], ['指标', '当日（' + snap.date + ' 北京时间 00:00–24:00）', '切日累计'], ...pairs.map(([n, k]) => [n, snap.day[k], snap.cumulative[k]]), ['切日最后区块', snap.lastBlock], ['切日最后时间(北京)', fmtBJ(snap.lastTime)]]), '当日汇总');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(dayAoa), '当日地址');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(txAoa(snap.tx)), '当日交易');
-    fs.writeFileSync(path.join(outDir, `${d.date}.xlsx`), XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'}));
+    fs.writeFileSync(path.join(outDir, `${d.date}.xlsx`), XLSX.write(wb, {type: 'buffer', bookType: 'xlsx', compression: true}));
     fs.writeFileSync(path.join(outDir, `${d.date}-regions.csv`), csvAoa(regionAoa(stats.rows, {subNode: true})));
     fs.writeFileSync(path.join(outDir, `${d.date}-regions-day.csv`), csvAoa(regionAoa(stats.rows, {period: true, subNode: true})));
     const rwb = XLSX.utils.book_new();
@@ -290,7 +290,7 @@ function writeSnapshots(db, v2Dir, outDir) {
     XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(regionAoa(stats.rows, {subNode: true})), '切日累计名单');
     XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(segmentAoa(stats.segments, {period: true, subNode: true})), '当日增量分段');
     XLSX.utils.book_append_sheet(rwb, XLSX.utils.aoa_to_sheet(regionAoa(stats.rows, {period: true, subNode: true})), '当日增量名单');
-    fs.writeFileSync(path.join(outDir, `${d.date}-regions.xlsx`), XLSX.write(rwb, {type: 'buffer', bookType: 'xlsx'}));
+    fs.writeFileSync(path.join(outDir, `${d.date}-regions.xlsx`), XLSX.write(rwb, {type: 'buffer', bookType: 'xlsx', compression: true}));
     days.push({date: d.date, cutLabel: snap.cutLabel, frozenAt: snap.frozenAt, lastBlock: snap.lastBlock, lastTime: snap.lastTime,
       totalUsdt: snap.day.totalUsdt, subUsdt: snap.day.subUsdt, nodeUsdt: snap.day.nodeUsdt, binds: snap.day.binds, usdtOut: snap.day.usdtOut, tpOut: snap.day.tpOut,
       cumTotalUsdt: snap.cumulative.totalUsdt, cumRegistered: snap.cumulative.binds});

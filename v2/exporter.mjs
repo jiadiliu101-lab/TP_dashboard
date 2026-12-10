@@ -8,7 +8,7 @@ export const COLS={
 };
 export function toAoa(kind,rows){const c=COLS[kind];return [c.map(x=>x[1]),...rows.map(r=>c.map(([k,,f])=>f?f(r[k]):(r[k]??'')))];}
 export function csv(kind,rows){return '\ufeff'+toAoa(kind,rows).map(r=>r.map(v=>{v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n');}
-export function xlsx(sheets){const wb=XLSX.utils.book_new();for(const [name,kind,rows] of sheets){XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(toAoa(kind,rows)),name);}return XLSX.write(wb,{type:'buffer',bookType:'xlsx'});}
+export function xlsx(sheets){const wb=XLSX.utils.book_new();for(const [name,kind,rows] of sheets){XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(toAoa(kind,rows)),name);}return XLSX.write(wb,{type:'buffer',bookType:'xlsx',compression:true});}
 export function summaryAoa(s){const b=s.buyOrderStats||{};const L=[['数据截止区块',s.dataCutBlock],['数据截止时间(北京时间 UTC+8)',fmtT(s.dataCutTime)],['求购订单总数',b.total||0],['求购未成交挂单',b.open||0],['求购部分成交仍挂单',b.partial||0],['求购已成交',b.filled||0],['求购已取消',b.cancelled||0],['总业绩USDT(认购+购买股东)',s.totalUsdt],['认购USDT',s.subUsdt],['认购笔数',s.subCount],['认购地址数',s.subscribers],['购买股东USDT',s.nodeUsdt],['购买股东笔数',s.nodeCount],['注册(绑定)地址数',s.registered],['已领TP',s.tpDelivered],['其中认购领取',s.tpDeliveredSub],['其中赠送领取',s.tpDeliveredBind],['其中求购市场',(s.tpDelivered||0)-(s.tpDeliveredSub||0)-(s.tpDeliveredBind||0)],['已领U',s.usdtWithdrawn],['其中直推奖励',s.usdtWithdrawnBind],['其中推荐奖励领取',s.usdtWithdrawnSub],['其中求购市场',(s.usdtWithdrawn||0)-(s.usdtWithdrawnSub||0)-(s.usdtWithdrawnBind||0)],['USDT待领取',s.pendingUsdt],['USDT待领取地址数',s.pendingUsdtCount],['较今日北京00:00待领取变动',s.pendingUsdtDelta],['TP待领取',s.pendingTp],['其中认购合约待领取TP',s.pendingTpSub],['其中赠送待领取TP',s.pendingTpGift],['赠送尚未释放TP',s.lockedTpGift],['提现合约(0x9f34)转出笔数',s.wdContractOutflows],['转入基金会USDT',s.foundationUsdt]];return [['指标','数值'],...L];}
 function csvAoa(aoa){return '\ufeff'+aoa.map(r=>r.map(v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')).join('\n')}
 function checksumAoa(cs, title){
@@ -43,5 +43,5 @@ export function writeAll(db){
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(regionAoa(R.rows,{period:true})),'大区今日名单');
     XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(checksumAoa(R.checksum,'实时累计校验')),'大区校验');
   }
-  fs.writeFileSync('exports/tp_dashboard.xlsx',XLSX.write(wb,{type:'buffer',bookType:'xlsx'}));
+  fs.writeFileSync('exports/tp_dashboard.xlsx',XLSX.write(wb,{type:'buffer',bookType:'xlsx',compression:true}));
 }
