@@ -1,0 +1,28 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(/seed/**)",
+      "Read(/data/**)",
+      "Read(/site/**)",
+      "Read(/exports/**)",
+      "Read(/index-state/**)",
+      "Read(/v2/data/**)",
+      "Read(/v2/site/**)",
+      "Read(/v2/exports/**)",
+      "Read(/v2/published/**)",
+      "Read(/v2/preview-site/**)",
+      "Read(/airdrop-state/**)",
+      "Read(/tp-airdrop/airdrop-output/**)",
+      "Read(/daily-report/previews/**)",
+      "Read(/node_modules/**)",
+      "Read(/.wrangler/**)",
+      "Read(/code_*.hex)",
+      "Read(/sigs.json)",
+      "Read(/sels.json)",
+      "Read(/package-lock.json)",
+      "Read(/.env)",
+      "Read(/.env.*)",
+      "Read(/.dev.vars)"
+    ]
+  }
+}
