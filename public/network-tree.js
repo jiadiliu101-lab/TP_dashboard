@@ -558,11 +558,44 @@
     return true;
   }
 
+  /** 没有备注的节点：沿推荐链往上（parent → … → 根）找最近的二级备注，返回 {addr, name}；找不到返回 null。 */
+  function inheritedL2(addr) {
+    if (typeof g.parseNoteLabel !== 'function') return null;
+    const x = idx;
+    const parentOf = function (a) {
+      const k = lc(a);
+      if (x && x.ref && x.ref.has(k)) return x.ref.get(k);
+      if (typeof g.referrerOfLive === 'function') return lc(g.referrerOfLive(a) || '');
+      const row = g.byA && g.byA.get(k);
+      return (row && row.referrer) ? lc(row.referrer) : '';
+    };
+    const seen = new Set([lc(addr)]);
+    let p = parentOf(addr);
+    while (p && !seen.has(p)) {
+      seen.add(p);
+      const raw = noteText(p);
+      const lab = raw ? g.parseNoteLabel(raw) : null;
+      if (lab && lab.level === 2) {
+        // 名字：结构化写法取 name；「二级：薛总」这类去掉前面的级别字样
+        // 「二级(张总)」这种括号里写名字、后面没内容的，名字就是括号里的
+        const name = (lab.claimedParent && lab.name) ? lab.name
+          : lab.claimedParent ? lab.claimedParent
+          : String(lab.raw).replace(/^(?:二级|l2)(?![0-9a-z])\s*[:：\-—–]?\s*/i, '').trim() || lab.raw;
+        return {addr: p, name: name};
+      }
+      p = parentOf(p);
+    }
+    return null;
+  }
+
   function whoInner(addr) {
     const raw = noteText(addr);
     const shown = raw ? displayNote(raw, addr) : '';
     const warn = raw ? warnText(addr, raw) : '';
-    const who = shown ? `<span class="tree-name">${esc(shown)}</span>` : '<span class="tree-name mut">（无备注）</span>';
+    const inh = shown ? null : inheritedL2(addr);
+    const who = shown ? `<span class="tree-name">${esc(shown)}</span>`
+      : inh ? `<span class="tree-name mut" title="${esc('继承上级 ' + shortAddr(inh.addr) + ' 的二级备注')}">${esc('二级：' + inh.name)}</span>`
+      : '<span class="tree-name mut">（无备注）</span>';
     const warnH = warn ? ` <span class="note-warn" title="${esc(warn)}">${esc(warn)}</span>` : '';
     const editBtn = ` <span class="edit" data-act="edit" data-addr="${esc(addr)}" title="编辑备注">✎</span>`;
     return who + warnH + editBtn;
@@ -756,7 +789,7 @@
   g.NetworkTree = {
     findRoots, uplinePath, directChildren, findSearchHits, isAddressQuery,
     referrerMapFromRows, childrenMapFrom, show, search, reveal, render: paintRoots,
-    refreshNotes, refreshMetrics, ensure: ensureTree,
+    refreshNotes, refreshMetrics, ensure: ensureTree, whoHtml: whoInner,
     isReady: function () { return !!(treeRows && treeRows.length); },
     rows: function () { return treeRows || []; },
     TREE_TIMEOUT_MS,
