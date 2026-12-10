@@ -31,11 +31,16 @@ td.l,th.l{text-align:left}.addr{font-family:ui-monospace,Menlo,monospace;font-si
 <div id="msg" class="mut">加载中…</div>
 <div class="cards" id="cards"></div>
 <div class="tw"><table id="t"></table></div>
+<h1 style="margin-top:22px">总累计看板 <span class="mut">· 只统计已「确认已完成」的期数</span></h1>
+<div class="cards" id="tcards"></div>
+<div class="tw"><table id="tday"></table></div>
+<h1 style="margin-top:18px;font-size:15px">各地址累计已获空投</h1>
+<div class="tw"><table id="tall"></table></div>
 <div class="mut" style="margin-top:10px">无限量化读取地址：<span id="rawurl"></span></div>
 <script>
 const RAW='https://raw.githubusercontent.com/jiadiliu101-lab/TP_dashboard/main/airdrop/';
 const $=id=>document.getElementById(id);
-let DOC=null, CONF={days:{},totals:{}}, ROWS=new Map(), NOTES={}, REF=new Map();
+let DOCS={}, DOC=null, CONF={days:{},totals:{}}, ROWS=new Map(), NOTES={}, REF=new Map();
 const milli=s=>{const [i,f='']=String(s).split('.');return Number(i)*1000+Number((f+'000').slice(0,3))};
 const fmt=m=>Math.floor(m/1000)+'.'+String(m%1000).padStart(3,'0');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -74,6 +79,36 @@ function render(){
     h+=`<tr><td class="l">${i+1}</td><td class="l">${who}<br><span class="addr">${r.address}</span></td><td class="l">${under}</td><td>${r.hold}</td><td>${r.amount}</td><td>${CONF.totals[r.address]||'0.000'}</td></tr>`;
   });
   $('t').innerHTML=h;
+  renderTotal();
+}
+function renderTotal(){
+  const days=Object.keys(DOCS).sort(), conf=CONF.days||{};
+  const cd=days.filter(d=>conf[d]);
+  const grand=Object.values(CONF.totals).reduce((s,v)=>s+milli(v),0);
+  $('tcards').innerHTML=[
+    ['已确认期数',cd.length+' / '+days.length],
+    ['累计已发放 TP',fmt(grand)+' TP'],
+    ['累计获得地址数',Object.keys(CONF.totals).length+' 个'],
+    ['待确认期数','<span class="'+(days.length-cd.length?'bad':'ok')+'">'+(days.length-cd.length)+'</span>']
+  ].map(x=>`<div class="c"><span class="mut">${x[0]}</span><b>${x[1]}</b></div>`).join('');
+  let run=0,h='<tr><th class="l">日期</th><th>地址数</th><th>当日发放 TP</th><th class="l">状态</th><th class="l">确认时间（北京）</th><th>累计已确认 TP</th></tr>';
+  for(const d of days){
+    const tot=DOCS[d].rows.reduce((s,r)=>s+milli(r.amount),0), c=conf[d];
+    if(c)run+=tot;
+    const at=c?new Date((c.at+8*3600)*1000).toISOString().replace('T',' ').slice(0,16):'';
+    h+=`<tr><td class="l">${d}</td><td>${DOCS[d].rows.length}</td><td>${fmt(tot)}</td><td class="l ${c?'ok':'bad'}">${c?'已确认':'待确认'}</td><td class="l">${at}</td><td>${fmt(run)}</td></tr>`;
+  }
+  h+=`<tr><td class="l"><b>合计</b></td><td></td><td>${fmt(days.reduce((s,d)=>s+DOCS[d].rows.reduce((a,r)=>a+milli(r.amount),0),0))}</td><td></td><td></td><td><b>${fmt(grand)}</b></td></tr>`;
+  $('tday').innerHTML=h;
+  const per={};
+  for(const d of cd)for(const r of DOCS[d].rows)per[r.address]=(per[r.address]||0)+1;
+  const list=Object.entries(CONF.totals).sort((a,b)=>milli(b[1])-milli(a[1]));
+  let t='<tr><th class="l">#</th><th class="l">面板名称 / 地址</th><th class="l">伞下</th><th>累计已获空投 TP</th><th>已收期数</th></tr>';
+  list.forEach(([a,v],i)=>{const o=owner(a),own=note(a);
+    const who=own?`<b>${esc(own)}</b>`:o?`<b>${esc(o.name)}</b>`:'<span class="mut">无备注</span>';
+    const under=!o?'—':own?'本人':(o.l1&&o.l1!==o.name?`${esc(o.l1)} 伞下第 ${o.l1depth} 层`:`${esc(o.name)} 伞下第 ${o.depth} 层`);
+    t+=`<tr><td class="l">${i+1}</td><td class="l">${who}<br><span class="addr">${a}</span></td><td class="l">${under}</td><td>${v}</td><td>${per[a]||0}</td></tr>`;});
+  $('tall').innerHTML=list.length?t:'<tr><td class="mut" style="text-align:left">还没有已确认的期数。转完账点「确认已完成」后，数量会累计到这里。</td></tr>';
 }
 async function load(day){
   $('msg').textContent='加载中…';
@@ -89,6 +124,7 @@ async function conf(){try{const r=await j('/api/airdrop');if(r.ok)CONF=await r.j
     const [,nr,rr]=await Promise.all([conf(),j('/api/notes'),fetch('all/rows.json',{cache:'default'})]);
     try{NOTES=(await nr.json()).notes||{};}catch(e){}
     try{for(const r of (await rr.json()).rows||[]){const a=String(r.address||'').toLowerCase(),p=String(r.referrer||'').toLowerCase();if(a&&p)REF.set(a,p);}}catch(e){}
+    await Promise.all(idx.days.map(async d=>{try{DOCS[d]=await (await fetch(RAW+'days/'+d+'.json',{cache:'no-store'})).json();}catch(e){}}));
     await load(idx.latest);
   }catch(e){$('msg').innerHTML='<span class="bad">加载失败：'+esc(e.message)+'</span>';}
 })();
