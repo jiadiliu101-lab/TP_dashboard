@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>TP 空投发放 · 独立面板</title>
+<style>
+:root{--bg:#0f141c;--card:#18202c;--line:#2a3547;--fg:#e8eef8;--mut:#8b98ad;--acc:#f0b90b;--ok:#2ecc71;--bad:#ff6b6b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 -apple-system,"PingFang SC",sans-serif;padding:14px;max-width:1100px;margin:0 auto}
+h1{font-size:18px;margin:4px 0 2px}.mut{color:var(--mut);font-size:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0}
+select,button{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font-size:13px}
+button.p{background:var(--acc);color:#111;border-color:var(--acc);font-weight:700}button.d{border-color:var(--bad);color:var(--bad)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:10px 0}
+.c{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.c b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+.tw{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:7px 9px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}th{color:var(--mut);font-weight:600;font-size:12px}
+td.l,th.l{text-align:left}.addr{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--mut)}
+.tag{display:inline-block;padding:1px 7px;border-radius:5px;background:#2a3547;font-size:11px;margin-left:4px}
+#msg{margin:8px 0;min-height:18px}
+</style></head><body>
+<h1>TP 空投发放 <span class="mut">· 链上空投独立面板（与看板数据互不影响）</span></h1>
+<div class="mut">每晚北京 00:00 持币快照 → 名单自动上传 GitHub → 无限量化批量转账读取 → 转完回这里点「确认已完成」，数量累计到各地址。</div>
+<div class="bar">
+  <select id="day"></select>
+  <button id="dl">下载本日名单 CSV</button>
+  <button id="ok" class="p">确认已完成（累计到各地址）</button>
+  <button id="undo" class="d" style="display:none">撤销确认</button>
+</div>
+<div id="msg" class="mut">加载中…</div>
+<div class="cards" id="cards"></div>
+<div class="tw"><table id="t"></table></div>
+<div class="mut" style="margin-top:10px">无限量化读取地址：<span id="rawurl"></span></div>
+<script>
+const RAW='https://raw.githubusercontent.com/jiadiliu101-lab/TP_dashboard/main/airdrop/';
+const $=id=>document.getElementById(id);
+let DOC=null, CONF={days:{},totals:{}}, ROWS=new Map(), NOTES={}, REF=new Map();
+const milli=s=>{const [i,f='']=String(s).split('.');return Number(i)*1000+Number((f+'000').slice(0,3))};
+const fmt=m=>Math.floor(m/1000)+'.'+String(m%1000).padStart(3,'0');
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LOWER=/^(二级|三级|l2|l3)(?![0-9a-z])/i;
+const isL1=n=>!!n&&!LOWER.test(n.trim());
+async function j(u,o){const r=await fetch(u,Object.assign({cache:'no-store',credentials:'same-origin'},o||{}));if(r.status===401){await fetch('/api/session',{cache:'no-store',credentials:'same-origin'});return fetch(u,Object.assign({cache:'no-store',credentials:'same-origin'},o||{}));}return r;}
+function token(){let t=sessionStorage.getItem('tp_notes_token');if(!t){t=prompt('请输入编辑密码（同备注编辑密码）')||'';if(t)sessionStorage.setItem('tp_notes_token',t);}return t;}
+function note(a){const n=NOTES[a];return n&&(n.note||n)||'';}
+// 面板名称 + 伞下层数：自己有备注 → 本人；否则沿推荐人往上找最近的备注地址，数走了几层。
+function owner(a){
+  if(note(a))return {name:note(a),depth:0,l1:isL1(note(a))?note(a):null};
+  let x=REF.get(a),d=1,seen=new Set(),near=null;
+  while(x&&d<20000&&!seen.has(x)){seen.add(x);
+    if(note(x)){ if(!near)near={name:note(x),depth:d}; if(isL1(note(x)))return {name:near.name,depth:near.depth,l1:note(x),l1depth:d}; }
+    x=REF.get(x);d++;}
+  return near?{...near,l1:null}:null;
+}
+function render(){
+  if(!DOC)return;
+  const d=DOC.date,c=CONF.days[d];
+  $('undo').style.display=c?'':'none';$('ok').disabled=!!c;$('ok').textContent=c?'已确认完成 ✓':'确认已完成（累计到各地址）';
+  const tot=DOC.rows.reduce((s,r)=>s+milli(r.amount),0);
+  const grand=Object.values(CONF.totals).reduce((s,v)=>s+milli(v),0);
+  $('cards').innerHTML=[
+    ['发放日期',d+'<span class="mut"> 北京 00:00 快照</span>'],
+    ['当天发放地址',DOC.rows.length+' 个'],
+    ['当天累计发放 TP',fmt(tot)+' TP'],
+    ['状态',c?'<span class="ok">已转账确认</span>':'<span class="bad">待转账</span>'],
+    ['历史已确认累计',fmt(grand)+' TP<span class="mut"> · '+Object.keys(CONF.days).length+' 期</span>']
+  ].map(x=>`<div class="c"><span class="mut">${x[0]}</span><b>${x[1]}</b></div>`).join('');
+  let h='<tr><th class="l">#</th><th class="l">面板名称 / 地址</th><th class="l">伞下</th><th>快照持币</th><th>本日空投</th><th>累计已获空投</th></tr>';
+  DOC.rows.forEach((r,i)=>{
+    const o=owner(r.address),own=note(r.address);
+    const who=own?`<b>${esc(own)}</b><span class="tag">本人</span>`:o?`<b>${esc(o.name)}</b>`:'<span class="mut">无备注</span>';
+    const under=!o?'<span class="mut">—</span>':own?'本人':(o.l1&&o.l1!==o.name?`${esc(o.l1)} 伞下第 ${o.l1depth} 层`:`${esc(o.name)} 伞下第 ${o.depth} 层`);
+    h+=`<tr><td class="l">${i+1}</td><td class="l">${who}<br><span class="addr">${r.address}</span></td><td class="l">${under}</td><td>${r.hold}</td><td>${r.amount}</td><td>${CONF.totals[r.address]||'0.000'}</td></tr>`;
+  });
+  $('t').innerHTML=h;
+}
+async function load(day){
+  $('msg').textContent='加载中…';
+  DOC=await (await fetch(RAW+'days/'+day+'.json',{cache:'no-store'})).json();
+  $('rawurl').textContent=RAW+'latest.csv（address,amount）· 或 '+RAW+'days/'+day+'.json';
+  render();$('msg').textContent='';
+}
+async function conf(){try{const r=await j('/api/airdrop');if(r.ok)CONF=await r.json();}catch(e){}}
+(async()=>{
+  try{
+    const idx=await (await fetch(RAW+'index.json',{cache:'no-store'})).json();
+    $('day').innerHTML=idx.days.slice().reverse().map(d=>`<option>${d}</option>`).join('');
+    const [,nr,rr]=await Promise.all([conf(),j('/api/notes'),fetch('all/rows.json',{cache:'default'})]);
+    try{NOTES=(await nr.json()).notes||{};}catch(e){}
+    try{for(const r of (await rr.json()).rows||[]){const a=String(r.address||'').toLowerCase(),p=String(r.referrer||'').toLowerCase();if(a&&p)REF.set(a,p);}}catch(e){}
+    await load(idx.latest);
+  }catch(e){$('msg').innerHTML='<span class="bad">加载失败：'+esc(e.message)+'</span>';}
+})();
+$('day').onchange=()=>load($('day').value);
+$('dl').onclick=()=>{if(!DOC)return;const b=new Blob(['address,amount\n'+DOC.rows.map(r=>r.address+','+r.amount).join('\n')+'\n'],{type:'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='TP空投_'+DOC.date+'.csv';a.click();};
+async function post(action){
+  const t=token();if(!t)return;
+  const r=await fetch('/api/airdrop',{method:'POST',headers:{'content-type':'application/json','X-Edit-Token':t},body:JSON.stringify({date:DOC.date,action})});
+  const x=await r.json();
+  if(!r.ok){if(r.status===401)sessionStorage.removeItem('tp_notes_token');$('msg').innerHTML='<span class="bad">'+esc(x.error||'失败')+'</span>';return;}
+  CONF=x;render();$('msg').innerHTML='<span class="ok">'+(action==='confirm'?'已确认，数量已累计到各地址':'已撤销确认，累计已扣回')+'</span>';
+}
+$('ok').onclick=()=>{if(DOC&&confirm(`确认 ${DOC.date} 的 ${DOC.rows.length} 个地址已全部转账完成？\n确认后会累计到各地址。`))post('confirm');};
+$('undo').onclick=()=>{if(DOC&&confirm(`撤销 ${DOC.date} 的确认？该日数量会从各地址累计中扣回。`))post('undo');};
+</script></body></html>

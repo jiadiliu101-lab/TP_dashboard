@@ -1,7 +1,7 @@
 # TP 新合约每日持币快照 + 空投清单（北京时间 00:00 快照，00:05 起运行）。
 # 规则：持币 >= 600 TP；空投 = 持币/600，保留 3 位小数，第 4 位四舍五入；每天独立核算；
 #       排除项目方根地址、基金会、公司账号（v2/regions「公司账号」分组）、合约地址（7702 智能钱包算钱包）。
-# 结果只发到 Telegram，不上传产物、不提交到仓库、日志不打印地址（仓库是公开的）。
+# 结果：发 Telegram；同时把「地址 + 空投数量」（链上公开数据，不含备注/层级）提交到 airdrop/（独立空投面板 /airdrop.html 与无限量化读取）。日志不打印地址。
 # 节点：先用 NodeReal 免费档（TP_FREE_CHECK2_URL），失败的那一笔才走付费节点。
 name: TP airdrop snapshot
 
@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   snapshot:
@@ -67,6 +67,18 @@ jobs:
         with:
           path: airdrop-state/transfer-cache.json
           key: tp-airdrop-${{ github.run_id }}
+
+      - name: Publish list to airdrop/ (独立空投面板)
+        if: steps.snap.outputs.code == '0'
+        run: |
+          set -e
+          CSV=$(ls airdrop-state/20??-??-??/TP空投清单_*.csv | sort | tail -1)
+          node tp-airdrop/to-json.mjs "$CSV" airdrop >/dev/null
+          git config user.name "tp-airdrop-bot"; git config user.email "tp-airdrop-bot@users.noreply.github.com"
+          git add airdrop
+          git diff --cached --quiet && exit 0
+          git commit -m "空投名单：$(basename "$CSV" .csv | sed 's/TP空投清单_//')" >/dev/null
+          for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break || sleep 5; done
 
       - name: Send to Telegram
         if: always()
