@@ -1,7 +1,7 @@
 # TP 新合约每日持币快照 + 空投清单（北京时间 00:00 快照，00:05 起运行）。
 # 规则：持币 >= 600 TP；空投 = 持币/600，保留 3 位小数，第 4 位四舍五入；每天独立核算；
 #       排除项目方根地址、基金会、公司账号（v2/regions「公司账号」分组）、合约地址（7702 智能钱包算钱包）。
-# 结果：发 Telegram；同时把「地址 + 空投数量」（链上公开数据，不含备注/层级）提交到 airdrop/（独立空投面板 /airdrop.html 与无限量化读取）。日志不打印地址。
+# 结果：不再往 Telegram 发名单（只在失败时提醒）；把「地址 + 空投数量」（链上公开数据，不含备注/层级）提交到 airdrop/（独立空投面板 /airdrop.html 与无限量化读取）。日志不打印地址。
 # 节点：先用 NodeReal 免费档（TP_FREE_CHECK2_URL），失败的那一笔才走付费节点。
 name: TP airdrop snapshot
 
@@ -80,12 +80,14 @@ jobs:
           git commit -m "空投名单：$(basename "$CSV" .csv | sed 's/TP空投清单_//')" >/dev/null
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break || sleep 5; done
 
-      - name: Send to Telegram
-        if: always()
+      # 成功时不再发名单（用户本地脚本会发，避免两份混淆）；只在没生成或没入库时发一条提醒。
+      # 恢复每天发名单：把 if 改回 always()，并把参数改回 "${{ steps.snap.outputs.code }}"。
+      - name: Warn on Telegram when the list was not saved
+        if: always() && (steps.snap.outputs.code != '0' || failure())
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_AIRDROP_CHAT_ID }}
-        run: bash tp-airdrop/notify.sh "${{ steps.snap.outputs.code }}"
+        run: bash tp-airdrop/notify.sh "1"
 
       - name: Fail when the snapshot failed
         if: steps.snap.outputs.code != '0'
