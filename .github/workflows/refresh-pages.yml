@@ -40,6 +40,21 @@ jobs:
           if [ "${{ inputs.force_deploy }}" != "true" ] && [ "${{ github.ref_name }}" = "main" ] && [ "$h" -ge 3 ] && [ "$h" -lt 10 ] && [ "$m" -ge 5 ]; then run=false; fi
           echo "北京 $h:$m run=$run"; echo "run=$run" >> "$GITHUB_OUTPUT"
 
+      # 空投快照准时启动（2026-12-11 用户要求）：GitHub 自带定时会晚十几个小时，改由这里触发。
+      # 北京 00:05 之后的第一次刷新（通常 00:10）检查今天（北京日）有没有跑过空投工作流，没有就启动一次；
+      # 一天只跑一次，那次没启动成功就由之后的刷新补上。只在 main 上做，测试分支不触发。
+      - name: Start today's airdrop snapshot if it has not run
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          h=$(TZ=Asia/Shanghai date +%-H); m=$(TZ=Asia/Shanghai date +%-M)
+          if [ "$h" -eq 0 ] && [ "$m" -lt 5 ]; then echo "空投：北京 00:05 前不启动"; exit 0; fi
+          since=$(date -u -d "$(TZ=Asia/Shanghai date +%F) 00:00 +0800" +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/airdrop-snapshot.yml/runs?created=>=$since&per_page=1" --jq .total_count) || { echo "空投：查询运行记录失败，下次刷新再试"; exit 0; }
+          if [ "$n" -gt 0 ]; then echo "空投：今天已运行过"; exit 0; fi
+          gh workflow run airdrop-snapshot.yml --ref main && echo "空投：已启动今天的快照" || echo "空投：启动失败，下次刷新再试"
+
   refresh:
     needs: gate
     if: needs.gate.outputs.run == 'true'
