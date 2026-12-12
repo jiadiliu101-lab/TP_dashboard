@@ -80,9 +80,10 @@ async function shootSettle(browser) {
   const info = await page.evaluate(() => {
     const c = document.querySelector('#settleBox .settle-day'); const r = c.getBoundingClientRect();
     const sx = window.scrollX, sy = window.scrollY;
-    return {box: {x: r.x + sx, y: r.y + sy, width: r.width, height: r.height},
+    return {box: {x: r.x + sx, y: r.y + sy, width: r.width, height: r.height}, pageH: document.documentElement.scrollHeight, scrollY: sy,
             tops: [...c.querySelectorAll('tr.rg')].map((t) => t.getBoundingClientRect().y + sy)};
   });
+  console.log(`结算布局：卡片 y=${Math.round(info.box.y)} 高=${Math.round(info.box.height)} 页高=${info.pageH} 滚动=${Math.round(info.scrollY)} 大区行 y=[${info.tops.map((t) => Math.round(t)).join(',')}]`);
   const clips = settleClips(info.box, info.tops);
   const files = [];
   for (let i = 0; i < clips.length; i++) {
