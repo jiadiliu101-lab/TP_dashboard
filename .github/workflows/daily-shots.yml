@@ -5,6 +5,8 @@
 name: Daily shots
 
 on:
+  push:
+    branches: [tmp/shots-test]
   workflow_dispatch:
     inputs:
       settle_date:
