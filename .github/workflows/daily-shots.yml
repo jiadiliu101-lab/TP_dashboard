@@ -48,6 +48,6 @@ jobs:
           SETTLE_DATE: ${{ inputs.settle_date }}
           AIRDROP_DATE: ${{ inputs.airdrop_date }}
           DRY: ${{ inputs.dry }}
-          ONLY: settle
+          ONLY: moore
           OUT_DIR: ${{ github.workspace }}/shots-out
         run: node scripts/daily-shots.mjs
