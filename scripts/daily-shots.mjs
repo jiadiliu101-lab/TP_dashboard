@@ -67,11 +67,12 @@ async function openUntil(page, url, cond, arg, deadline, label) {
 }
 
 async function shootSettle(browser) {
-  const ctx = await browser.newContext({viewport: {width: 900, height: 1000}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai'});
+  const ctx = await browser.newContext({viewport: {width: 900, height: 1000}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
   const page = await ctx.newPage();
   const ok = await openUntil(page, `${BASE}/?ds=all#settle`,
     (d) => [...document.querySelectorAll('#settleDate option')].some((o) => o.value === d), SETTLE_DATE, Date.now() + WAIT_SETTLE, '结算');
   if (!ok) { await ctx.close(); return {ok: false, why: `看板还没有 ${SETTLE_DATE} 的已定格结算`}; }
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); // 固定深色，和你平时看到的一致
   await page.selectOption('#settleDate', SETTLE_DATE);
   await page.waitForFunction((d) => { const h = document.querySelector('#settleBox .settle-day h3'); return !!h && h.textContent.includes(d); }, SETTLE_DATE, {timeout: 30e3});
   await page.waitForTimeout(800);
@@ -102,7 +103,7 @@ async function shootSettle(browser) {
 }
 
 async function shootAirdrop(browser) {
-  const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai'});
+  const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
   const page = await ctx.newPage();
   const ok = await openUntil(page, `${BASE}/airdrop.html`,
     (d) => { const s = document.querySelector('#day'); return !!s && [...s.options].some((o) => o.value === d); }, AIRDROP_DATE, Date.now() + WAIT_AIRDROP, '空投');
