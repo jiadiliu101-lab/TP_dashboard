@@ -1,7 +1,7 @@
 // 每日截图：北京 00:00 定格后，把看板「每日结算」（前一天）和「空投发放」（当天快照）截成几张图，私聊发给主人。
 // 用无头浏览器像普通访客一样打开正式站（页面自己取会话，不需要任何密码 / 令牌）；日志只打印日期、张数、尺寸，不打印名字和金额。
 // 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、
-//   SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
+//   ONLY（settle / airdrop，测试用）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
 import {chromium} from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,6 +12,7 @@ const OUT = process.env.OUT_DIR || 'shots-out';
 const TOKEN = process.env.TG_BOT_TOKEN || '';
 const CHAT = process.env.TG_CHAT_ID || '6911005579';
 const DRY = process.env.DRY === '1';
+const ONLY = process.env.ONLY || ''; // 测试用：settle / airdrop 只做其中一项
 const dates = shotDates();
 const SETTLE_DATE = process.env.SETTLE_DATE || dates.settle;
 const AIRDROP_DATE = process.env.AIRDROP_DATE || dates.airdrop;
@@ -66,7 +67,7 @@ async function openUntil(page, url, cond, arg, deadline, label) {
 }
 
 async function shootSettle(browser) {
-  const ctx = await browser.newContext({viewport: {width: 560, height: 900}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai'});
+  const ctx = await browser.newContext({viewport: {width: 900, height: 1000}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai'});
   const page = await ctx.newPage();
   const ok = await openUntil(page, `${BASE}/?ds=all#settle`,
     (d) => [...document.querySelectorAll('#settleDate option')].some((o) => o.value === d), SETTLE_DATE, Date.now() + WAIT_SETTLE, '结算');
@@ -74,21 +75,25 @@ async function shootSettle(browser) {
   await page.selectOption('#settleDate', SETTLE_DATE);
   await page.waitForFunction((d) => { const h = document.querySelector('#settleBox .settle-day h3'); return !!h && h.textContent.includes(d); }, SETTLE_DATE, {timeout: 30e3});
   await page.waitForTimeout(800);
-  const card = page.locator('#settleBox .settle-day');
-  await card.scrollIntoViewIfNeeded();
-  await page.evaluate(() => window.scrollTo(0, 0));
-  const info = await page.evaluate(() => {
+  const measure = () => page.evaluate(() => {
     const c = document.querySelector('#settleBox .settle-day'); const r = c.getBoundingClientRect();
     const sx = window.scrollX, sy = window.scrollY;
     return {box: {x: r.x + sx, y: r.y + sy, width: r.width, height: r.height}, pageH: document.documentElement.scrollHeight, scrollY: sy,
             tops: [...c.querySelectorAll('tr.rg')].map((t) => t.getBoundingClientRect().y + sy)};
   });
-  console.log(`结算布局：卡片 y=${Math.round(info.box.y)} 高=${Math.round(info.box.height)} 页高=${info.pageH} 滚动=${Math.round(info.scrollY)} 大区行 y=[${info.tops.map((t) => Math.round(t)).join(',')}]`);
+  // 先把窗口拉到整页那么高，再按坐标裁剪（不用 fullPage，避免裁剪框被判超出）
+  await page.evaluate(() => window.scrollTo(0, 0));
+  let info = await measure();
+  await page.setViewportSize({width: 900, height: Math.ceil(info.pageH) + 40});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  info = await measure();
+  console.log(`结算布局：卡片 y=${Math.round(info.box.y)} 高=${Math.round(info.box.height)} 宽=${Math.round(info.box.width)} 页高=${info.pageH} 大区行 y=[${info.tops.map((t) => Math.round(t)).join(',')}]`);
   const clips = settleClips(info.box, info.tops);
   const files = [];
   for (let i = 0; i < clips.length; i++) {
     const p = path.join(OUT, `settle-${SETTLE_DATE}-${i + 1}.png`);
-    await page.screenshot({path: p, clip: clips[i], fullPage: true});
+    await page.screenshot({path: p, clip: clips[i]});
     files.push(p);
     console.log(`结算第 ${i + 1} 张：${Math.round(clips[i].width)}×${Math.round(clips[i].height)}（${info.tops.length} 个大区）`);
   }
@@ -106,13 +111,17 @@ async function shootAirdrop(browser) {
   await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 0));
+  const aH = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({width: 1280, height: aH + 40});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 0));
   const b = await page.evaluate(() => {
     const r = (e) => { const x = e.getBoundingClientRect(); return {x: x.x + scrollX, y: x.y + scrollY, width: x.width, height: x.height}; };
     return {h1: r(document.querySelector('body > h1')), cards: r(document.querySelector('#cards'))};
   });
   const clip = airdropClip(b.h1, b.cards);
   const p = path.join(OUT, `airdrop-${AIRDROP_DATE}.png`);
-  await page.screenshot({path: p, clip, fullPage: true});
+  await page.screenshot({path: p, clip});
   console.log(`空投：${Math.round(clip.width)}×${Math.round(clip.height)}`);
   await ctx.close();
   return {ok: true, files: [p]};
@@ -127,6 +136,7 @@ try {
     ['结算', shootSettle, `TP 每日结算 · ${SETTLE_DATE}（北京时间）`],
     ['空投', shootAirdrop, `TP 空投发放 · ${AIRDROP_DATE}`],
   ]) {
+    if (ONLY && ONLY !== (name === '结算' ? 'settle' : 'airdrop')) continue;
     try {
       const r = await fn(browser);
       if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
