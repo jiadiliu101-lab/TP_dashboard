@@ -98,6 +98,34 @@ async function shootSettle(browser) {
     files.push(p);
     console.log(`结算第 ${i + 1} 张：${Math.round(clips[i].width)}×${Math.round(clips[i].height)}（${info.tops.length} 个大区）`);
   }
+  // 第 4 张：Moore 团队所有分支（账单）全部展开的完整图（2026-12-13 用户要求）。展开放在前 3 张之后，不影响它们。
+  try {
+    await page.evaluate(() => {
+      document.querySelectorAll('#settleBox .settle-day .st-open[aria-expanded="false"]').forEach((b) => b.click());
+    });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const h2 = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({width: 900, height: h2 + 40});
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const m = await page.evaluate(() => {
+      const c = document.querySelector('#settleBox .settle-day'); const sy = window.scrollY;
+      const rgs = [...c.querySelectorAll('tr.rg')];
+      const i = rgs.findIndex((t) => /^\s*Moore/i.test(t.textContent));
+      const cr = c.getBoundingClientRect();
+      const top = i >= 0 ? rgs[i].getBoundingClientRect().y + sy : null;
+      const bottom = i >= 0 ? (rgs[i + 1] ? rgs[i + 1].getBoundingClientRect().y + sy : cr.y + sy + cr.height) : null;
+      return {i, top, bottom, x: cr.x + window.scrollX, width: cr.width};
+    });
+    if (m.i >= 0) {
+      const clip = {x: m.x, y: m.top, width: m.width, height: m.bottom - m.top};
+      const p = path.join(OUT, `settle-${SETTLE_DATE}-moore-expanded.png`);
+      await page.screenshot({path: p, clip});
+      files.push(p);
+      console.log(`结算第 ${files.length} 张（Moore 全部展开）：${Math.round(clip.width)}×${Math.round(clip.height)}`);
+    } else console.log('没找到 Moore 团队分组，跳过展开图');
+  } catch (e) { console.log('展开图失败：' + e.message); }
   await ctx.close();
   return {ok: true, files};
 }
