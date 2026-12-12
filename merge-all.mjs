@@ -13,6 +13,7 @@ import {todayUmbrellaByAddress, buildTodayUmbrellaJson} from './lib/today-umbrel
 import {buildDaySnapshot, beijingDayStart, fmtBJ} from './snapshots.mjs';
 import {writeDashboardSplit, writeSnapshotSidecarsInDir} from './lib/split-payload.mjs';
 import {buildMealData} from './lib/meal-data.mjs';
+import {buildDepositFeed} from './lib/deposits-feed.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const OLD_DB = path.join(DIR, 'data/db.json');
@@ -340,6 +341,7 @@ export function writeBotFiles(db, dir, snapDir) {
   }
   const top = by => [...db.rows].sort((a, b) => b[by] - a[by]).slice(0, 30).map(slim);
   fs.writeFileSync(path.join(dir, 'top.json'), JSON.stringify({generatedAt: db.generatedAt, dataCutTime: db.summary.dataCutTime, byTeamUsdt: top('teamUsdt'), byPersonalUsdt: top('personalUsdt'), byTeamCount: top('teamCount'), byDirectCount: top('directCount')}));
+  fs.writeFileSync(path.join(dir, 'deposits.json'), JSON.stringify(buildDepositFeed(db)));
   fs.writeFileSync(path.join(dir, 'recent.json'), JSON.stringify({dataCutTime: db.summary.dataCutTime, tx: db.tx.slice(0, 50).map(t => ({time: t.time, type: t.type, typeCn: t.typeCn, address: t.address, amount: t.amount, token: t.token, tx: t.tx}))}));
   fs.writeFileSync(path.join(dir, 'daily.json'), JSON.stringify({timezone: 'UTC+8', days: db.dailyBeijing}));
   fs.writeFileSync(path.join(dir, 'today.json'), JSON.stringify(buildTodayUmbrellaJson(db)));
