@@ -1,0 +1,55 @@
+# 每日截图私聊发给主人（2026-12-13 用户要求）：北京 00:00 定格后，把看板「每日结算」（前一天，按三大区分几张）
+# 和「空投发放」（当天快照）截图，用 TG_AIRDROP_BOT_TOKEN 对应的机器人私聊发给主人。
+# 由 refresh-pages.yml 的 gate job 在北京 00:05 后第一次刷新时启动，一天一次；脚本自己等结算定格 / 空投快照出来再截。
+# 只读：只像访客一样打开正式站，不写任何数据。日志只打印日期、张数和尺寸。
+name: Daily shots
+
+on:
+  workflow_dispatch:
+    inputs:
+      settle_date:
+        description: 结算日期（北京时间），留空 = 北京昨天
+        required: false
+        default: ""
+      airdrop_date:
+        description: 空投日期，留空 = 北京今天
+        required: false
+        default: ""
+      only:
+        description: 只发其中一项：settle（结算 3 张）/ airdrop（空投）/ moore（只重发 Moore 全部展开图）；留空 = 全部
+        required: false
+        default: ""
+      dry:
+        description: 只截图不发送（1 = 是）
+        required: false
+        default: ""
+
+concurrency:
+  group: daily-shots
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install browser
+        run: |
+          npm i --no-save --no-package-lock playwright@1.52.0
+          npx playwright install --with-deps chromium
+      - name: Take and send screenshots
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          SETTLE_DATE: ${{ inputs.settle_date }}
+          AIRDROP_DATE: ${{ inputs.airdrop_date }}
+          DRY: ${{ inputs.dry }}
+          ONLY: ${{ inputs.only }}
+          OUT_DIR: ${{ github.workspace }}/shots-out
+        run: node scripts/daily-shots.mjs

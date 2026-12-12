@@ -56,6 +56,20 @@ jobs:
           # gate 没有 checkout，gh 必须用 --repo 指明仓库（12-12 00:10 起因缺这个启动失败）；失败时打 warning，运行页面能看到。
           gh workflow run airdrop-snapshot.yml --repo "${{ github.repository }}" --ref main && echo "空投：已启动今天的快照" || echo "::warning::空投：启动失败，下次刷新再试"
 
+      # 每日截图（2026-12-13 用户要求）：同样北京 00:05 之后第一次刷新启动，一天一次；
+      # 脚本自己等「前一天结算已定格」和「今天空投快照出来」再截图，用 TG_AIRDROP_BOT_TOKEN 私聊发给主人。只在 main 上做。
+      - name: Start today's daily shots if it has not run
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          h=$(TZ=Asia/Shanghai date +%-H); m=$(TZ=Asia/Shanghai date +%-M)
+          if [ "$h" -eq 0 ] && [ "$m" -lt 5 ]; then echo "截图：北京 00:05 前不启动"; exit 0; fi
+          since=$(date -u -d "$(TZ=Asia/Shanghai date +%F) 00:00 +0800" +%Y-%m-%dT%H:%M:%SZ)
+          n=$(gh api "repos/${{ github.repository }}/actions/workflows/daily-shots.yml/runs?created=>=$since&per_page=1" --jq .total_count) || { echo "::warning::截图：查询运行记录失败，下次刷新再试"; exit 0; }
+          if [ "$n" -gt 0 ]; then echo "截图：今天已运行过"; exit 0; fi
+          gh workflow run daily-shots.yml --repo "${{ github.repository }}" --ref main && echo "截图：已启动今天的截图" || echo "::warning::截图：启动失败，下次刷新再试"
+
   refresh:
     needs: gate
     if: needs.gate.outputs.run == 'true'

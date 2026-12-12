@@ -1,0 +1,184 @@
+// 每日截图：北京 00:00 定格后，把看板「每日结算」（前一天）和「空投发放」（当天快照）截成几张图，私聊发给主人。
+// 用无头浏览器像普通访客一样打开正式站（页面自己取会话，不需要任何密码 / 令牌）；日志只打印日期、张数、尺寸，不打印名字和金额。
+// 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、
+//   ONLY（settle / airdrop / moore：只做其中一项，moore = 只重发 Moore 展开图）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
+import {chromium} from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+import {shotDates, settleClips, airdropClip} from '../lib/daily-shots.mjs';
+
+const BASE = (process.env.BASE_URL || 'https://tp-dashboard-aeg.pages.dev').replace(/\/$/, '');
+const OUT = process.env.OUT_DIR || 'shots-out';
+const TOKEN = process.env.TG_BOT_TOKEN || '';
+const CHAT = process.env.TG_CHAT_ID || '6911005579';
+const DRY = process.env.DRY === '1';
+const ONLY = process.env.ONLY || ''; // settle / airdrop / moore 只做其中一项
+const dates = shotDates();
+const SETTLE_DATE = process.env.SETTLE_DATE || dates.settle;
+const AIRDROP_DATE = process.env.AIRDROP_DATE || dates.airdrop;
+const WAIT_SETTLE = Number(process.env.WAIT_SETTLE_MIN || 45) * 60e3;
+const WAIT_AIRDROP = Number(process.env.WAIT_AIRDROP_MIN || 100) * 60e3;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+fs.mkdirSync(OUT, {recursive: true});
+
+async function tg(method, form) {
+  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {method: 'POST', body: form});
+  const j = await r.json().catch(() => ({}));
+  if (!j.ok) throw new Error(`Telegram ${method} 失败：${j.error_code || r.status} ${j.description || ''}`.trim());
+  return j;
+}
+async function sendText(text) {
+  if (DRY || !TOKEN) return;
+  const f = new FormData(); f.append('chat_id', CHAT); f.append('text', text);
+  await tg('sendMessage', f);
+}
+async function sendPhotos(files, caption) {
+  if (DRY) { console.log(`DRY：不发送 ${files.length} 张`); return; }
+  if (!TOKEN) throw new Error('没有配置 Telegram 机器人密钥');
+  const f = new FormData(); f.append('chat_id', CHAT);
+  if (files.length === 1) {
+    f.append('caption', caption);
+    f.append('photo', new Blob([fs.readFileSync(files[0])], {type: 'image/png'}), path.basename(files[0]));
+    await tg('sendPhoto', f);
+    return;
+  }
+  const media = files.map((p, i) => ({type: 'photo', media: `attach://p${i}`, ...(i === 0 ? {caption} : {})}));
+  f.append('media', JSON.stringify(media));
+  files.forEach((p, i) => f.append(`p${i}`, new Blob([fs.readFileSync(p)], {type: 'image/png'}), path.basename(p)));
+  await tg('sendMediaGroup', f);
+}
+
+/** 打开页面，等 cond 成立；到不了就每分钟重新加载一次，直到 deadline。 */
+async function openUntil(page, url, cond, arg, deadline, label) {
+  let n = 0;
+  for (;;) {
+    n++;
+    try {
+      await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 60e3});
+      await page.waitForFunction(cond, arg, {timeout: 90e3});
+      console.log(`${label}：第 ${n} 次打开就绪`);
+      return true;
+    } catch (e) {
+      if (Date.now() > deadline) { console.log(`${label}：等到截止仍未就绪（${n} 次）`); return false; }
+      console.log(`${label}：第 ${n} 次还没好，1 分钟后重试`);
+      await sleep(60e3);
+    }
+  }
+}
+
+async function shootSettle(browser) {
+  const ctx = await browser.newContext({viewport: {width: 900, height: 1000}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
+  const page = await ctx.newPage();
+  const ok = await openUntil(page, `${BASE}/?ds=all#settle`,
+    (d) => [...document.querySelectorAll('#settleDate option')].some((o) => o.value === d), SETTLE_DATE, Date.now() + WAIT_SETTLE, '结算');
+  if (!ok) { await ctx.close(); return {ok: false, why: `看板还没有 ${SETTLE_DATE} 的已定格结算`}; }
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); // 固定深色，和你平时看到的一致
+  await page.selectOption('#settleDate', SETTLE_DATE);
+  await page.waitForFunction((d) => { const h = document.querySelector('#settleBox .settle-day h3'); return !!h && h.textContent.includes(d); }, SETTLE_DATE, {timeout: 30e3});
+  await page.waitForTimeout(800);
+  const measure = () => page.evaluate(() => {
+    const c = document.querySelector('#settleBox .settle-day'); const r = c.getBoundingClientRect();
+    const sx = window.scrollX, sy = window.scrollY;
+    return {box: {x: r.x + sx, y: r.y + sy, width: r.width, height: r.height}, pageH: document.documentElement.scrollHeight, scrollY: sy,
+            tops: [...c.querySelectorAll('tr.rg')].map((t) => t.getBoundingClientRect().y + sy)};
+  });
+  // 先把窗口拉到整页那么高，再按坐标裁剪（不用 fullPage，避免裁剪框被判超出）
+  await page.evaluate(() => window.scrollTo(0, 0));
+  let info = await measure();
+  await page.setViewportSize({width: 900, height: Math.ceil(info.pageH) + 40});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  info = await measure();
+  console.log(`结算布局：卡片 y=${Math.round(info.box.y)} 高=${Math.round(info.box.height)} 宽=${Math.round(info.box.width)} 页高=${info.pageH} 大区行 y=[${info.tops.map((t) => Math.round(t)).join(',')}]`);
+  const clips = settleClips(info.box, info.tops);
+  const files = [];
+  for (let i = 0; i < clips.length; i++) {
+    const p = path.join(OUT, `settle-${SETTLE_DATE}-${i + 1}.png`);
+    await page.screenshot({path: p, clip: clips[i]});
+    files.push(p);
+    console.log(`结算第 ${i + 1} 张：${Math.round(clips[i].width)}×${Math.round(clips[i].height)}（${info.tops.length} 个大区）`);
+  }
+  let moore = null;
+  // 单独一张：Moore 团队所有分支（账单）全部展开的完整图（2026-12-13 用户要求）。展开放在前 3 张之后，不影响它们。
+  try {
+    await page.evaluate(() => {
+      document.querySelectorAll('#settleBox .settle-day .st-open[aria-expanded="false"]').forEach((b) => b.click());
+    });
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const h2 = await page.evaluate(() => document.documentElement.scrollHeight);
+    await page.setViewportSize({width: 900, height: h2 + 40});
+    await page.waitForTimeout(500);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const m = await page.evaluate(() => {
+      const c = document.querySelector('#settleBox .settle-day'); const sy = window.scrollY;
+      const rgs = [...c.querySelectorAll('tr.rg')];
+      const i = rgs.findIndex((t) => /^\s*Moore/i.test(t.textContent));
+      const cr = c.getBoundingClientRect();
+      const top = i >= 0 ? rgs[i].getBoundingClientRect().y + sy : null;
+      const bottom = i >= 0 ? (rgs[i + 1] ? rgs[i + 1].getBoundingClientRect().y + sy : cr.y + sy + cr.height) : null;
+      return {i, top, bottom, x: cr.x + window.scrollX, width: cr.width};
+    });
+    if (m.i >= 0) {
+      const clip = {x: m.x, y: m.top, width: m.width, height: m.bottom - m.top};
+      const p = path.join(OUT, `settle-${SETTLE_DATE}-moore-expanded.png`);
+      await page.screenshot({path: p, clip});
+      moore = p;
+      console.log(`Moore 全部展开图：${Math.round(clip.width)}×${Math.round(clip.height)}`);
+    } else console.log('没找到 Moore 团队分组，跳过展开图');
+  } catch (e) { console.log('展开图失败：' + e.message); }
+  await ctx.close();
+  return {ok: true, files, moore};
+}
+
+async function shootAirdrop(browser) {
+  const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
+  const page = await ctx.newPage();
+  const ok = await openUntil(page, `${BASE}/airdrop.html`,
+    (d) => { const s = document.querySelector('#day'); return !!s && [...s.options].some((o) => o.value === d); }, AIRDROP_DATE, Date.now() + WAIT_AIRDROP, '空投');
+  if (!ok) { await ctx.close(); return {ok: false, why: `还没有 ${AIRDROP_DATE} 的空投快照`}; }
+  await page.selectOption('#day', AIRDROP_DATE);
+  await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
+  await page.waitForTimeout(800);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const aH = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({width: 1280, height: aH + 40});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const b = await page.evaluate(() => {
+    const r = (e) => { const x = e.getBoundingClientRect(); return {x: x.x + scrollX, y: x.y + scrollY, width: x.width, height: x.height}; };
+    return {h1: r(document.querySelector('body > h1')), cards: r(document.querySelector('#cards'))};
+  });
+  const clip = airdropClip(b.h1, b.cards);
+  const p = path.join(OUT, `airdrop-${AIRDROP_DATE}.png`);
+  await page.screenshot({path: p, clip});
+  console.log(`空投：${Math.round(clip.width)}×${Math.round(clip.height)}`);
+  await ctx.close();
+  return {ok: true, files: [p]};
+}
+
+const browser = await chromium.launch();
+const problems = [];
+try {
+  console.log(`日期：结算 ${SETTLE_DATE}，空投 ${AIRDROP_DATE}${DRY ? '（DRY）' : ''}`);
+  // 结算先发（定格后很快就有），空投要等链上快照，晚发没关系。
+  for (const [name, fn, cap] of [
+    ['结算', shootSettle, `TP 每日结算 · ${SETTLE_DATE}（北京时间）`],
+    ['空投', shootAirdrop, `TP 空投发放 · ${AIRDROP_DATE}`],
+  ]) {
+    if (ONLY && ONLY !== (name === '结算' ? 'settle' : 'airdrop') && !(name === '结算' && ONLY === 'moore')) continue;
+    try {
+      const r = await fn(browser);
+      if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
+      if (ONLY !== 'moore') { await sendPhotos(r.files, cap); console.log(`${name}：已发送 ${r.files.length} 张`); }
+      // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
+      if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }
+      else if (name === '结算' && ONLY === 'moore') problems.push('Moore 展开图没有生成');
+    } catch (e) { problems.push(`${name}：${e.message}`); console.log(`${name}失败：${e.message}`); }
+  }
+} finally { await browser.close(); }
+
+if (problems.length) {
+  try { await sendText('⚠️ 每日截图没有全部发出：\n' + problems.join('\n') + '\n请到 GitHub Actions 的「Daily shots」查看。'); } catch (e) { console.log('提醒也没发出：' + e.message); }
+  process.exit(1);
+}
