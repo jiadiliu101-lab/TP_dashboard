@@ -15,6 +15,10 @@ on:
         description: 空投日期，留空 = 北京今天
         required: false
         default: ""
+      only:
+        description: 只发其中一项：settle（结算 3 张）/ airdrop（空投）/ moore（只重发 Moore 全部展开图）；留空 = 全部
+        required: false
+        default: ""
       dry:
         description: 只截图不发送（1 = 是）
         required: false
@@ -46,5 +50,6 @@ jobs:
           SETTLE_DATE: ${{ inputs.settle_date }}
           AIRDROP_DATE: ${{ inputs.airdrop_date }}
           DRY: ${{ inputs.dry }}
+          ONLY: ${{ inputs.only }}
           OUT_DIR: ${{ github.workspace }}/shots-out
         run: node scripts/daily-shots.mjs

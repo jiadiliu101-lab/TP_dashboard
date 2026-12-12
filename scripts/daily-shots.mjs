@@ -1,7 +1,7 @@
 // 每日截图：北京 00:00 定格后，把看板「每日结算」（前一天）和「空投发放」（当天快照）截成几张图，私聊发给主人。
 // 用无头浏览器像普通访客一样打开正式站（页面自己取会话，不需要任何密码 / 令牌）；日志只打印日期、张数、尺寸，不打印名字和金额。
 // 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、
-//   ONLY（settle / airdrop，测试用）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
+//   ONLY（settle / airdrop / moore：只做其中一项，moore = 只重发 Moore 展开图）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
 import {chromium} from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,7 @@ const OUT = process.env.OUT_DIR || 'shots-out';
 const TOKEN = process.env.TG_BOT_TOKEN || '';
 const CHAT = process.env.TG_CHAT_ID || '6911005579';
 const DRY = process.env.DRY === '1';
-const ONLY = process.env.ONLY || ''; // 测试用：settle / airdrop 只做其中一项
+const ONLY = process.env.ONLY || ''; // settle / airdrop / moore 只做其中一项
 const dates = shotDates();
 const SETTLE_DATE = process.env.SETTLE_DATE || dates.settle;
 const AIRDROP_DATE = process.env.AIRDROP_DATE || dates.airdrop;
@@ -98,7 +98,8 @@ async function shootSettle(browser) {
     files.push(p);
     console.log(`结算第 ${i + 1} 张：${Math.round(clips[i].width)}×${Math.round(clips[i].height)}（${info.tops.length} 个大区）`);
   }
-  // 第 4 张：Moore 团队所有分支（账单）全部展开的完整图（2026-12-13 用户要求）。展开放在前 3 张之后，不影响它们。
+  let moore = null;
+  // 单独一张：Moore 团队所有分支（账单）全部展开的完整图（2026-12-13 用户要求）。展开放在前 3 张之后，不影响它们。
   try {
     await page.evaluate(() => {
       document.querySelectorAll('#settleBox .settle-day .st-open[aria-expanded="false"]').forEach((b) => b.click());
@@ -122,12 +123,12 @@ async function shootSettle(browser) {
       const clip = {x: m.x, y: m.top, width: m.width, height: m.bottom - m.top};
       const p = path.join(OUT, `settle-${SETTLE_DATE}-moore-expanded.png`);
       await page.screenshot({path: p, clip});
-      files.push(p);
-      console.log(`结算第 ${files.length} 张（Moore 全部展开）：${Math.round(clip.width)}×${Math.round(clip.height)}`);
+      moore = p;
+      console.log(`Moore 全部展开图：${Math.round(clip.width)}×${Math.round(clip.height)}`);
     } else console.log('没找到 Moore 团队分组，跳过展开图');
   } catch (e) { console.log('展开图失败：' + e.message); }
   await ctx.close();
-  return {ok: true, files};
+  return {ok: true, files, moore};
 }
 
 async function shootAirdrop(browser) {
@@ -165,12 +166,14 @@ try {
     ['结算', shootSettle, `TP 每日结算 · ${SETTLE_DATE}（北京时间）`],
     ['空投', shootAirdrop, `TP 空投发放 · ${AIRDROP_DATE}`],
   ]) {
-    if (ONLY && ONLY !== (name === '结算' ? 'settle' : 'airdrop')) continue;
+    if (ONLY && ONLY !== (name === '结算' ? 'settle' : 'airdrop') && !(name === '结算' && ONLY === 'moore')) continue;
     try {
       const r = await fn(browser);
       if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
-      await sendPhotos(r.files, cap);
-      console.log(`${name}：已发送 ${r.files.length} 张`);
+      if (ONLY !== 'moore') { await sendPhotos(r.files, cap); console.log(`${name}：已发送 ${r.files.length} 张`); }
+      // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
+      if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }
+      else if (name === '结算' && ONLY === 'moore') problems.push('Moore 展开图没有生成');
     } catch (e) { problems.push(`${name}：${e.message}`); console.log(`${name}失败：${e.message}`); }
   }
 } finally { await browser.close(); }
