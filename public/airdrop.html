@@ -135,7 +135,7 @@ async function post(action){
   const r=await fetch('/api/airdrop',{method:'POST',headers:{'content-type':'application/json','X-Edit-Token':t},body:JSON.stringify({date:DOC.date,action})});
   const x=await r.json();
   if(!r.ok){if(r.status===401)sessionStorage.removeItem('tp_notes_token');$('msg').innerHTML='<span class="bad">'+esc(x.error||'失败')+'</span>';return;}
-  CONF=x;render();$('msg').innerHTML='<span class="ok">'+(action==='confirm'?'已确认，数量已累计到各地址':'已撤销确认，累计已扣回')+'</span>';
+  CONF=x;render();$('msg').innerHTML='<span class="ok">'+(action==='confirm'?'已确认，数量已累计到各地址'+(x.shots==='sent'?'，截图已在发往 Telegram':''):'已撤销确认，累计已扣回')+'</span>'+(action==='confirm'&&x.shots==='failed'?' <span class="bad">截图没能启动</span>':'');
 }
 $('ok').onclick=()=>{if(DOC&&confirm(`确认 ${DOC.date} 的 ${DOC.rows.length} 个地址已全部转账完成？\n确认后会累计到各地址。`))post('confirm');};
 $('undo').onclick=()=>{if(DOC&&confirm(`撤销 ${DOC.date} 的确认？该日数量会从各地址累计中扣回。`))post('undo');};

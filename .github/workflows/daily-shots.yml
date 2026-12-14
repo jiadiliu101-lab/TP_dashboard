@@ -19,6 +19,10 @@ on:
         description: 只发其中一项：settle（结算 3 张）/ airdrop（空投）/ moore（只重发 Moore 全部展开图）；留空 = 全部
         required: false
         default: ""
+      require_confirmed:
+        description: 空投截图要等看板里该期显示「已转账确认」再截（空投面板点确认后自动启动时为 1）
+        required: false
+        default: ""
       dry:
         description: 只截图不发送（1 = 是）
         required: false
@@ -51,5 +55,6 @@ jobs:
           AIRDROP_DATE: ${{ inputs.airdrop_date }}
           DRY: ${{ inputs.dry }}
           ONLY: ${{ inputs.only }}
+          REQUIRE_CONFIRMED: ${{ inputs.require_confirmed }}
           OUT_DIR: ${{ github.workspace }}/shots-out
         run: node scripts/daily-shots.mjs

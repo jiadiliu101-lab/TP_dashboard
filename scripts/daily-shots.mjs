@@ -139,6 +139,16 @@ async function shootAirdrop(browser) {
   if (!ok) { await ctx.close(); return {ok: false, why: `还没有 ${AIRDROP_DATE} 的空投快照`}; }
   await page.selectOption('#day', AIRDROP_DATE);
   await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
+  if (process.env.REQUIRE_CONFIRMED === '1') {
+    // 确认刚写入，页面可能还读到旧状态：最多等 3 分钟，每 20 秒重新加载一次，等到显示「已转账确认」
+    const until = Date.now() + 180e3;
+    while (!(await page.evaluate(() => document.body.innerText.includes('已转账确认')))) {
+      if (Date.now() > until) { await ctx.close(); return {ok: false, why: `看板还没显示 ${AIRDROP_DATE} 已转账确认`}; }
+      await sleep(20e3);
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3}).catch(() => {});
+    }
+  }
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 0));
   const aH = await page.evaluate(() => document.documentElement.scrollHeight);
