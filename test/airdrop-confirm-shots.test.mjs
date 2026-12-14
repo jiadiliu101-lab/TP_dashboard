@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {dispatchShots} from '../functions/api/airdrop.js';
+import {dispatchShots} from '../lib/airdrop-dispatch.mjs';
 
 test('确认后启动空投截图：带令牌才发，发往 daily-shots 只截空投', async () => {
   assert.equal(await dispatchShots({}, '2026-12-15'), 'no-token');
