@@ -185,31 +185,26 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash scripts/index-state.sh prune
 
-  # 每日流程按先后顺序一步一步来（2026-12-14 用户要求，12-14 夜里 00:10 截图 / 空投快照 / 机器人推送 / 刷新部署挤在同一时段，面板卡住）：
-  #   1. 机器人内部数据汇总（北京 00:00，机器人那边的 cron）
-  #   2. 结算截图（3 张 + Moore 展开图）：北京 00:10 之后，本次刷新和部署结束后才启动，一天一次
-  #   3. 空投名单（空投快照）：结算截图发完（成功）之后的下一次刷新结束后才启动，一天一次
-  #   4. 无限量化转账、主人确认后，再手动启动空投面板截图：gh workflow run daily-shots.yml -f only=airdrop
-  # 这一步在刷新 job 之后，所以不会和刷新部署同时跑；一次刷新最多启动一步。只在 main 上做。
+  # 每日流程（2026-12-14 用户要求）：北京 00:00 那次刷新约 00:02 定格并部署完，这一步紧接着启动，不再等 00:10：
+  #   - 空投名单（空投快照，只读链上数据）：00:02 左右启动
+  #   - 结算截图（3 张 + Moore 展开图，只结算）：同时启动，脚本自己等结算定格再截、等表格画出来再发
+  #   - 空投面板截图：等无限量化转账、主人确认后手动启动：gh workflow run daily-shots.yml -f only=airdrop
+  # 机器人日报 / 结算推送由机器人自己的 cron 在北京 00:03 发（cf-tgagnes）。
+  # 这一步在刷新 job 之后，不会和刷新部署同时跑；每个步骤一天只启动一次，没启动成功由之后的刷新补上。只在 main 上做。
   after:
     needs: refresh
     if: always() && needs.refresh.result == 'success' && github.ref_name == 'main'
     runs-on: ubuntu-latest
     steps:
-      - name: Start the next daily step (shots, then airdrop snapshot)
+      - name: Start today's airdrop snapshot and settle shots
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           h=$(TZ=Asia/Shanghai date +%-H); m=$(TZ=Asia/Shanghai date +%-M)
-          if [ "$h" -eq 0 ] && [ "$m" -lt 10 ]; then echo "每日流程：北京 00:10 前不启动"; exit 0; fi
+          if [ "$h" -eq 0 ] && [ "$m" -lt 1 ]; then echo "每日流程：北京 00:01 前不启动"; exit 0; fi
           since=$(date -u -d "$(TZ=Asia/Shanghai date +%F) 00:00 +0800" +%Y-%m-%dT%H:%M:%SZ)
           R="repos/${{ github.repository }}/actions/workflows"
-          shots=$(gh api "$R/daily-shots.yml/runs?created=>=$since&per_page=1" --jq '.workflow_runs[0] | [.status, .conclusion] | @tsv') || { echo "::warning::每日流程：查询截图记录失败，下次刷新再试"; exit 0; }
-          if [ -z "$shots" ]; then
-            gh workflow run daily-shots.yml --repo "${{ github.repository }}" --ref main -f only=settle && echo "每日流程：已启动结算截图" || echo "::warning::每日流程：结算截图启动失败，下次刷新再试"
-            exit 0
-          fi
-          if [ "$shots" != "completed	success" ]; then echo "每日流程：结算截图还没成功结束（$shots），先不启动空投名单"; exit 0; fi
-          n=$(gh api "$R/airdrop-snapshot.yml/runs?created=>=$since&per_page=1" --jq .total_count) || { echo "::warning::每日流程：查询空投记录失败，下次刷新再试"; exit 0; }
-          if [ "$n" -gt 0 ]; then echo "每日流程：今天都已启动"; exit 0; fi
-          gh workflow run airdrop-snapshot.yml --repo "${{ github.repository }}" --ref main && echo "每日流程：已启动空投名单" || echo "::warning::每日流程：空投名单启动失败，下次刷新再试"
+          n=$(gh api "$R/airdrop-snapshot.yml/runs?created=>=$since&per_page=1" --jq .total_count) || { echo "::warning::空投：查询运行记录失败，下次刷新再试"; n=1; }
+          if [ "$n" -eq 0 ]; then gh workflow run airdrop-snapshot.yml --repo "${{ github.repository }}" --ref main && echo "空投：已启动今天的名单" || echo "::warning::空投：启动失败，下次刷新再试"; else echo "空投：今天已启动"; fi
+          n=$(gh api "$R/daily-shots.yml/runs?created=>=$since&per_page=1" --jq .total_count) || { echo "::warning::截图：查询运行记录失败，下次刷新再试"; n=1; }
+          if [ "$n" -eq 0 ]; then gh workflow run daily-shots.yml --repo "${{ github.repository }}" --ref main -f only=settle && echo "截图：已启动结算截图" || echo "::warning::截图：启动失败，下次刷新再试"; else echo "截图：今天已启动"; fi
