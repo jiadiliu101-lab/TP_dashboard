@@ -141,6 +141,20 @@ async function shootAirdrop(browser) {
   if (!ok) { await ctx.close(); return {ok: false, why: `还没有 ${AIRDROP_DATE} 的空投快照`}; }
   await page.selectOption('#day', AIRDROP_DATE);
   await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
+  const waitMin = Number(process.env.WAIT_CONFIRM_MIN || 0);
+  if (waitMin > 0) {
+    // 等主人在空投面板点「确认已完成」：每分钟重新加载一次，看到「已转账确认」就截图发送（2026-12-14 用户要求：点确认后自动截图）
+    const until = Date.now() + waitMin * 60e3;
+    let n = 0;
+    while (!(await page.evaluate(() => document.body.innerText.includes('已转账确认')))) {
+      if (Date.now() > until) { console.log(`空投：等了 ${waitMin} 分钟仍未确认，不发送（确认后可手动运行 Daily shots，only=airdrop）`); await ctx.close(); return {ok: true, files: [], skipped: true}; }
+      await sleep(60e3);
+      n++;
+      await page.reload({waitUntil: 'domcontentloaded'});
+      await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3}).catch(() => {});
+    }
+    console.log(`空投：已确认（等了 ${n} 分钟）`);
+  }
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 0));
   const aH = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -172,6 +186,7 @@ try {
     try {
       const r = await fn(browser);
       if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
+      if (r.skipped) continue;
       if (ONLY !== 'moore') { await sendPhotos(r.files, cap); console.log(`${name}：已发送 ${r.files.length} 张`); }
       // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
       if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }
