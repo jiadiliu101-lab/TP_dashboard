@@ -1,0 +1,45 @@
+# 空投面板截图（2026-12-14 用户要求）：空投名单出来后一直等主人在空投面板点「确认已完成」，
+# 点了就自动截图私聊发到 Telegram，不需要任何额外密钥（和结算截图一样，像访客一样打开正式站）。
+# 由 refresh-pages.yml 的 after job 在北京 00:00 那次刷新结束后启动，一天一次；最多等 30 分钟（每 5 分钟看一次），没确认就不发（之后可手动运行，ONLY=airdrop）。
+name: Airdrop shot
+
+on:
+  workflow_dispatch:
+    inputs:
+      airdrop_date:
+        description: 空投日期，留空 = 北京今天
+        required: false
+        default: ""
+      wait_confirm_min:
+        description: 等待确认的分钟数（默认 30；填 0 = 不等，直接截）
+        required: false
+        default: "30"
+
+concurrency:
+  group: airdrop-shot
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install browser
+        run: |
+          npm i --no-save --no-package-lock playwright@1.52.0
+          npx playwright install --with-deps chromium
+      - name: Take and send screenshots
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          AIRDROP_DATE: ${{ inputs.airdrop_date }}
+          ONLY: airdrop
+          WAIT_CONFIRM_MIN: ${{ inputs.wait_confirm_min }}
+          OUT_DIR: ${{ github.workspace }}/shots-out
+        run: node scripts/daily-shots.mjs
