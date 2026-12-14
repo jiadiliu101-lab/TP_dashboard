@@ -75,6 +75,8 @@ async function shootSettle(browser) {
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark')); // 固定深色，和你平时看到的一致
   await page.selectOption('#settleDate', SETTLE_DATE);
   await page.waitForFunction((d) => { const h = document.querySelector('#settleBox .settle-day h3'); return !!h && h.textContent.includes(d); }, SETTLE_DATE, {timeout: 30e3});
+  // 内容真的画出来再截（大文件慢的时候表格会晚一点出来，空白图就是这样来的）
+  await page.waitForFunction(() => { const c = document.querySelector('#settleBox .settle-day'); return !!c && c.querySelectorAll('tr.rg').length >= 1 && c.innerText.length > 300; }, null, {timeout: 120e3});
   await page.waitForTimeout(800);
   const measure = () => page.evaluate(() => {
     const c = document.querySelector('#settleBox .settle-day'); const r = c.getBoundingClientRect();
