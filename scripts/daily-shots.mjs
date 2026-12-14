@@ -143,13 +143,13 @@ async function shootAirdrop(browser) {
   await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
   const waitMin = Number(process.env.WAIT_CONFIRM_MIN || 0);
   if (waitMin > 0) {
-    // 等主人在空投面板点「确认已完成」：每分钟重新加载一次，看到「已转账确认」就截图发送（2026-12-14 用户要求：点确认后自动截图）
+    // 等主人在空投面板点「确认已完成」：每 5 分钟重新加载一次，看到「已转账确认」就截图发送（2026-12-14 用户要求：点确认后自动截图）
     const until = Date.now() + waitMin * 60e3;
     let n = 0;
     while (!(await page.evaluate(() => document.body.innerText.includes('已转账确认')))) {
       if (Date.now() > until) { console.log(`空投：等了 ${waitMin} 分钟仍未确认，不发送（确认后可手动运行 Daily shots，only=airdrop）`); await ctx.close(); return {ok: true, files: [], skipped: true}; }
-      await sleep(60e3);
-      n++;
+      await sleep(5 * 60e3);
+      n += 5;
       await page.reload({waitUntil: 'domcontentloaded'});
       await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3}).catch(() => {});
     }

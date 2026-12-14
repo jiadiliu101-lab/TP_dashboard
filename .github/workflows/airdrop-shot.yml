@@ -1,6 +1,6 @@
 # 空投面板截图（2026-12-14 用户要求）：空投名单出来后一直等主人在空投面板点「确认已完成」，
 # 点了就自动截图私聊发到 Telegram，不需要任何额外密钥（和结算截图一样，像访客一样打开正式站）。
-# 由 refresh-pages.yml 的 after job 在北京 00:00 那次刷新结束后启动，一天一次；最多等 5 小时 30 分，没确认就不发（之后可手动运行，ONLY=airdrop）。
+# 由 refresh-pages.yml 的 after job 在北京 00:00 那次刷新结束后启动，一天一次；最多等 30 分钟（每 5 分钟看一次），没确认就不发（之后可手动运行，ONLY=airdrop）。
 name: Airdrop shot
 
 on:
@@ -11,9 +11,9 @@ on:
         required: false
         default: ""
       wait_confirm_min:
-        description: 等待确认的分钟数（默认 330；填 0 = 不等，直接截）
+        description: 等待确认的分钟数（默认 30；填 0 = 不等，直接截）
         required: false
-        default: "330"
+        default: "30"
 
 concurrency:
   group: airdrop-shot
@@ -25,7 +25,7 @@ permissions:
 jobs:
   shots:
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
