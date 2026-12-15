@@ -246,9 +246,95 @@ table.tracked td.num{text-align:right;white-space:nowrap;font-variant-numeric:ta
 #rpcSw .lb{font-size:9px;color:var(--mut);margin-right:3px;cursor:pointer}
 #rpcSw .st{font-size:9px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.rpc-on header h1{padding-right:130px}
+
+/* ===== Glass-water skin (feat/glass-water-ui) — style-only overlay, no logic/data change.
+   Palette from TokenPlus PPT: deep teal + mint #2de6c8 + sky. Decor layer is pointer-events:none. */
+:root,[data-theme="light"]{
+  --bg:#e8f6f3;--card:rgba(255,255,255,.72);--line:rgba(10,120,110,.28);--fg:#07332f;--mut:#3d6b66;
+  --acc:#0a9b84;--g:#0a9b6e;--b:#0b7fc7;
+  --btn:rgba(255,255,255,.65);--input:rgba(255,255,255,.8);--th:#0a4a44;--hover:rgba(45,230,200,.14);
+  --tag:rgba(10,155,132,.14);--seg:rgba(10,155,132,.14);
+  --seg-tp-bg:rgba(10,180,120,.16);--seg-tp-fg:#06684a;
+  --seg-moore-bg:rgba(40,160,230,.16);--seg-moore-fg:#075a8a;
+  --seg-company-bg:rgba(10,155,132,.12);--seg-company-fg:#0a6b5c;
+  --chart-mut:#3d6b66;--chart-line:#0a9b6e;--chart-bar1:#12c9a8;--chart-bar2:#2b9de9;
+}
+[data-theme="dark"]{
+  --bg:#02181b;--card:rgba(8,48,52,.62);--line:rgba(62,245,210,.32);--fg:#eafffa;--mut:#9fd8cf;
+  --acc:#3ef5d2;--g:#48ffc4;--b:#54d6ff;
+  --btn:rgba(10,70,72,.55);--input:rgba(3,34,38,.75);--th:#063a3e;--hover:rgba(62,245,210,.10);
+  --warn-bg:rgba(90,26,26,.55);--warn-fg:#ffd7d7;--ok-bg:rgba(8,80,60,.55);--ok-fg:#d8fff0;
+  --tag:rgba(62,245,210,.14);--seg:rgba(62,245,210,.14);
+  --seg-tp-bg:rgba(72,255,196,.16);--seg-tp-fg:#8fffd9;
+  --seg-moore-bg:rgba(84,214,255,.16);--seg-moore-fg:#a8e6ff;
+  --seg-company-bg:rgba(62,245,210,.12);--seg-company-fg:#7df0da;
+  --chart-mut:#9fd8cf;--chart-line:#48ffc4;--chart-bar1:#3ef5d2;--chart-bar2:#54d6ff;
+}
+html{background:var(--bg)}
+body{background:linear-gradient(180deg,#eafaf6,#d9f2ec 45%,#e8f6f3);background-attachment:fixed}
+[data-theme="dark"] body{background:radial-gradient(900px 520px at 12% -6%,rgba(20,180,160,.32),transparent 60%),radial-gradient(820px 560px at 92% 18%,rgba(20,120,190,.26),transparent 62%),linear-gradient(180deg,#03272b,#02181b 55%,#021315);background-attachment:fixed}
+.glass-decor{position:fixed;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.glass-decor i{position:absolute;border-radius:50%;border:1.5px solid rgba(140,255,235,.5);background:radial-gradient(circle at 32% 28%,rgba(255,255,255,.75),rgba(140,255,235,.10) 55%,transparent 72%);animation:gw-float 11s ease-in-out infinite alternate}
+[data-theme="light"] .glass-decor i{border-color:rgba(10,155,132,.35)}
+.glass-decor i:nth-child(1){width:14px;height:14px;left:6%;top:16%}
+.glass-decor i:nth-child(2){width:8px;height:8px;left:14%;top:58%;animation-duration:9s}
+.glass-decor i:nth-child(3){width:20px;height:20px;left:88%;top:12%;animation-duration:13s}
+.glass-decor i:nth-child(4){width:9px;height:9px;left:78%;top:72%;animation-duration:8s}
+.glass-decor i:nth-child(5){width:12px;height:12px;left:46%;top:6%;animation-duration:12s}
+.glass-decor i:nth-child(6){width:7px;height:7px;left:64%;top:42%;animation-duration:10s}
+.glass-decor i:nth-child(7){width:16px;height:16px;left:24%;top:86%;animation-duration:14s}
+.glass-decor i:nth-child(8){width:10px;height:10px;left:94%;top:52%;animation-duration:9.5s}
+.glass-decor b{position:absolute;border-radius:50%;border:1.5px solid rgba(140,255,235,.28);animation:gw-ripple 7s ease-out infinite}
+.glass-decor b:nth-child(9){width:150px;height:92px;right:-40px;top:120px}
+.glass-decor b:nth-child(10){width:210px;height:128px;left:-70px;top:56%;animation-delay:2.4s}
+.glass-decor b:nth-child(11){width:120px;height:74px;right:6%;bottom:8%;animation-delay:4.2s}
+@keyframes gw-float{from{transform:translateY(0)}to{transform:translateY(-26px)}}
+@keyframes gw-ripple{0%{transform:scale(.72);opacity:.75}100%{transform:scale(1.25);opacity:0}}
+header,main{position:relative;z-index:1}
+header{z-index:20;background:rgba(234,250,246,.78);border-bottom:1px solid var(--line)}
+[data-theme="dark"] header{background:rgba(3,32,36,.72)}
+.card,.box,.tw,#chart,.tree-box,.tracked-wrap,.nd-box,#tpBar{
+  background:var(--card);border:1px solid var(--line);border-radius:16px;
+  box-shadow:0 10px 30px rgba(2,40,40,.16),inset 0 1px 0 rgba(255,255,255,.45);
+  backdrop-filter:blur(14px) saturate(150%);-webkit-backdrop-filter:blur(14px) saturate(150%)}
+header{backdrop-filter:blur(16px) saturate(150%);-webkit-backdrop-filter:blur(16px) saturate(150%)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  :root,[data-theme="light"]{--card:#ffffff;--btn:#eef7f4;--input:#ffffff}
+  [data-theme="dark"]{--card:#083038;--btn:#0a4648;--input:#032226}
+  header{background:var(--bg)}
+}
+.card{position:relative;overflow:hidden;transition:transform .18s ease,border-color .18s ease}
+.card:hover{transform:translateY(-2px);border-color:var(--acc)}
+.card.today::after,.card-hl::after{content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(115deg,transparent 32%,rgba(255,255,255,.20) 48%,transparent 62%);
+  background-size:260% 100%;animation:gw-sheen 7s ease-in-out infinite}
+@keyframes gw-sheen{0%,55%{background-position:120% 0}100%{background-position:-60% 0}}
+.card .v,.subnode.big b{font-variant-numeric:tabular-nums}
+h1 span{background:linear-gradient(92deg,#12c9a8,#54d6ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.btn{border-radius:999px;transition:transform .12s ease,border-color .12s ease,box-shadow .12s ease;box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.btn:hover{transform:translateY(-1px);border-color:var(--acc)}
+.btn:active{transform:translateY(0) scale(.98)}
+header .dsw .btn.active,nav .btn.active{background:linear-gradient(92deg,#2de6c8,#54d6ff);color:#02302b;border-color:transparent;box-shadow:0 4px 16px rgba(45,230,200,.38),inset 0 1px 0 rgba(255,255,255,.55)}
+input,select{border-radius:10px}
+input:focus,select:focus{outline:2px solid rgba(45,230,200,.55);outline-offset:1px}
+th{background:linear-gradient(180deg,var(--th),var(--th));color:#7df0da}
+[data-theme="light"] th{color:#a8fff0}
+table.tracked th.nm,table.tracked td.nm{background:rgba(234,250,246,.92)}
+[data-theme="dark"] table.tracked th.nm,[data-theme="dark"] table.tracked td.nm{background:rgba(6,44,48,.94)}
+.kv{background:rgba(45,230,200,.10);border:1px solid var(--line);border-radius:12px}
+.tag,.seg,.lvb{border-radius:999px}
+.settle-day{background:linear-gradient(165deg,rgba(62,245,210,.14),rgba(255,255,255,.03) 42%,rgba(3,32,36,.82));border-color:rgba(62,245,210,.35)}
+.settle-day .tot td{border-top-color:rgba(62,245,210,.5);color:#3ef5d2}
+.tag-nosettle{background:rgba(62,245,210,.16);color:#3ef5d2}
+#rpcSw .seg button.act{background:linear-gradient(92deg,#2de6c8,#54d6ff);color:#02302b}
+@media (prefers-reduced-motion:reduce){
+  .glass-decor i,.glass-decor b,.card.today::after,.card-hl::after{animation:none}
+  .card,.btn{transition:none}
+}
 </style>
 </head>
 <body>
+<div class="glass-decor" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b></b><b></b><b></b></div>
 <header>
   <div id="rpcSw" aria-label="RPC 模式"></div>
   <div class="hrow htop">
