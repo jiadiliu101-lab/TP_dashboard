@@ -2475,19 +2475,18 @@ function rewardHtml(a, r){
     <div class="tw" style="max-height:260px"><table><tr><th>时间(北京时间)</th><th>奖励</th><th>数量</th><th>币种</th><th>来源</th><th>交易</th></tr>${list.map(t=>`<tr><td>${TBJ(t.time)}</td><td>${t.type==='usdt_out'?U_CN[wdCat(t)]:T_CN[wdCat(t)]}<span class="mut">${t.csCn?' · '+t.csCn:''}</span></td><td>${f(t.amount,4)}</td><td>${t.type==='usdt_out'?'USDT':'TP'}</td><td>${src(t)}</td><td class="a">${BS(t.tx)}</td></tr>`).join('')||'<tr><td colspan="6" class="mut">没有奖励记录</td></tr>'}</table></div>`;
 }
 // ---- 奖励明细（全部页）：输入地址，逐笔列出每一种奖励的来源 ----
-let REFREW=null, REFREW_P=null;
-function loadRefRewards(){
-  if(REFREW) return Promise.resolve(REFREW);
-  if(REFREW_P) return REFREW_P;
-  REFREW_P=fetchJson(BASE+'refrewards.json').then(j=>REFREW=(j&&j.refRewards)||[]).catch(()=>{ REFREW_P=null; return null; });
-  return REFREW_P;
+const REFREW_SH={};   // 按推荐人地址第一位拆成 16 份，只下载要查的那一份
+function loadRefRewards(a){
+  const c=String(a)[2];
+  if(REFREW_SH[c]) return REFREW_SH[c];
+  return REFREW_SH[c]=fetchJson(BASE+'refrewards-'+c+'.json').then(j=>(j&&j.refRewards)||[]).catch(()=>{ delete REFREW_SH[c]; return null; });
 }
 async function rewardLookup(){
   const out=document.getElementById('rewardOut');
   const a=document.getElementById('ra').value.trim().toLowerCase();
   if(!/^0x[0-9a-f]{40}$/.test(a)){ out.innerHTML='请输入完整的 0x 地址。'; return; }
   out.innerHTML='加载中…';
-  await Promise.all([loadRows(), loadTx(), loadRefRewards()]);
+  const [,,RR]=await Promise.all([loadRows(), loadTx(), loadRefRewards(a)]);
   enrichBuyOrders();
   const r=byA.get(a);
   if(!r){ out.innerHTML='未找到该地址。'; return; }
@@ -2502,7 +2501,7 @@ async function rewardLookup(){
   const bind=U('BIND');
   const bindRows=bind.map(t=>{ const n=(hx.get(t.tx)||[]).find(x=>x.type==='node'); return `<tr><td>${TBJ(t.time)}</td><td>${n?who(n.address):'—'}</td><td>${f(t.amount,4)}</td><td class="a">${BS(t.tx)}</td></tr>`; });
   // 2 推荐奖励：产生（ReferralReward 事件）/ 领取 / 待领取
-  const refs=(REFREW||[]).filter(x=>x.referrer===a);
+  const refs=(RR||[]).filter(x=>x.referrer===a);
   const subAmt=x=>{ const s0=(hx.get(x.tx)||[]).find(t=>t.type==='subscribe'&&t.address===x.user); return s0?s0.amount:null; };
   const byLv={}; for(const x of refs) if(x.kind!=='extra') byLv[x.level]=(byLv[x.level]||0)+x.amount;
   const extra=refs.filter(x=>x.kind==='extra'), extraSum=sum(extra);
