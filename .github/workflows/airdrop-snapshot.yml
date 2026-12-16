@@ -13,6 +13,15 @@ on:
         description: 快照日期（北京时间该日 00:00），留空 = 最近一次 00:00
         required: false
         default: ""
+      send_telegram:
+        description: 同时把文字清单 + 空投清单 / 持币快照 CSV 发到 Telegram（你电脑没开、本地脚本没发时手动补发；平时不选）
+        type: boolean
+        default: false
+      send_only:
+        description: 补发哪一项（只在上面勾了发送时有效）：all = 文字 + 两个 CSV；drop = 只发空投清单 CSV；snap = 只发持币快照 CSV
+        type: choice
+        options: [all, drop, snap]
+        default: all
 
 concurrency:
   group: tp-airdrop-snapshot
@@ -78,6 +87,14 @@ jobs:
           git diff --cached --quiet && exit 0
           git commit -m "空投名单：$(basename "$CSV" .csv | sed 's/TP空投清单_//')" >/dev/null
           for i in 1 2 3; do git pull --rebase -q origin main && git push -q origin HEAD:main && break || sleep 5; done
+
+      - name: Send list to Telegram (manual only)
+        if: steps.snap.outputs.code == '0' && inputs.send_telegram
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_AIRDROP_CHAT_ID }}
+          SEND_ONLY: ${{ inputs.send_only }}
+        run: bash tp-airdrop/notify.sh "0"
 
       # 成功时不再发名单（用户本地脚本会发，避免两份混淆）；只在没生成或没入库时发一条提醒。
       # 恢复每天发名单：把 if 改回 always()，并把参数改回 "${{ steps.snap.outputs.code }}"。
