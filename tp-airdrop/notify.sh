@@ -13,7 +13,7 @@ sent=0
 for ID in ${TG_CHAT_ID//,/ }; do
   if [ "$CODE" = "0" ] && [ -n "$DIR" ]; then
     DAY=$(basename "$DIR")
-    SUM=$(python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(f\"TP 空投清单（服务器）{d['快照']}\n快照区块 {d['区块']}\n持币地址 {d['持币地址数']} 个\n参与空投 {d['参与空投地址数']} 个\n空投合计 {d['空投合计TP']} TP\n{d['核对']}\")" "$DIR/汇总_$DAY.json")
+    SUM=$(python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(f\"TP 空投清单 {d['快照']}\n快照区块 {d['区块']}\n参与地址 {d['参与空投地址数']} 个\n空投合计 {d['空投合计TP']} TP\n{d['核对']}\")" "$DIR/汇总_$DAY.json")
     curl -sf -o /dev/null "$API/sendMessage" --data-urlencode "chat_id=$ID" --data-urlencode "text=$SUM" && sent=$((sent+1))
     curl -sf -o /dev/null "$API/sendDocument" -F "chat_id=$ID" -F "document=@$DIR/TP空投清单_$DAY.csv"
     curl -sf -o /dev/null "$API/sendDocument" -F "chat_id=$ID" -F "document=@$DIR/TP持币快照_$DAY.csv"
