@@ -91,7 +91,24 @@ export async function onRequestGet({request, env}) {
     if (!v || !String(v.note || '').trim()) continue;
     current[a] = {note: v.note, createdAt: v.createdAt || null, start: startDateOf(a, v, starts || {}), seed: SEED_ORDER.includes(a)};
   }
-  return json({today, from, to, dates, frozen: frozen.filter((d) => d >= from && d <= to), days, payouts, current, seedOrder: SEED_ORDER, pending: gen.remaining > 0});
+  // 今日预结算（未定格）：用实时 rows + 昨日定格，按同一 computeDay 口径算今天，
+  // 新加备注地址立刻进累计（只算其生效日起的新量，不追溯）。不写 KV，00:00 定格后以锁定记录为准。
+  let preview = null;
+  try {
+    const lockedSet = new Set(await lockedDays(env));
+    if (!lockedSet.has(today)) {
+      const [liveRows, liveReg] = await Promise.all([asset(env, '/all/rows.json'), asset(env, '/all/regions.json')]);
+      const rowsArr = Array.isArray(liveRows) ? liveRows : (liveRows && liveRows.rows);
+      if (Array.isArray(rowsArr) && rowsArr.length) {
+        const cache = new Map();
+        const prev = await loadSnap(env, addDays(today, -1), cache);
+        const rates = await settleRates(env);
+        preview = computeDay({date: today, cur: compactSnapshot({rows: rowsArr}), prev, listed: regionList(liveReg), notes: notesAll || {}, starts: starts || {}, rates});
+        preview.preview = true;
+      }
+    }
+  } catch { preview = null; }
+  return json({today, from, to, dates, frozen: frozen.filter((d) => d >= from && d <= to), days, payouts, current, preview, seedOrder: SEED_ORDER, pending: gen.remaining > 0});
 }
 
 export async function onRequestPost({request, env}) {

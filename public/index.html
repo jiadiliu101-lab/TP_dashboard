@@ -334,6 +334,16 @@ table.tracked th.nm,table.tracked td.nm{background:rgba(234,250,246,.92)}
   .glass-decor i,.glass-decor b,.card.today::after,.card-hl::after{animation:none}
   .card,.btn{transition:none}
 }
+
+/* perf: keep glass look, cheaper paint (2026-12-16) */
+body,[data-theme="dark"] body{background-attachment:scroll}
+.card,.box,#chart,.nd-box,#tpBar{backdrop-filter:blur(8px) saturate(130%);-webkit-backdrop-filter:blur(8px) saturate(130%);box-shadow:0 6px 18px rgba(2,40,40,.14),inset 0 1px 0 rgba(255,255,255,.4)}
+.tw,.tree-box,.tracked-wrap{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(255,255,255,.9)}
+[data-theme="dark"] .tw,[data-theme="dark"] .tree-box,[data-theme="dark"] .tracked-wrap{background:rgba(6,44,48,.9)}
+header{backdrop-filter:blur(10px) saturate(130%);-webkit-backdrop-filter:blur(10px) saturate(130%)}
+.glass-decor i:nth-child(even){display:none}
+.glass-decor b:nth-child(10),.glass-decor b:nth-child(11){display:none}
+.card.today::after,.card-hl::after{animation-duration:14s}
 </style>
 </head>
 <body>
@@ -770,6 +780,7 @@ async function loadNotes(){
   try{let r=null; const pn=window.__pre&&window.__pre.notes; if(pn){ window.__pre.notes=null; r=await pn; }
     if(!r) r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok){applyNotes(NOTES); return;} const j=await r.json(); applyNotes(j.notes||j||{});}catch(e){applyNotes({})}
   if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
+  if(DS==='all'&&SETTLE) loadSettle();
   if(view==='snap'&&typeof renderSnapL2==='function') renderSnapL2();
 }
 async function loadSnapIndex(){
@@ -2151,7 +2162,7 @@ function settleCard(title, sub, rows, tot, range){
   return `<section class="settle-day"><h3>${esc(title)}</h3><div class="sub">${esc(sub)}</div>
     <table><colgroup><col><col><col></colgroup><thead><tr><th>名字</th><th>独立业绩</th><th>应结算</th></tr></thead><tbody>${body}</tbody></table></section>`;
 }
-function settleCumulative(dates){
+function settleCumulative(dates, includePreview){
   const by=new Map();
   let indep=0, pay=0;
   for(const d of dates){
@@ -2176,8 +2187,24 @@ function settleCumulative(dates){
     cur.createdAt=meta.createdAt||cur.createdAt||0;
     if(meta.note) cur.note=meta.note;
   }
+  let previewDate='';
+  if(includePreview && SETTLE.preview && SETTLE.preview.date && !dates.includes(SETTLE.preview.date)){
+    previewDate=SETTLE.preview.date;
+    const t=(SETTLE.preview.totals&&SETTLE.preview.totals.paying)||{indep:0,pay:0};
+    indep+=Number(t.indep)||0; pay+=Number(t.pay)||0;
+    for(const r of SETTLE.preview.rows||[]){
+      if(r.region!=='tp'&&r.region!=='moore'&&r.region!=='company') continue;
+      const a=String(r.address||'').toLowerCase(); if(!a) continue;
+      const cur=by.get(a)||{address:a,note:'',region:r.region,indep:0,pay:0,selfTeam:0,createdAt:0};
+      cur.note=r.note||cur.note; cur.region=r.region||cur.region;
+      cur.indep+=Number(r.indep)||0; cur.pay+=Number(r.pay)||0;
+      if(r.selfTeam!=null) cur.selfTeam=Number(r.selfTeam)||0;
+      by.set(a,cur);
+    }
+    for(const [a,cur] of by){ const meta=(SETTLE.current&&SETTLE.current[a])||{}; cur.createdAt=meta.createdAt||cur.createdAt||0; if(meta.note) cur.note=meta.note; }
+  }
   const sorted=dates.filter(Boolean).slice().sort();
-  return {rows:sortNotedTree([...by.values()], referrerMap()), tot:{indep,pay}, from:sorted[0], to:sorted[sorted.length-1]};
+  return {rows:sortNotedTree([...by.values()], referrerMap()), tot:{indep,pay}, from:sorted[0], to:previewDate||sorted[sorted.length-1], previewDate};
 }
 
 function renderSettle(){
@@ -2193,8 +2220,8 @@ function renderSettle(){
     if(sel) sel.innerHTML='';
     return;
   }
-  const cum=settleCumulative(dates);
-  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59）起至最近已定格日的合计 · 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot, {from:cum.from, to:cum.to});
+  const cum=settleCumulative(dates, true);
+  if(totalBox) totalBox.innerHTML=settleCard('累计结算 · '+cum.from+' 至 '+cum.to, '北京时间，从第一次结算（'+SETTLE_FIRST+'）起合计，含今日预结算（未定格，00:00 后以定格为准；新加地址立刻显示，只算生效日起新量）· 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算', cum.rows, cum.tot, {from:cum.from, to:cum.to});
   if(sel){
     const prev=sel.value;
     sel.innerHTML=items.map(it=>`<option value="${esc(it.value)}">${esc(it.label)}</option>`).join('');
