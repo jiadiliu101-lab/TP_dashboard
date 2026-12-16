@@ -68,3 +68,15 @@ test('writeDashboardSplit and snapshot sidecars are readable back', () => {
   assert.equal(st.tx[0].type, 'subscribe');
   fs.rmSync(dir, {recursive: true, force: true});
 });
+
+import {shardRefRewards} from '../lib/split-payload.mjs';
+test('推荐奖励按推荐人地址第一位分 16 份，合起来等于全部，空份也有', () => {
+  const list = [
+    {referrer: '0xa1', amount: 1}, {referrer: '0xa2', amount: 2}, {referrer: '0x1f', amount: 3}, {referrer: '0xff', amount: 4},
+  ];
+  const s = shardRefRewards(list);
+  assert.equal(Object.keys(s).length, 16);
+  assert.deepEqual(s.a.map((x) => x.amount), [1, 2]);
+  assert.equal(s['1'].length, 1); assert.equal(s.f.length, 1); assert.equal(s['0'].length, 0);
+  assert.equal(Object.values(s).flat().length, list.length);
+});
