@@ -17,6 +17,11 @@ on:
         description: 同时把文字清单 + 空投清单 / 持币快照 CSV 发到 Telegram（你电脑没开、本地脚本没发时手动补发；平时不选）
         type: boolean
         default: false
+      send_only:
+        description: 补发哪一项（只在上面勾了发送时有效）：all = 文字 + 两个 CSV；drop = 只发空投清单 CSV；snap = 只发持币快照 CSV
+        type: choice
+        options: [all, drop, snap]
+        default: all
 
 concurrency:
   group: tp-airdrop-snapshot
@@ -88,6 +93,7 @@ jobs:
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_AIRDROP_CHAT_ID }}
+          SEND_ONLY: ${{ inputs.send_only }}
         run: bash tp-airdrop/notify.sh "0"
 
       # 成功时不再发名单（用户本地脚本会发，避免两份混淆）；只在没生成或没入库时发一条提醒。
