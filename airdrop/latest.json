@@ -1,211 +1,251 @@
 {
- "date": "2026-12-17",
+ "date": "2026-12-18",
  "token": "TP",
  "contract": "0x85302fedc4a4da4acd2b006425fbbf4cd1b53449",
  "chain": "BSC",
- "snapshot": "北京时间 2026-12-17 00:00",
- "count": 40,
- "total": "78.863",
+ "snapshot": "北京时间 2026-12-18 00:00",
+ "count": 48,
+ "total": "85.116",
  "rows": [
   {
    "address": "0x8900edf64e3b7aa561c193094ce708660fe4d7e9",
-   "hold": "6655.733554",
-   "amount": "11.093"
+   "hold": "6666.826554",
+   "amount": "11.111"
   },
   {
    "address": "0xfb1a702b091e6f6e32ce0ce11e27e259f513c9c6",
-   "hold": "4989.806861",
-   "amount": "8.316"
-  },
-  {
-   "address": "0x3ab5f9eba8fa4bde809d049d1da3b44808cebf17",
-   "hold": "3493.204363",
-   "amount": "5.822"
+   "hold": "4998.122861",
+   "amount": "8.330"
   },
   {
    "address": "0x1e5a88ff9d0cc709e649f40fa3797e5b6d5f5840",
-   "hold": "2903.895384",
-   "amount": "4.840"
+   "hold": "2908.735384",
+   "amount": "4.848"
   },
   {
    "address": "0xc43ee5d553d4321b3f0039a17035462c7618f84b",
-   "hold": "1543.724257",
-   "amount": "2.573"
+   "hold": "1502.197257",
+   "amount": "2.504"
   },
   {
    "address": "0x9484eda28f6d51b4b96840c88908126943eecdba",
-   "hold": "1459.986491",
-   "amount": "2.433"
-  },
-  {
-   "address": "0x0bab6272ec2b0269c688001a805b951c7dde3f16",
-   "hold": "1297.996081",
-   "amount": "2.163"
-  },
-  {
-   "address": "0x190835e0e1f9d1ebbb9683f1dd52984777ec5656",
-   "hold": "1279.302151",
-   "amount": "2.132"
-  },
-  {
-   "address": "0x089656c37706f1d01c5e024ea7cf850425ca5398",
-   "hold": "1211.533000",
-   "amount": "2.019"
-  },
-  {
-   "address": "0x6fbd43feeba6ef874954de198019114459df0b7d",
-   "hold": "1119.086279",
-   "amount": "1.865"
-  },
-  {
-   "address": "0xd0a4fc08bc84b8e129b1a443ca87efab78177681",
-   "hold": "1013.746000",
-   "amount": "1.690"
-  },
-  {
-   "address": "0xe4a207b5915d10122fea52293de20f9071c7b549",
-   "hold": "1003.133118",
-   "amount": "1.672"
-  },
-  {
-   "address": "0x97216b23cd525ba802cf83bc1830b3d13ed7a841",
-   "hold": "977.538845",
-   "amount": "1.629"
-  },
-  {
-   "address": "0xfd4cc0d73fada39eb695c36d2879701ef29ed695",
-   "hold": "956.258584",
-   "amount": "1.594"
-  },
-  {
-   "address": "0xf9a5d97fc700d3d4f1d92c74cfda97524e688432",
-   "hold": "891.299230",
-   "amount": "1.485"
-  },
-  {
-   "address": "0x9369c27ba2649fb0940998c1f145617635441aec",
-   "hold": "880.965685",
-   "amount": "1.468"
-  },
-  {
-   "address": "0x0bc83fec5f23e91292d59a7bdcdedf1ba2fdccec",
-   "hold": "864.400962",
-   "amount": "1.441"
-  },
-  {
-   "address": "0x91ee084b329027a5b61bf7ad61e066ff21ec9493",
-   "hold": "858.058839",
-   "amount": "1.430"
-  },
-  {
-   "address": "0xcf7bab55abb0bc1f7e436a1f060498f14233cc93",
-   "hold": "783.352168",
-   "amount": "1.306"
-  },
-  {
-   "address": "0x4958ce40aea2d61f3e0bc7f50071c2098c23a23c",
-   "hold": "731.433134",
-   "amount": "1.219"
-  },
-  {
-   "address": "0x382b1e7b077bd1d2be5d93947e36b3d35037225e",
-   "hold": "723.211280",
-   "amount": "1.205"
-  },
-  {
-   "address": "0x92b44cb142d4f0632938c918199d681a1b43bbd4",
-   "hold": "670.392189",
-   "amount": "1.117"
+   "hold": "1462.419491",
+   "amount": "2.437"
   },
   {
    "address": "0x69832999bd1e4ecf09ee14afc7457c574947db43",
-   "hold": "656.920059",
-   "amount": "1.095"
+   "hold": "1376.926808",
+   "amount": "2.295"
+  },
+  {
+   "address": "0x0bab6272ec2b0269c688001a805b951c7dde3f16",
+   "hold": "1300.159081",
+   "amount": "2.167"
+  },
+  {
+   "address": "0x190835e0e1f9d1ebbb9683f1dd52984777ec5656",
+   "hold": "1281.434151",
+   "amount": "2.136"
+  },
+  {
+   "address": "0x089656c37706f1d01c5e024ea7cf850425ca5398",
+   "hold": "1213.552000",
+   "amount": "2.023"
+  },
+  {
+   "address": "0x6fbd43feeba6ef874954de198019114459df0b7d",
+   "hold": "1120.951279",
+   "amount": "1.868"
+  },
+  {
+   "address": "0xcf64362b17f5d1366237632ee6bf7b13284247fe",
+   "hold": "1049.701397",
+   "amount": "1.750"
+  },
+  {
+   "address": "0xd0a4fc08bc84b8e129b1a443ca87efab78177681",
+   "hold": "1015.436000",
+   "amount": "1.692"
+  },
+  {
+   "address": "0xe4a207b5915d10122fea52293de20f9071c7b549",
+   "hold": "1004.805118",
+   "amount": "1.675"
+  },
+  {
+   "address": "0x97216b23cd525ba802cf83bc1830b3d13ed7a841",
+   "hold": "979.167845",
+   "amount": "1.632"
+  },
+  {
+   "address": "0xfd4cc0d73fada39eb695c36d2879701ef29ed695",
+   "hold": "957.852584",
+   "amount": "1.596"
+  },
+  {
+   "address": "0xccc78a8f383e6cb65de7ac07e5292a586cb705bd",
+   "hold": "905.582805",
+   "amount": "1.509"
+  },
+  {
+   "address": "0xf9a5d97fc700d3d4f1d92c74cfda97524e688432",
+   "hold": "892.784230",
+   "amount": "1.488"
+  },
+  {
+   "address": "0x9369c27ba2649fb0940998c1f145617635441aec",
+   "hold": "882.433685",
+   "amount": "1.471"
+  },
+  {
+   "address": "0x0bc83fec5f23e91292d59a7bdcdedf1ba2fdccec",
+   "hold": "865.841962",
+   "amount": "1.443"
+  },
+  {
+   "address": "0x91ee084b329027a5b61bf7ad61e066ff21ec9493",
+   "hold": "859.488839",
+   "amount": "1.432"
+  },
+  {
+   "address": "0xcf7bab55abb0bc1f7e436a1f060498f14233cc93",
+   "hold": "784.658168",
+   "amount": "1.308"
+  },
+  {
+   "address": "0x3ab5f9eba8fa4bde809d049d1da3b44808cebf17",
+   "hold": "769.026363",
+   "amount": "1.282"
+  },
+  {
+   "address": "0x4958ce40aea2d61f3e0bc7f50071c2098c23a23c",
+   "hold": "732.652134",
+   "amount": "1.221"
+  },
+  {
+   "address": "0x382b1e7b077bd1d2be5d93947e36b3d35037225e",
+   "hold": "724.416280",
+   "amount": "1.207"
+  },
+  {
+   "address": "0x92b44cb142d4f0632938c918199d681a1b43bbd4",
+   "hold": "671.509189",
+   "amount": "1.119"
+  },
+  {
+   "address": "0x1e76d7623fd048b651bd9294aa49474a229b4ce5",
+   "hold": "650.000000",
+   "amount": "1.083"
+  },
+  {
+   "address": "0x01ac73ccb38dfb876cc1f910f9a020a8249770ea",
+   "hold": "650.000000",
+   "amount": "1.083"
+  },
+  {
+   "address": "0x7afdc5c3106cbc2eaf2e7f4fe8e6dee333ccaa55",
+   "hold": "644.000000",
+   "amount": "1.073"
   },
   {
    "address": "0xba7c5a98b34dfc419b5faca93d707132402c9529",
-   "hold": "641.427876",
-   "amount": "1.069"
+   "hold": "642.496876",
+   "amount": "1.071"
   },
   {
    "address": "0x5e764e81aa5c91a9d3d919b3d723956259a6273b",
-   "hold": "621.337094",
-   "amount": "1.036"
+   "hold": "622.373094",
+   "amount": "1.037"
+  },
+  {
+   "address": "0x76ce4b026da58956139bcefab475e26b7aeb0618",
+   "hold": "620.000000",
+   "amount": "1.033"
   },
   {
    "address": "0x684c553baa704cc15bd44a34e28b7baf2ac4f8fe",
-   "hold": "617.989493",
-   "amount": "1.030"
+   "hold": "619.019493",
+   "amount": "1.032"
   },
   {
    "address": "0xa786556c22bc3a15bee134965c758ae5fc54dadb",
-   "hold": "615.215849",
-   "amount": "1.025"
+   "hold": "616.240849",
+   "amount": "1.027"
+  },
+  {
+   "address": "0x58ff07dff04fd9fba420ecca3fb83f6bc73b4832",
+   "hold": "610.000000",
+   "amount": "1.017"
   },
   {
    "address": "0x3ad8c810abf5fff722c3b86dbb5e9b2584ac1395",
-   "hold": "607.071391",
-   "amount": "1.012"
+   "hold": "608.083391",
+   "amount": "1.013"
   },
   {
    "address": "0x841a8b2faef53c573e7da0bc3dc74cc5f8786512",
-   "hold": "605.884862",
-   "amount": "1.010"
+   "hold": "606.894862",
+   "amount": "1.011"
   },
   {
    "address": "0xb5b562398a914b7d40c34e0ae11626fd722d4268",
-   "hold": "605.870157",
-   "amount": "1.010"
+   "hold": "606.880157",
+   "amount": "1.011"
   },
   {
    "address": "0x35eff8249b7744b4ec35124aebe93d089ee6ebbf",
-   "hold": "605.870157",
-   "amount": "1.010"
+   "hold": "606.880157",
+   "amount": "1.011"
   },
   {
    "address": "0xfeb6de968b17d4338510ef2811f51635844145c5",
-   "hold": "605.870157",
-   "amount": "1.010"
+   "hold": "606.880157",
+   "amount": "1.011"
   },
   {
    "address": "0x48b227750745acdac91dcb750a6771efd970d1b2",
-   "hold": "605.870157",
-   "amount": "1.010"
+   "hold": "606.880157",
+   "amount": "1.011"
   },
   {
    "address": "0xbbd3baa71165d183c4c2e6f834381783e262bb9a",
-   "hold": "605.045726",
-   "amount": "1.008"
+   "hold": "606.053726",
+   "amount": "1.010"
   },
   {
    "address": "0x5d87e2033d25b74832fe71ec6ab53386bda12221",
-   "hold": "605.028769",
-   "amount": "1.008"
+   "hold": "606.036769",
+   "amount": "1.010"
   },
   {
    "address": "0x4b5c885aa817619d121617fb78d106dd3b45021e",
-   "hold": "603.332621",
-   "amount": "1.006"
+   "hold": "604.338621",
+   "amount": "1.007"
   },
   {
    "address": "0x8bb47e5008bcebd2d920e588c0f1045cccef2d64",
-   "hold": "603.168810",
-   "amount": "1.005"
+   "hold": "604.173810",
+   "amount": "1.007"
   },
   {
    "address": "0x52ecb015db5825567025b91cde67140ac98217f9",
-   "hold": "603.168810",
-   "amount": "1.005"
+   "hold": "604.173810",
+   "amount": "1.007"
   },
   {
    "address": "0xbe40bd1f36cf80dd40bbcbe2f4211715c65d5d45",
-   "hold": "601.000000",
-   "amount": "1.002"
+   "hold": "602.002000",
+   "amount": "1.003"
   },
   {
    "address": "0x74af0cbc284a81ee99ddc4d6740e7cf00b100252",
-   "hold": "600.000001",
-   "amount": "1.000"
+   "hold": "601.000001",
+   "amount": "1.002"
+  },
+  {
+   "address": "0x6c0d6bfa17d2db76dc701143a01dd41ed1010afd",
+   "hold": "600.962962",
+   "amount": "1.002"
   }
  ]
 }
