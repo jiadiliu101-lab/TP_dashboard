@@ -46,7 +46,7 @@ const fmt=m=>Math.floor(m/1000)+'.'+String(m%1000).padStart(3,'0');
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const LOWER=/^(二级|三级|l2|l3)(?![0-9a-z])/i;
 const isL1=n=>!!n&&!LOWER.test(n.trim());
-async function j(u,o){const r=await fetch(u,Object.assign({cache:'no-store',credentials:'same-origin'},o||{}));if(r.status===401){await fetch('/api/session',{cache:'no-store',credentials:'same-origin'});return fetch(u,Object.assign({cache:'no-store',credentials:'same-origin'},o||{}));}return r;}
+async function j(u,o){const r=await fetch(u,Object.assign({cache:'no-store',credentials:'same-origin'},o||{}));if(r.status===401){const s=await fetch('/api/session',{cache:'no-store',credentials:'same-origin'});if(s.status===401){const code=(prompt('验证码')||'').trim();if(code)await fetch('/api/session',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({code})});}return fetch(u,Object.assign({cache:'no-store',credentials:'same-origin'},o||{}));}return r;}
 function token(){let t=sessionStorage.getItem('tp_notes_token');if(!t){t=prompt('请输入编辑密码（同备注编辑密码）')||'';if(t)sessionStorage.setItem('tp_notes_token',t);}return t;}
 function note(a){const n=NOTES[a];return n&&(n.note||n)||'';}
 // 面板名称 + 伞下层数：自己有备注 → 本人；否则沿推荐人往上找最近的备注地址，数走了几层。

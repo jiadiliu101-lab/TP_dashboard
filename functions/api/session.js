@@ -1,8 +1,43 @@
-// Issues the dashboard page's notes session cookie (no passcode). Only for same-origin fetches from the page.
-import {sameOrigin, sessionCookie, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
+// Dashboard notes session. 没配 TOTP_SECRET：和以前一样，同源页面 GET 就发 cookie。
+// 配了 TOTP_SECRET（2026-12-18 起）：必须先 POST {code} 通过谷歌验证器验证码才发 cookie；GET 只确认现有 cookie 有效。
+import {sameOrigin, sessionCookie, validSession, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
+import {totpVerify} from '../../lib/totp.mjs';
+
+const SESSION_TTL_TOTP = 24 * 3600; // 通过验证码后 cookie 24 小时有效
+const MAX_FAILS = 5;
+const LOCK_MS = 15 * 60000;
+const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), {status, headers: {...DENY_HEADERS, ...extra}});
+const fromPage = (request) => sameOrigin(request) && (!!request.headers.get('Sec-Fetch-Site') || !!request.headers.get('Referer') || !!request.headers.get('Origin'));
+const kvJson = async (env, k) => { try { return await env.NOTES.get(k, {type: 'json'}); } catch { return null; } };
+
 export async function onRequestGet({request, env}) {
-  if (!sameOrigin(request) || !request.headers.get('Sec-Fetch-Site') && !request.headers.get('Referer')) return deny();
+  if (!fromPage(request)) return deny();
+  if (env.TOTP_SECRET) {
+    if (await validSession(request, env)) return json({ok: true});
+    return json({error: 'totp required', need: 'totp'}, 401);
+  }
   const c = await sessionCookie(env);
-  if (!c) return new Response(JSON.stringify({error: 'not configured'}), {status: 500, headers: DENY_HEADERS});
-  return new Response(JSON.stringify({ok: true}), {status: 200, headers: {...DENY_HEADERS, 'set-cookie': c}});
+  if (!c) return json({error: 'not configured'}, 500);
+  return json({ok: true}, 200, {'set-cookie': c});
+}
+
+export async function onRequestPost({request, env}) {
+  if (!fromPage(request)) return deny();
+  if (!env.TOTP_SECRET) return json({error: 'totp not configured'}, 404);
+  let body; try { body = await request.json(); } catch { return json({error: 'bad json'}, 400); }
+  const now = Date.now();
+  const lock = (await kvJson(env, 'totp:lock')) || {};
+  if (lock.until && lock.until > now) return json({error: '输错次数过多，已锁定', retryAfterSec: Math.ceil((lock.until - now) / 1000)}, 429);
+  const step = await totpVerify(env.TOTP_SECRET, body && body.code, now);
+  const last = await kvJson(env, 'totp:last');
+  if (step === null || (last && Number(last.step) >= step)) {
+    const fails = (Number(lock.fails) || 0) + 1;
+    await env.NOTES.put('totp:lock', JSON.stringify(fails >= MAX_FAILS ? {fails: 0, until: now + LOCK_MS} : {fails}));
+    return json({error: '验证码不对'}, 401);
+  }
+  await env.NOTES.put('totp:last', JSON.stringify({step}));
+  await env.NOTES.put('totp:lock', JSON.stringify({fails: 0}));
+  const c = await sessionCookie(env, SESSION_TTL_TOTP);
+  if (!c) return json({error: 'not configured'}, 500);
+  return json({ok: true}, 200, {'set-cookie': c});
 }
