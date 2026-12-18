@@ -87,8 +87,9 @@ export function refreshV2({noIndex = false} = {}) {
   console.log('v2: built, cut block', s?.dataCutBlock, 'cut time', s?.dataCutTime);
 }
 
-export const PROJECT = 'tp-dashboard';
-export const ACCOUNT = '7561b56d30e5676bcb41c4ac059bcd55';
+// 看板所在的 Cloudflare 账户/项目。2026-12-18 起可以用环境变量指到新的免费账户（和机器人分开算每日额度）。
+export const PROJECT = process.env.TP_PAGES_PROJECT || 'tp-dashboard';
+export const ACCOUNT = process.env.TP_PAGES_ACCOUNT_ID || '7561b56d30e5676bcb41c4ac059bcd55';
 export const DEPLOY_ATTEMPTS = 4;
 
 export function isCloudflareRateLimit(text) {
@@ -326,7 +327,7 @@ export function pruneOversizeFiles(siteDir = path.join(ROOT, 'site')) {
 
 export function deployPages(message) {
   pruneDuplicateAddressFiles();
-  const token = process.env.CLOUDFLARE_API_TOKEN_2 || process.env.CLOUDFLARE_API_TOKEN;
+  const token = process.env.TP_PAGES_TOKEN || process.env.CLOUDFLARE_API_TOKEN_2 || process.env.CLOUDFLARE_API_TOKEN;
   if (!token) throw new Error('CLOUDFLARE_API_TOKEN is not set; refusing to deploy');
   let lastOut = '';
   let lastStatus = null;
