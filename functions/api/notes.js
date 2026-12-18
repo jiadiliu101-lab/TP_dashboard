@@ -1,6 +1,7 @@
 // Shared address notes (private). Reads need the dashboard session cookie (same-origin) or a bot token
 // (X-Edit-Token / X-Notes-Key, see lib/notes-auth.mjs); writes require NOTES_EDIT_TOKEN. Binding: NOTES (KV).
-import {authorized, deny, pipelineRead} from '../../lib/notes-auth.mjs';
+import {authorized, deny, pipelineRead, sameOrigin} from '../../lib/notes-auth.mjs';
+import {getCtl, isLocked, writeTokenOk} from '../../lib/notes-ctl.mjs';
 // Each item: {note, createdAt, updatedAt}. createdAt is set once, on first save,
 // and is never overwritten so "自备注起新增" can be computed.
 const cors = {'x-robots-tag': 'noindex'}; // same-origin only: no CORS
@@ -12,11 +13,13 @@ function json(data, status = 200) {
   });
 }
 
-function checkToken(request, env) {
-  const tok = request.headers.get('X-Edit-Token') || '';
-  if (!env.NOTES_EDIT_TOKEN || tok.length !== env.NOTES_EDIT_TOKEN.length) return false;
-  let x = 0; for (let i = 0; i < tok.length; i++) x |= tok.charCodeAt(i) ^ env.NOTES_EDIT_TOKEN.charCodeAt(i);
-  return x === 0;
+// 写入闸门：先看备注锁（423），再看密码（401）。页面请求（带 Sec-Fetch-Site / Origin）和机器人请求分开判断。
+async function writeGate(request, env) {
+  const ctl = await getCtl(env);
+  if (isLocked(ctl)) return json({error: '备注已锁定，请先用验证码解锁'}, 423);
+  const fromPage = sameOrigin(request) && (!!request.headers.get('Sec-Fetch-Site') || !!request.headers.get('Origin') || !!request.headers.get('Referer'));
+  if (!(await writeTokenOk(request.headers.get('X-Edit-Token') || '', env, ctl, fromPage))) return json({error: '密码错误'}, 401);
+  return null;
 }
 
 function normalizeItem(address, item) {
@@ -43,7 +46,7 @@ export async function onRequestGet({ request, env }) {
 }
 
 export async function onRequestPut({ request, env }) {
-  if (!checkToken(request, env)) return json({error: '密码错误'}, 401);
+  { const g = await writeGate(request, env); if (g) return g; }
   let body;
   try { body = await request.json(); } catch { return json({error: '无效 JSON'}, 400); }
   const address = String(body.address || '').trim().toLowerCase();
@@ -66,7 +69,7 @@ export async function onRequestPut({ request, env }) {
 }
 
 export async function onRequestDelete({ request, env }) {
-  if (!checkToken(request, env)) return json({error: '密码错误'}, 401);
+  { const g = await writeGate(request, env); if (g) return g; }
   const url = new URL(request.url);
   const address = (url.searchParams.get('address') || '').trim().toLowerCase();
   if (!/^0x[0-9a-f]{40}$/.test(address)) return json({error: '地址无效'}, 400);

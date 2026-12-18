@@ -75,3 +75,7 @@ BSC 链上 TP 业绩看板，Cloudflare Pages 静态站 + Pages Functions（备�
 - 静态数据文件（`data.json`、`bot/*.json` 等）仍是公开地址，没有被这次的验证码挡住；要挡要加网关，会影响机器人读取和 Cloudflare 额度，没做。
 - `functions/ext/*.js`（后台改文件）的检查：`env` 这个词只允许 `env.ASSETS`，并拦下 eval / Reflect / globalThis / 拼接字符串取属性；这只是尽力而为，真正的防线是机器人写操作的验证码（cf-tgagnes `src/tp.js`）和 `admin:access` 开关。
 
+
+## 备注锁（2026-12-19，`lib/notes-ctl.mjs`、`functions/api/notes-ctl.js`）
+- 起因：12-18 备注被人用编辑密码写入提示注入文字（两次）。全部页右下角「备注」按钮：锁定（不要验证码）、解锁 30 分钟（验证码）、改页面密码（验证码）。状态在 KV `notes:ctl`；没点过「锁定」之前行为和以前完全一样。
+- 锁上后所有写备注请求（含机器人）一律 423，到期自动锁回。设了页面密码后，页面请求只认页面密码，机器人仍用 `NOTES_EDIT_TOKEN`。没配 `TOTP_SECRET` 时解锁 / 改密码用 `NOTES_EDIT_TOKEN` 兜底。
