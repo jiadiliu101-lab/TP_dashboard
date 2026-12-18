@@ -1220,6 +1220,7 @@ async function editNote(addr){
   if(next===cur) return;
   const token=getToken(); if(!token) return;
   const r=await fetch('/api/notes',{method:'PUT',headers:{'content-type':'application/json','X-Edit-Token':token},body:JSON.stringify({address:addr,note:next})});
+  if(r.status===423){ alert('备注已锁定，请先点右下角「备注」解锁'); return; }
   if(r.status===401){ sessionStorage.removeItem('tp_notes_token'); alert('密码错误'); return; }
   if(!r.ok){ alert('保存失败：'+(await r.text())); return; }
   const j=await r.json();
@@ -2967,6 +2968,40 @@ init();
   b.textContent='⚠ 测试版本（'+h+'）· 仅供预览确认，数字与正式站同源；正式站：tp-dashboard-aeg.pages.dev';
   b.style.cssText='position:sticky;top:0;z-index:9999;background:#c0392b;color:#fff;text-align:center;font-weight:700;padding:6px 10px;font-size:14px;letter-spacing:1px';
   document.body.insertBefore(b,document.body.firstChild);
+})();
+
+// 备注锁（全部页）：右下角小按钮。锁定直接点；解锁 / 改密码要验证码。
+(function(){
+  if(DS!=='all') return;
+  const b=document.createElement('button');
+  b.id='ncBtn'; b.type='button'; b.textContent='备注';
+  b.style.cssText='position:fixed;right:8px;bottom:8px;z-index:9000;font-size:11px;padding:3px 9px;border-radius:12px;border:1px solid var(--line);background:var(--btn);color:var(--fg);cursor:pointer;opacity:.85';
+  document.body.appendChild(b);
+  const call=async(body)=>{ const r=await apiFetch('/api/notes-ctl',body?{method:'POST',cache:'no-store',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'}).catch(()=>null); let j=null; try{ j=r&&await r.json(); }catch(e){} return {r,j}; };
+  const paint=(j)=>{ if(!j||j.error) return; b.textContent=j.locked?'备注：已锁':(j.guard?'备注：已解锁':'备注：未锁'); b.style.borderColor=j.locked?'#2de6c8':'var(--line)'; };
+  call().then(x=>paint(x.j));
+  b.onclick=async()=>{
+    const {j}=await call(); if(!j||j.error){ alert('读取失败'); return; } paint(j);
+    const w=document.createElement('div'); w.className='nd-mask';
+    w.innerHTML=`<div class="nd-box" role="dialog" aria-label="备注锁"><div class="nd-h">备注锁 <span class="mut">${j.locked?'已锁':(j.guard?'已解锁':'未锁')}</span></div>
+      <input class="nc-code" inputmode="numeric" maxlength="${j.totp?6:128}" placeholder="${j.totp?'验证码':'编辑密码'}" autocomplete="off" style="width:100%;margin:6px 0">
+      <input class="nc-pw" type="password" placeholder="新页面密码（改密码时填）" autocomplete="new-password" style="width:100%;margin:6px 0">
+      <div class="nc-msg mut" style="min-height:16px"></div>
+      <div class="nd-btns"><button type="button" class="btn nc-lock">锁定</button><button type="button" class="btn nc-unlock">解锁</button><button type="button" class="btn nc-setpw">改密码</button><span style="flex:1"></span><button type="button" class="btn nc-x">关闭</button></div></div>`;
+    document.body.appendChild(w);
+    const q=c=>w.querySelector(c), msg=q('.nc-msg');
+    const run=async(action)=>{
+      const body={action}; const v=q('.nc-code').value.trim();
+      if(action!=='lock'){ if(j.totp) body.code=v; }
+      if(action==='setpw') body.pw=q('.nc-pw').value;
+      const hdr=(!j.totp&&action!=='lock')?{'X-Edit-Token':v}:null;
+      const o={method:'POST',cache:'no-store',headers:Object.assign({'content-type':'application/json'},hdr||{}),body:JSON.stringify(body)};
+      const r=await apiFetch('/api/notes-ctl',o).catch(()=>null); let k=null; try{ k=r&&await r.json(); }catch(e){}
+      if(r&&r.ok){ paint(k); try{ sessionStorage.removeItem('tp_notes_token'); }catch(e){} w.remove(); return; }
+      msg.textContent=(k&&k.error)||'失败'; q('.nc-code').value=''; q('.nc-code').focus();
+    };
+    q('.nc-lock').onclick=()=>run('lock'); q('.nc-unlock').onclick=()=>run('unlock'); q('.nc-setpw').onclick=()=>run('setpw'); q('.nc-x').onclick=()=>w.remove();
+  };
 })();
 </script>
 </body>

@@ -7,6 +7,7 @@
     "/api/balances",
     "/api/config",
     "/api/notes",
+    "/api/notes-ctl",
     "/api/refresh-status",
     "/api/rpcmode",
     "/api/session",

@@ -19,7 +19,8 @@ test('/api/notes：刷新任务只能读，不能写', async () => {
   // functions/ 是 Pages 的 ESM 文件，复制成 .mjs 再加载
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'np-'));
   const src = fs.readFileSync(new URL('../functions/api/notes.js', import.meta.url), 'utf8')
-    .replace("'../../lib/notes-auth.mjs'", JSON.stringify(new URL('../lib/notes-auth.mjs', import.meta.url).href));
+    .replace("'../../lib/notes-auth.mjs'", JSON.stringify(new URL('../lib/notes-auth.mjs', import.meta.url).href))
+    .replace("'../../lib/notes-ctl.mjs'", JSON.stringify(new URL('../lib/notes-ctl.mjs', import.meta.url).href));
   fs.writeFileSync(path.join(dir, 'notes.mjs'), src);
   const {onRequestGet, onRequestPut} = await import(path.join(dir, 'notes.mjs'));
   const env = {NOTES: {get: async () => ({'0xabc': {note: 'x'}}), put: async () => { throw new Error('should not write'); }}, RPC_PIPELINE_TOKEN: 'pipe-secret', NOTES_EDIT_TOKEN: 'edit-secret'};
