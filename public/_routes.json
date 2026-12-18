@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "只让真实存在的接口走后台代码（算 Cloudflare 每日请求额度）；其他 /api/* 乱猜的路径当静态 404，不算额度。新增 functions/api/*.js 时要同步加进来（test/routes.test.mjs 会检查）。",
+  "include": [
+    "/api/admin",
+    "/api/airdrop",
+    "/api/balances",
+    "/api/config",
+    "/api/notes",
+    "/api/refresh-status",
+    "/api/rpcmode",
+    "/api/session",
+    "/api/settle"
+  ],
+  "exclude": []
+}
