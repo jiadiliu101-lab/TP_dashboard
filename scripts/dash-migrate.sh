@@ -84,6 +84,7 @@ check() {
   for u in https://test.tp-dashboard-383.pages.dev/ https://test.tp-dashboard-383.pages.dev/api/zzz https://test.tp-dashboard-383.pages.dev/api/refresh-status https://test.tp-dashboard-383.pages.dev/api/config https://test.tp-dashboard-383.pages.dev/api/notes https://test.tp-dashboard-383.pages.dev/all/bot/teams.json https://test.tp-dashboard-383.pages.dev/all/meal.json https://tp-dashboard-383.pages.dev/; do
     r=$(curl -s -o /tmp/b -w '%{http_code} %{content_type} %{size_download}' -m 30 "$u"); echo "$u -> $r"
   done
+  echo "notes with edit token: $(curl -s -o /dev/null -w '%{http_code}' -m 30 -H "X-Edit-Token: ${NOTES_EDIT_TOKEN_DASH:-x}" https://test.tp-dashboard-383.pages.dev/api/notes)"
   echo "teams.json teams: $(curl -s -m 30 https://test.tp-dashboard-383.pages.dev/all/bot/teams.json | jq -r '(.teams//.)|length' 2>/dev/null)"
   echo "== old token perms probe (read-only) =="
   old "$API/accounts/$OLD_ID/tokens/verify" | jq -c '{success,status:.result.status}'
