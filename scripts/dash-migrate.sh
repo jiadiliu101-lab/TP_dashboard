@@ -9,6 +9,13 @@ echo "step=$STEP"
 [ -n "$NEW_TOKEN" ] && echo "NEW_TOKEN set" || echo "NEW_TOKEN MISSING"
 [ -n "$NEW_ID" ] && echo "NEW_ID set (len ${#NEW_ID})" || echo "NEW_ID MISSING"
 
+wprobe() {
+  echo "== new workers subdomain =="; new "$API/accounts/$NEW_ID/workers/subdomain" | jq -c '{success,sub:.result.subdomain,errors}'
+  echo "== new workers scripts =="; new "$API/accounts/$NEW_ID/workers/scripts" | jq -c '{success,scripts:[.result[]?|.id],errors}'
+  echo "== new DO namespaces =="; new "$API/accounts/$NEW_ID/workers/durable_objects/namespaces" | jq -c '{success,n:(.result|length?),errors}'
+  echo "== accounts visible to new token (count only) =="; new "$API/accounts" | jq -c '{success,count:(.result|length?),errors}'
+}
+
 probe() {
   echo "== new token verify (account) =="; new "$API/accounts/$NEW_ID/tokens/verify" | jq -c '{success,status:.result.status,errors}'
   echo "== new token verify (user) =="; new "$API/user/tokens/verify" | jq -c '{success,status:.result.status,errors}'
@@ -103,6 +110,7 @@ secrets() {
 
 case "$STEP" in
   probe) probe ;;
+  wprobe) wprobe ;;
   setup) setup ;;
   check) check ;;
   secrets) secrets ;;
