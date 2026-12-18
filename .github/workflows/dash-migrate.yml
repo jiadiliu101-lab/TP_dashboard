@@ -18,6 +18,7 @@ jobs:
       NEW_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_DASH }}
       NEW_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID_DASH }}
       RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
+      NOTES_EDIT_TOKEN_DASH: ${{ secrets.NOTES_EDIT_TOKEN_DASH }}
     steps:
       - uses: actions/checkout@v4
       - run: bash scripts/dash-migrate.sh "$(cat migrate-step.txt)"

@@ -80,8 +80,31 @@ setup() {
   new "$API/accounts/$NEW_ID/pages/projects/$NEW_PROJECT" | jq -c '{subdomain:.result.subdomain,prod:(.result.deployment_configs.production|{kv:(.kv_namespaces|keys?),env:((.env_vars//{})|keys)})}'
 }
 
+check() {
+  for u in https://test.tp-dashboard-383.pages.dev/ https://test.tp-dashboard-383.pages.dev/api/zzz https://test.tp-dashboard-383.pages.dev/api/refresh-status https://test.tp-dashboard-383.pages.dev/api/config https://test.tp-dashboard-383.pages.dev/api/notes https://test.tp-dashboard-383.pages.dev/all/bot/teams.json https://test.tp-dashboard-383.pages.dev/all/meal.json https://tp-dashboard-383.pages.dev/; do
+    r=$(curl -s -o /tmp/b -w '%{http_code} %{content_type} %{size_download}' -m 30 "$u"); echo "$u -> $r"
+  done
+  echo "teams.json teams: $(curl -s -m 30 https://test.tp-dashboard-383.pages.dev/all/bot/teams.json | jq -r '(.teams//.)|length' 2>/dev/null)"
+  echo "== old token perms probe (read-only) =="
+  old "$API/accounts/$OLD_ID/tokens/verify" | jq -c '{success,status:.result.status}'
+  old "$API/user/tokens/verify" | jq -c '{success,status:.result.status}'
+  old "$API/accounts/$OLD_ID/workers/scripts/cf-tgagnes/secrets" | jq -c '{success,names:[.result[]?.name],errors}'
+}
+secrets() {
+  [ -n "${NOTES_EDIT_TOKEN_DASH:-}" ] || { echo "NOTES_EDIT_TOKEN_DASH not set yet; nothing done"; exit 0; }
+  sess=$(openssl rand -hex 32)
+  body=$(jq -nc --arg e "$NOTES_EDIT_TOKEN_DASH" --arg s "$sess" '{deployment_configs:{
+    production:{env_vars:{NOTES_EDIT_TOKEN:{type:"secret_text",value:$e}}},
+    preview:{env_vars:{NOTES_EDIT_TOKEN:{type:"secret_text",value:$e},NOTES_SESSION_SECRET:{type:"secret_text",value:$s}}}}}')
+  new -X PATCH "$API/accounts/$NEW_ID/pages/projects/tp-dashboard" -H 'content-type: application/json' -d "$body" | jq -c '{success,errors}'
+  new "$API/accounts/$NEW_ID/pages/projects/tp-dashboard" | jq -c '{prod:(.result.deployment_configs.production.env_vars|keys),prev:(.result.deployment_configs.preview.env_vars|keys)}'
+}
+
 case "$STEP" in
   probe) probe ;;
   setup) setup ;;
+  check) check ;;
+  secrets) secrets ;;
+  check+secrets) secrets; check ;;
   *) echo "unknown step"; exit 1 ;;
 esac
