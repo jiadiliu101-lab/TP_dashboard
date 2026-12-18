@@ -36,7 +36,52 @@ probe() {
   echo "with metadata: $(jq -r 'select(.metadata!=null)|.name' /tmp/keys.jsonl | wc -l)"
 }
 
+
+NEW_PROJECT=tp-dashboard
+setup() {
+  echo "== kv namespace =="
+  nsid=$(new "$API/accounts/$NEW_ID/storage/kv/namespaces" | jq -r '.result[]?|select(.title=="TP_DASHBOARD_NOTES")|.id')
+  if [ -z "$nsid" ]; then
+    nsid=$(new -X POST "$API/accounts/$NEW_ID/storage/kv/namespaces" -H 'content-type: application/json' -d '{"title":"TP_DASHBOARD_NOTES"}' | jq -r '.result.id // empty')
+    echo "created ns: ${nsid:-FAILED}"
+  else echo "exists ns: $nsid"; fi
+  [ -n "$nsid" ] || exit 1
+  echo "== copy KV (old -> new, old untouched) =="
+  cursor=""; : > /tmp/keys.jsonl
+  for i in $(seq 1 20); do
+    r=$(old "$API/accounts/$OLD_ID/storage/kv/namespaces/$OLD_KV/keys?limit=1000${cursor:+&cursor=$cursor}")
+    echo "$r" | jq -c '.result[]?' >> /tmp/keys.jsonl
+    cursor=$(echo "$r" | jq -r '.result_info.cursor // ""'); [ -z "$cursor" ] && break
+  done
+  ok=0; bad=0
+  while IFS= read -r line; do
+    name=$(echo "$line" | jq -r .name); meta=$(echo "$line" | jq -c '.metadata // empty')
+    enc=$(jq -rn --arg n "$name" '$n|@uri')
+    code=$(old -o /tmp/val -w '%{http_code}' "$API/accounts/$OLD_ID/storage/kv/namespaces/$OLD_KV/values/$enc")
+    if [ "$code" != "200" ]; then bad=$((bad+1)); echo "read fail $code"; continue; fi
+    args=(-F "value=@/tmp/val")
+    [ -n "$meta" ] && args+=(--form-string "metadata=$meta")
+    res=$(new -X PUT "$API/accounts/$NEW_ID/storage/kv/namespaces/$nsid/values/$enc" "${args[@]}" | jq -r '.success')
+    [ "$res" = "true" ] && ok=$((ok+1)) || { bad=$((bad+1)); echo "write fail"; }
+  done < /tmp/keys.jsonl
+  echo "copied ok=$ok bad=$bad of $(wc -l < /tmp/keys.jsonl)"
+  echo "== pages project =="
+  cfg=$(jq -nc --arg ns "$nsid" --arg rpt "$RPC_PIPELINE_TOKEN" '
+    {compatibility_date:"2026-11-28", kv_namespaces:{NOTES:{namespace_id:$ns}},
+     env_vars:({} + (if $rpt=="" then {} else {RPC_PIPELINE_TOKEN:{type:"secret_text",value:$rpt}} end))}')
+  exists=$(new "$API/accounts/$NEW_ID/pages/projects/$NEW_PROJECT" | jq -r '.success')
+  if [ "$exists" != "true" ]; then
+    body=$(jq -nc --arg n "$NEW_PROJECT" --argjson c "$cfg" '{name:$n,production_branch:"main",deployment_configs:{production:$c,preview:$c}}')
+    new -X POST "$API/accounts/$NEW_ID/pages/projects" -H 'content-type: application/json' -d "$body" | jq -c '{success,subdomain:.result.subdomain,errors}'
+  else
+    body=$(jq -nc --argjson c "$cfg" '{deployment_configs:{production:$c,preview:$c}}')
+    new -X PATCH "$API/accounts/$NEW_ID/pages/projects/$NEW_PROJECT" -H 'content-type: application/json' -d "$body" | jq -c '{success,subdomain:.result.subdomain,errors}'
+  fi
+  new "$API/accounts/$NEW_ID/pages/projects/$NEW_PROJECT" | jq -c '{subdomain:.result.subdomain,prod:(.result.deployment_configs.production|{kv:(.kv_namespaces|keys?),env:((.env_vars//{})|keys)})}'
+}
+
 case "$STEP" in
   probe) probe ;;
+  setup) setup ;;
   *) echo "unknown step"; exit 1 ;;
 esac
