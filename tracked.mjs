@@ -10,6 +10,8 @@ const LC = a => (a || '').toLowerCase();
 const num = (n, d = 6) => +(Number(n) || 0).toFixed(d);
 
 export const NOTES_URL = 'https://tp-dashboard-aeg.pages.dev/api/notes';
+// 备用看板（另一个 Cloudflare 账户，只读，备注每 30 分钟从主看板复制一次）。主看板接口被额度挡住时从这里读，数字和原来一样。
+export const NOTES_FALLBACK_URL = 'https://tp-dashboard-383.pages.dev/api/notes';
 
 export function noteCreatedAt(item) {
   if (!item || typeof item !== 'object') return null;
@@ -28,11 +30,20 @@ function notesAuthHeaders() {
   return pipe ? {'X-Pipeline-Token': pipe} : {};
 }
 
-export async function loadNotes({url = NOTES_URL, timeout = 8000} = {}) {
+export async function loadNotes(opts = {}) {
+  const first = await loadNotesFrom(opts);
+  if (!first.error || opts.url || opts.noFallback) return first;
+  const second = await loadNotesFrom({...opts, url: NOTES_FALLBACK_URL});
+  if (second.error) return first;
+  console.log(`notes: 主看板读取失败（${first.error}），改用备用看板的备注 ${Object.keys(second.notes).length} 条`);
+  return {...second, fallback: true};
+}
+
+async function loadNotesFrom({url = NOTES_URL, timeout = 8000, fetchImpl = fetch} = {}) {
   const ac = new AbortController();
   const t = setTimeout(() => ac.abort(), timeout);
   try {
-    const r = await fetch(url, {cache: 'no-cache', signal: ac.signal, headers: notesAuthHeaders()});
+    const r = await fetchImpl(url, {cache: 'no-cache', signal: ac.signal, headers: notesAuthHeaders()});
     if (!r.ok) return {notes: {}, error: 'http ' + r.status};
     const j = await r.json();
     const raw = j.notes || j || {};
