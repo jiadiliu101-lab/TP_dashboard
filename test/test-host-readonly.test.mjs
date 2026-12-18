@@ -17,3 +17,10 @@ test('正式站读写都不受影响', async () => {
   assert.equal(await (await onRequest(ctx('https://tp-dashboard-aeg.pages.dev/api/notes', 'PUT'))).text(), 'ok');
   assert.equal(await (await onRequest(ctx('https://tp-dashboard-aeg.pages.dev/api/settle', 'POST'))).text(), 'ok');
 });
+
+test('备用站（新账户）拒绝写入，读取和登录照常', async () => {
+  assert.equal((await onRequest(ctx('https://tp-dashboard-383.pages.dev/api/notes', 'PUT'))).status, 403);
+  assert.equal((await onRequest(ctx('https://test.tp-dashboard-383.pages.dev/api/settle', 'POST'))).status, 403);
+  assert.equal(await (await onRequest(ctx('https://tp-dashboard-383.pages.dev/api/notes', 'GET'))).text(), 'ok');
+  assert.equal(await (await onRequest(ctx('https://tp-dashboard-383.pages.dev/api/session', 'GET'))).text(), 'ok');
+});

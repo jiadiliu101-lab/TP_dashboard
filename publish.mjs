@@ -324,10 +324,10 @@ export function pruneOversizeFiles(siteDir = path.join(ROOT, 'site')) {
   return {dropped, over: over.map(([f]) => f), near};
 }
 
-export function deployPages(message) {
-  pruneDuplicateAddressFiles();
-  const token = process.env.CLOUDFLARE_API_TOKEN_2 || process.env.CLOUDFLARE_API_TOKEN;
-  if (!token) throw new Error('CLOUDFLARE_API_TOKEN is not set; refusing to deploy');
+// 主站：旧 Cloudflare 账户（和机器人同一个账户）。
+// 备用站（2026-12-18 起）：新的免费账户 tp-dashboard-383.pages.dev，每次部署主站后再部署一份。
+// 备用站只读，数据由 scripts/kv-sync-backup.sh 从主站复制；备用站部署失败只警告，不影响主站。
+function wranglerPagesDeploy({account, token, message}) {
   let lastOut = '';
   let lastStatus = null;
   for (let attempt = 1; attempt <= DEPLOY_ATTEMPTS; attempt++) {
@@ -340,7 +340,7 @@ export function deployPages(message) {
       '--commit-message', message || 'tp snapshot update',
     ], {
       cwd: ROOT,
-      env: {...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, CI: 'true', CLOUDFLARE_API_TOKEN: token},
+      env: {...process.env, CLOUDFLARE_ACCOUNT_ID: account, CI: 'true', CLOUDFLARE_API_TOKEN: token},
       encoding: 'utf8',
       timeout: 180000,
       maxBuffer: 20 * 1024 * 1024,
@@ -348,7 +348,7 @@ export function deployPages(message) {
     lastStatus = r.status;
     lastOut = redactSecrets((r.stdout || '') + (r.stderr || '') + (r.error ? `\n${r.error.message}` : ''));
     fs.mkdirSync('data', {recursive: true});
-    fs.appendFileSync('data/publish.log', `\n===== ${new Date().toISOString()} attempt=${attempt} exit=${r.status} =====\n${lastOut}\n`);
+    fs.appendFileSync('data/publish.log', `\n===== ${new Date().toISOString()} account=${account.slice(0, 6)} attempt=${attempt} exit=${r.status} =====\n${lastOut}\n`);
     if (r.status === 0) {
       const m = lastOut.match(/https:\/\/[a-z0-9.-]+\.pages\.dev[^\s]*/g) || [];
       return {out: lastOut, urls: [...new Set(m)]};
@@ -359,6 +359,43 @@ export function deployPages(message) {
     sleepSync(wait);
   }
   throw new Error('wrangler pages deploy failed (exit ' + lastStatus + '): ' + lastOut.slice(-2000));
+}
+
+// wrangler.toml 里 KV 编号换成备用账户的，部署完马上改回（同一进程内，不提交）。
+export function withKvId(toml, kvId) {
+  return toml.replace(/^id = "[0-9a-f]+"/m, `id = "${kvId}"`);
+}
+
+export function deployBackup(message) {
+  const account = process.env.TP_BACKUP_ACCOUNT_ID || '';
+  const token = process.env.TP_BACKUP_TOKEN || '';
+  const kvId = process.env.TP_BACKUP_KV_ID || '';
+  if (!account || !token || !/^[0-9a-f]{32}$/.test(kvId)) {
+    console.log('backup deploy skipped: TP_BACKUP_* not set');
+    return null;
+  }
+  const tomlPath = path.join(ROOT, 'wrangler.toml');
+  const orig = fs.readFileSync(tomlPath, 'utf8');
+  try {
+    fs.writeFileSync(tomlPath, withKvId(orig, kvId));
+    const r = wranglerPagesDeploy({account, token, message});
+    console.log('backup deployed', r.urls);
+    return r;
+  } catch (e) {
+    console.error('WARN backup deploy failed (primary unaffected):', String(e.message || e).slice(-800));
+    return null;
+  } finally {
+    fs.writeFileSync(tomlPath, orig);
+  }
+}
+
+export function deployPages(message) {
+  pruneDuplicateAddressFiles();
+  const token = process.env.CLOUDFLARE_API_TOKEN_2 || process.env.CLOUDFLARE_API_TOKEN;
+  if (!token) throw new Error('CLOUDFLARE_API_TOKEN is not set; refusing to deploy');
+  const r = wranglerPagesDeploy({account: ACCOUNT, token, message});
+  deployBackup(message);
+  return r;
 }
 
 const LOCK_DIR = 'data/refresh.lock.dir';
