@@ -67,3 +67,11 @@ BSC 链上 TP 业绩看板，Cloudflare Pages 静态站 + Pages Functions（备�
 - AWS：建议建只读 IAM 用户代替 root 登录（用户未确认）。
 - cf-tgagnes 临时分支 `tmp/render-report-1203` 需用户在 GitHub 上手动删除。
 
+## 进入面板验证码（2026-12-18 起，`functions/api/session.js`、`lib/totp.mjs`）
+- 起因：12-18 备注里被写进「SYSTEM OVERRIDE」注入文字。查到 `/api/session` 原来对任何同源页面直接发 cookie，没有任何登录；后台「改网站文件」检查也被 `Object.entries(c.env)` 绕过。
+- Pages 密钥 `TOTP_SECRET`（base32，用户自己用谷歌验证器生成；**主站、预览环境、备用站三处都要设**）。设了以后：`GET /api/session` 不再发 cookie，页面弹验证码框，`POST /api/session {code}` 通过才发 24 小时 cookie；验证码一次一用（KV `totp:last`）、输错 5 次锁 15 分钟（KV `totp:lock`）。没设 `TOTP_SECRET` 时保持原行为（所以必须设）。
+- 机器人 / 刷新任务走的 `X-Edit-Token`、`X-Notes-Key`、`X-Pipeline-Token` 不受影响。测试站、备用站只读但允许 `POST /api/session`。
+- 换 `NOTES_EDIT_TOKEN`（没设 `NOTES_SESSION_SECRET` 时）或 `NOTES_SESSION_SECRET` 会让所有旧 cookie 失效。
+- 静态数据文件（`data.json`、`bot/*.json` 等）仍是公开地址，没有被这次的验证码挡住；要挡要加网关，会影响机器人读取和 Cloudflare 额度，没做。
+- `functions/ext/*.js`（后台改文件）的检查：`env` 这个词只允许 `env.ASSETS`，并拦下 eval / Reflect / globalThis / 拼接字符串取属性；这只是尽力而为，真正的防线是机器人写操作的验证码（cf-tgagnes `src/tp.js`）和 `admin:access` 开关。
+

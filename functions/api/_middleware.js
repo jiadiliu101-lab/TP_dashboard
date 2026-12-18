@@ -16,7 +16,8 @@ export async function onRequest(context) {
   const {request, next} = context;
   const host = new URL(request.url).hostname;
   const reason = readonlyReason(host);
-  if (reason && WRITE.has(request.method)) {
+  const login = request.method === 'POST' && new URL(request.url).pathname === '/api/session'; // 验证码登录只发 cookie，不写数据
+  if (reason && WRITE.has(request.method) && !login) {
     return new Response(JSON.stringify({error: reason}), {
       status: 403,
       headers: {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex'},

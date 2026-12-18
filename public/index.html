@@ -1139,7 +1139,26 @@ function lookup(){
 }
 
 let SESSION_P=null;
-function ensureSession(force){ if(force||!SESSION_P) SESSION_P=fetch('/api/session',{cache:'no-store',credentials:'same-origin'}).catch(()=>null); return SESSION_P; }
+function ensureSession(force){ if(force||!SESSION_P) SESSION_P=(async()=>{ let r=await fetch('/api/session',{cache:'no-store',credentials:'same-origin'}).catch(()=>null); if(r&&r.status===401) r=await totpLogin(); return r; })(); return SESSION_P; }
+let TOTP_P=null;
+function totpLogin(){
+  if(TOTP_P) return TOTP_P;
+  TOTP_P=new Promise(res=>{
+    const w=document.createElement('div');
+    w.style.cssText='position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.72)';
+    w.innerHTML='<form style="background:#111827;border:1px solid #334155;border-radius:12px;padding:22px 24px;display:flex;flex-direction:column;gap:12px;min-width:240px"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="验证码" style="font-size:22px;letter-spacing:6px;text-align:center;padding:8px;border-radius:8px;border:1px solid #475569;background:#0b1220;color:#fff"><button type="submit" style="padding:8px;border-radius:8px;border:0;background:#2563eb;color:#fff;font-size:15px">进入</button><div class="err" style="color:#f87171;font-size:13px;min-height:16px"></div></form>';
+    document.body.appendChild(w);
+    const f=w.querySelector('form'), inp=f.code, err=f.querySelector('.err');
+    inp.focus();
+    f.addEventListener('submit',async e=>{
+      e.preventDefault(); err.textContent='';
+      const r=await fetch('/api/session',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'content-type':'application/json'},body:JSON.stringify({code:inp.value.trim()})}).catch(()=>null);
+      if(r&&r.ok){ w.remove(); TOTP_P=null; res(r); return; }
+      err.textContent=r&&r.status===429?'已锁定，请稍后再试':'验证码不对'; inp.value=''; inp.focus();
+    });
+  });
+  return TOTP_P;
+}
 async function apiFetch(u,o){ o=Object.assign({credentials:'same-origin'},o||{}); let r=await fetch(u,o); if(r.status===401){ await ensureSession(true); r=await fetch(u,o); } return r; }
 function esc(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function getToken(){
