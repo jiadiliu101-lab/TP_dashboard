@@ -109,14 +109,8 @@ test('classify: pruned history is its own reason', () => {
   assert.equal(R.classify(new Error('{"code":-32602,"message":"Archive requests require a personal token"}')), 'old_state');
 });
 
-test('北京 00:00–00:39 日结时段也免费优先（双节点核对不一致才切付费）', async () => {
-  const {isDailyCutWindow} = await import('../lib/rpc-mode-client.mjs');
+test('北京 00:00 日结时段也免费优先（And 2026-12-20 取消日结强制付费）', async () => {
   const bj = (h, m) => Date.UTC(2026, 11, 4, h, m) - 8 * 3600 * 1000;
-  assert.equal(isDailyCutWindow(bj(0, 0)), true);
-  assert.equal(isDailyCutWindow(bj(0, 39)), true);
-  assert.equal(isDailyCutWindow(bj(0, 40)), false);
-  assert.equal(isDailyCutWindow(bj(23, 59)), false);
-  assert.equal(isDailyCutWindow(bj(3, 0)), false);
   const env = {RPC_PIPELINE_TOKEN: 'x'};
   const r = await applyRpcMode({now: bj(0, 10), env, fetchFn: async () => resp(200, {mode: 'free', hist: []}), log: quiet});
   assert.equal(r.effective, 'free');
