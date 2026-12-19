@@ -1,5 +1,5 @@
 // 每日截图：北京 00:00 定格后，把看板「每日结算」（前一天）和「空投发放」（当天快照）截成几张图，私聊发给主人。
-// 用无头浏览器打开正式站。2026-12-18 起面板要谷歌验证器验证码：环境变量 TOTP_SECRET（仓库密钥，用户自己填）有的话，任务自己算验证码换会话 cookie；没有就直接发提醒，不傻等；日志只打印日期、张数、尺寸，不打印名字和金额。
+// 用无头浏览器打开正式站。2026-12-18 起面板要谷歌验证器验证码：仓库密钥 RPC_PIPELINE_TOKEN（刷新任务本来就有）放进 X-Pipeline-Token 换 1 小时会话 cookie；换不到就直接发提醒，不傻等；日志只打印日期、张数、尺寸，不打印名字和金额。
 // 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、
 //   ONLY（settle / airdrop / moore：只做其中一项，moore = 只重发 Moore 展开图）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
 import {chromium} from 'playwright';
@@ -19,7 +19,7 @@ const SETTLE_DATE = process.env.SETTLE_DATE || dates.settle;
 const AIRDROP_DATE = process.env.AIRDROP_DATE || dates.airdrop;
 const WAIT_SETTLE = Number(process.env.WAIT_SETTLE_MIN || 45) * 60e3;
 const WAIT_AIRDROP = Number(process.env.WAIT_AIRDROP_MIN || 100) * 60e3;
-const TOTP_SECRET = process.env.TOTP_SECRET || '';
+const PIPE_TOKEN = process.env.RPC_PIPELINE_TOKEN || '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, {recursive: true});
 
@@ -71,7 +71,7 @@ async function openUntil(page, url, cond, arg, deadline, label) {
 async function shootSettle(browser) {
   const ctx = await browser.newContext({viewport: {width: 900, height: 1000}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
   const page = await ctx.newPage();
-  const lg = await loginPanel(ctx, BASE, TOTP_SECRET);
+  const lg = await loginPanel(ctx, BASE, PIPE_TOKEN);
   if (!lg.ok) { await ctx.close(); return {ok: false, why: lg.why}; }
   const ok = await openUntil(page, `${BASE}/?ds=all#settle`,
     (d) => [...document.querySelectorAll('#settleDate option')].some((o) => o.value === d), SETTLE_DATE, Date.now() + WAIT_SETTLE, '结算');
@@ -140,7 +140,7 @@ async function shootSettle(browser) {
 async function shootAirdrop(browser) {
   const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
   const page = await ctx.newPage();
-  const lg = await loginPanel(ctx, BASE, TOTP_SECRET);
+  const lg = await loginPanel(ctx, BASE, PIPE_TOKEN);
   if (!lg.ok) { await ctx.close(); return {ok: false, why: lg.why}; }
   const ok = await openUntil(page, `${BASE}/airdrop.html`,
     (d) => { const s = document.querySelector('#day'); return !!s && [...s.options].some((o) => o.value === d); }, AIRDROP_DATE, Date.now() + WAIT_AIRDROP, '空投');
