@@ -40,3 +40,16 @@ test('refresh status: limit warning is stored when measured, kept when not', asy
   const r = await handle({env, request: new Request('https://x/api/refresh-status')});
   assert.equal((await r.json()).limitWarn, '文件数 18500（上限 20000）');
 });
+
+test('数据截止时间 cutAt：合法值存下来，不合法 / 太旧 / 在未来的忽略，不传沿用上次', async () => {
+  const {nextState, cleanCut} = await import('../lib/refresh-status.mjs');
+  const now = 1_800_000_000;
+  assert.equal(cleanCut(now - 600, now), now - 600);
+  assert.equal(cleanCut('abc', now), undefined);
+  assert.equal(cleanCut(now - 40 * 86400, now), undefined);
+  assert.equal(cleanCut(now + 3600, now), undefined);
+  let s = nextState(null, 'success', '', now, undefined, now - 300);
+  assert.equal(s.dataCutAt, now - 300);
+  s = nextState(s, 'success', '', now + 600, undefined, undefined);
+  assert.equal(s.dataCutAt, now - 300, '没传就沿用');
+});
