@@ -359,3 +359,6 @@ export function summarizePending(byAddress) {
 export function getPending(byAddress, addr) {
   return (byAddress && byAddress[addr]) || emptyPending();
 }
+
+// 给 lib/contract-balances.mjs 用：和 pending 读链共用同一套免费 / 付费节点切换
+export {rpcBatch as rpcBatchRouted};

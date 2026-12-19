@@ -2,7 +2,7 @@
 import fs from 'fs';import {C} from './config.mjs';import {attachRegions} from './regions.mjs';
 import {fetchPendingMap, loadOrFetchPendingStart, summarizePending, contractBalances, getPending} from './pending.mjs';
 import {refreshPendingLive} from '../lib/pending-refresh.mjs';
-import {FOUNDATION} from './config.mjs';
+import {FOUNDATIONS} from './config.mjs';
 import {buildBuyOrders} from './buy-orders.mjs';
 import {bindInflowByTx, nodePaidAmount} from '../lib/paid-amount.mjs';
 import {loadManualNodes, manualMatcher, NODE_PRICE} from '../lib/manual-nodes.mjs';
@@ -65,7 +65,7 @@ for(const l of raw){
   else if(t0===T&&(c==='TP'||c==='USDT')){
     const from=A(l.topics[1]),to=A(l.topics[2]),amt=U(BigInt(l.data));const fc=nm[from],tc=nm[to];
     if(['SUB','BIND','WD','STAKE','BUY'].includes(fc)&&!nm[to]){
-      if(to===FOUNDATION){tx.push({...base,type:'foundation',typeCn:'转入基金会',address:to,from:fc,amount:amt,token:c});continue;}
+      if(FOUNDATIONS.has(to)){tx.push({...base,type:'foundation',typeCn:'转入基金会',address:to,from:fc,amount:amt,token:c});continue;}
       if(c==='TP'){const x=u(to);x.tpReceived+=amt;if(fc==='WD')x.tpWithdrawn+=amt;tx.push({...base,type:'tp_out',typeCn:fc==='SUB'?'TP到账(认购领取)':fc==='BIND'?'TP到账(赠送领取)':'TP到账('+fc+')',address:to,from:fc,amount:amt,token:'TP'});}
       else if(fc==='BUY'&&CANCEL_TX.has(l.transactionHash)){u(to).usdtRefund=(u(to).usdtRefund||0)+amt;tx.push({...base,type:'usdt_refund',typeCn:'求购撤单退回(不算提现)',address:to,from:fc,amount:amt,token:'USDT'});}
       else{const x=u(to);x.usdtWithdrawn+=amt;tx.push({...base,type:'usdt_out',typeCn:fc==='SUB'?'USDT提现(推荐奖励领取)':fc==='BIND'?'USDT直推奖励(绑定合约)':'USDT提现('+fc+')',address:to,from:fc,amount:amt,token:'USDT'});}
