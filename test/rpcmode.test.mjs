@@ -18,11 +18,11 @@ test('anonymous and wrong tokens get 401 and no state', async () => {
     assert.deepEqual(await r.json(), {error: 'unauthorized'});
   }
 });
-test('owner can read and set mode; default is paid', async () => {
+test('owner can read and set mode; default is free (免费优先)', async () => {
   const e = env();
   const h = {'X-Edit-Token': 'owner-secret-1'};
   let j = await (await handle({request: req('GET', h), env: e})).json();
-  assert.equal(j.mode, 'paid');
+  assert.equal(j.mode, 'free');
   const r = await handle({request: req('POST', h, {mode: 'auto'}), env: e});
   assert.equal(r.status, 200);
   j = await r.json();
@@ -50,21 +50,21 @@ test('missing secrets in env never authorize', async () => {
   const e = {NOTES: kv()};
   assert.equal(roleOf(req('GET', {'X-Edit-Token': '', 'X-Pipeline-Token': ''}), e), null);
 });
-test('resolveEffective: paid/free fixed; auto is free first except forced or breaker', () => {
+test('resolveEffective: every run starts free (auto switch-back); paid only when manually set', () => {
   assert.equal(resolveEffective({mode: 'paid'}).effective, 'paid');
   assert.equal(resolveEffective({mode: 'free'}).effective, 'free');
   assert.equal(resolveEffective({mode: 'auto'}).effective, 'free');
-  assert.equal(resolveEffective({mode: 'auto', force: true}).effective, 'paid');
+  assert.equal(resolveEffective({mode: 'auto', force: true}).effective, 'free');
   const bad = [{requested: 'auto', effective: 'free', fallbacks: 2}, {requested: 'auto', effective: 'free', fallbacks: 1}];
   assert.equal(breakerTripped(bad), true);
-  assert.equal(resolveEffective({mode: 'auto', hist: bad}).effective, 'paid');
+  assert.equal(resolveEffective({mode: 'auto', hist: bad}).effective, 'free');
   assert.equal(resolveEffective({mode: 'free', hist: bad}).effective, 'free');
   assert.equal(breakerTripped([...bad, {requested: 'auto', effective: 'paid', fallbacks: 0}]), false);
-  assert.equal(resolveEffective({mode: 'weird'}).effective, 'paid');
+  assert.equal(resolveEffective({mode: 'weird'}).effective, 'free');
   assert.equal(normalizeMode(' FREE '), 'free');
 });
 test('sanitizeReport clamps junk', () => {
   const r = sanitizeReport({requested: 'x', effective: 'free', paidCalls: -5, freeCalls: 'abc', note: 'a\nb', reasons: {a: 2}}, 100);
-  assert.equal(r.requested, 'paid'); assert.equal(r.paidCalls, 0); assert.equal(r.freeCalls, 0); assert.equal(r.note, 'a b'); assert.equal(r.at, 100);
+  assert.equal(r.requested, 'free'); assert.equal(r.paidCalls, 0); assert.equal(r.freeCalls, 0); assert.equal(r.note, 'a b'); assert.equal(r.at, 100);
   assert.equal(pushHist(null, r).length, 1);
 });

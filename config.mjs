@@ -5,7 +5,8 @@ const PUBLIC_RPCS = [
 ];
 
 function rpcList() {
-  const raw = [process.env.BSC_RPC_PRIMARY, process.env.BSC_RPC, ...PUBLIC_RPCS]
+  // 免费优先（2026-12-20 用户要求）：免费节点在前，付费节点 BSC_RPC_PRIMARY 排最后：免费失败才自动切它保数据，下一轮自动切回免费。
+  const raw = [process.env.BSC_RPC, ...PUBLIC_RPCS, process.env.BSC_RPC_PRIMARY]
     .filter(Boolean)
     .join(',');
   const seen = new Set();
@@ -21,7 +22,7 @@ function rpcList() {
 
 export const RPCS = rpcList();
 export const START_BLOCK=136040000; // just before earliest project log (136041634)
-export const CHUNK=9999;
+export const CHUNK=499; // 免费节点 getLogs 安全跨度（publicnode 500 块一段）；手动付费时多分几段，换数据不丢
 export const C={
   TP:'0x4ce320F72EEb64949aA6D94BF5c677cE652D5E00',
   TPES:'0xcB88737F68120C16B820c8fD948c3cB720E51F41',

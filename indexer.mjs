@@ -1,11 +1,11 @@
 // Incremental raw-log indexer. Read-only (eth_getLogs / eth_getBlockByNumber only).
 import fs from 'fs';
 import {RPCS,START_BLOCK,CHUNK,C} from './config.mjs';
-import {recordRpc} from './lib/rpc-stats.mjs';
+import {recordRpc, rpcUrlsForMode} from './lib/rpc-stats.mjs';
 import * as R from './lib/rpc-router.mjs';
 const RAW='data/raw_logs.json', ST='data/state.json', BT='data/block_times.json';
 let ri=0;
-export async function rpc(m,p){for(let i=0;i<10;i++){const url=RPCS[(ri+i)%RPCS.length];try{recordRpc(m,url);const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:m,params:p})});const j=await r.json();if(j.error)throw new Error(JSON.stringify(j.error));return j.result}catch(e){if(i==9)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}}}
+export async function rpc(m,p){for(let i=0;i<10;i++){const urls=(process.env.TP_RPC_EFFECTIVE==='paid'||!R.logsFreeActive())&&process.env.BSC_RPC_PRIMARY?[process.env.BSC_RPC_PRIMARY]:rpcUrlsForMode(RPCS); const url=urls[(ri+i)%urls.length];try{recordRpc(m,url);const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method:m,params:p})});const j=await r.json();if(j.error)throw new Error(JSON.stringify(j.error));return j.result}catch(e){if(i==9)throw e;await new Promise(r=>setTimeout(r,800*(i+1)))}}}
 const pad=a=>'0x'+a.slice(2).toLowerCase().padStart(64,'0');
 const projAddrs=Object.entries(C).filter(([k])=>k!=='USDT').map(([,v])=>v);
 const projTopics=projAddrs.map(pad);
@@ -18,7 +18,7 @@ export async function runIndexer(){
   let head=null;
   if(R.logsFreeActive()){ try{ head=await R.freeHead(); }catch(e){ if(!(e instanceof R.FreeFail)) throw e; } }
   if(head==null) head=parseInt(await rpc('eth_blockNumber',[]),16)-3; // small reorg margin
-  if(R.mode()==='auto' && R.logsFreeActive() && head-st.last>R.CATCHUP_BLOCKS) R.forcePaid('catchup gap '+(head-st.last)+' blocks');
+  // 大缺口也走免费分段追赶（499 块一段），不自动切付费；追不上/失败由心跳告警。
   const seen=new Set(raw.map(l=>l.transactionHash+':'+l.logIndex));
   let added=0;
   for(let from=st.last+1; from<=head; ){

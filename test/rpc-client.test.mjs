@@ -7,24 +7,24 @@ import {resetRpcStats, getTierStats} from '../lib/rpc-stats.mjs';
 const quiet = () => {};
 const resp = (status, body) => ({ok: status < 400, status, json: async () => body});
 
-test('no token / API down / 401: run is paid (previous behavior)', async () => {
+test('no token / API down / 401: run is free-first (免费优先，付费只兜底)', async () => {
   for (const [env, f] of [
     [{}, async () => resp(200, {mode: 'free'})],
     [{RPC_PIPELINE_TOKEN: 'x'}, async () => { throw new Error('down'); }],
     [{RPC_PIPELINE_TOKEN: 'x'}, async () => resp(401, {error: 'unauthorized'})],
   ]) {
     const r = await applyRpcMode({now: Date.UTC(2026, 11, 4, 4, 0), env, fetchFn: f, log: quiet});
-    assert.equal(r.effective, 'paid'); assert.equal(env.TP_RPC_EFFECTIVE, 'paid');
+    assert.equal(r.effective, 'free'); assert.equal(env.TP_RPC_EFFECTIVE, 'free');
   }
 });
 
-test('panel mode free/auto -> free; paid -> paid; force run in auto -> paid', async () => {
+test('panel mode free/auto -> free; paid -> paid; force run in auto stays free', async () => {
   const mk = (mode) => async () => resp(200, {mode, hist: []});
   let env = {RPC_PIPELINE_TOKEN: 'x'};
   assert.equal((await applyRpcMode({now: Date.UTC(2026, 11, 4, 4, 0), env, fetchFn: mk('free'), log: quiet})).effective, 'free');
   assert.equal((await applyRpcMode({now: Date.UTC(2026, 11, 4, 4, 0), env: {RPC_PIPELINE_TOKEN: 'x'}, fetchFn: mk('auto'), log: quiet})).effective, 'free');
   assert.equal((await applyRpcMode({now: Date.UTC(2026, 11, 4, 4, 0), env: {RPC_PIPELINE_TOKEN: 'x'}, fetchFn: mk('paid'), log: quiet})).effective, 'paid');
-  assert.equal((await applyRpcMode({now: Date.UTC(2026, 11, 4, 4, 0), env: {RPC_PIPELINE_TOKEN: 'x'}, fetchFn: mk('auto'), force: true, log: quiet})).effective, 'paid');
+  assert.equal((await applyRpcMode({now: Date.UTC(2026, 11, 4, 4, 0), env: {RPC_PIPELINE_TOKEN: 'x'}, fetchFn: mk('auto'), force: true, log: quiet})).effective, 'free');
 });
 
 test('report posts summed stats with the pipeline token', async () => {
@@ -36,7 +36,7 @@ test('report posts summed stats with the pipeline token', async () => {
   assert.deepEqual(collectRunStats(['/nonexistent']), {paidCalls: 0, freeCalls: 0, fallbacks: 0, reasons: {}});
 });
 
-test('router: eth_call 每个免费节点都失败时这一笔走付费；连续 3 笔全失败才整轮切付费', async () => {
+test('router: eth_call 免费全失败自动切付费保数据，下一轮自动切回免费', async () => {
   process.env.TP_RPC_EFFECTIVE = 'free'; process.env.BSC_RPC_PRIMARY = 'http://paid.invalid';
   const cases = [
     ['429', async () => resp(429, {})],
@@ -52,7 +52,8 @@ test('router: eth_call 每个免费节点都失败时这一笔走付费；连续
     }
     assert.equal(getTierStats().reasons[reason], R.ALL_FAIL_FLIP);
     assert.ok(getTierStats().reasons['retry_' + reason] >= R.CALL_POOL.length);
-    assert.equal(await R.routed(async () => 'free', async () => 'paid'), 'paid');
+    assert.equal(await R.routed(async () => 'free', async () => 'paid'), 'paid', '本轮剩余走付费');
+    R.resetRouter(); assert.ok(R.freeActive(), '下一轮自动切回免费');
   }
   R.resetRouter(); resetRpcStats();
   const bad = async () => resp(200, [{id: 1, result: '0x1'}]);
@@ -108,21 +109,18 @@ test('classify: pruned history is its own reason', () => {
   assert.equal(R.classify(new Error('{"code":-32602,"message":"Archive requests require a personal token"}')), 'old_state');
 });
 
-test('北京 00:00–00:39 日结时段走付费', async () => {
-  const {isDailyCutWindow} = await import('../lib/rpc-mode-client.mjs');
+test('北京 00:00 日结时段也免费优先（And 2026-12-20 取消日结强制付费）', async () => {
   const bj = (h, m) => Date.UTC(2026, 11, 4, h, m) - 8 * 3600 * 1000;
-  assert.equal(isDailyCutWindow(bj(0, 0)), true);
-  assert.equal(isDailyCutWindow(bj(0, 39)), true);
-  assert.equal(isDailyCutWindow(bj(0, 40)), false);
-  assert.equal(isDailyCutWindow(bj(23, 59)), false);
-  assert.equal(isDailyCutWindow(bj(3, 0)), false);
+  const env = {RPC_PIPELINE_TOKEN: 'x'};
+  const r = await applyRpcMode({now: bj(0, 10), env, fetchFn: async () => resp(200, {mode: 'free', hist: []}), log: quiet});
+  assert.equal(r.effective, 'free');
 });
 
-test('日结时段 applyRpcMode 把 free 改成 paid', async () => {
+test('日结时段 applyRpcMode 保持 free（2026-12-20 免费优先）', async () => {
   const env = {RPC_PIPELINE_TOKEN: 't'};
   const fetchFn = async () => ({ok: true, json: async () => ({mode: 'free', hist: []})});
   const res = await applyRpcMode({env, fetchFn, log: () => {}, now: Date.UTC(2026, 11, 4, 16, 5)});
-  assert.equal(res.effective, 'paid'); assert.equal(env.TP_RPC_EFFECTIVE, 'paid');
+  assert.equal(res.effective, 'free'); assert.equal(env.TP_RPC_EFFECTIVE, 'free');
 });
 
 test('节点池：所有节点都在歇（限流过）时仍然再试一遍，不直接判失败', async () => {
