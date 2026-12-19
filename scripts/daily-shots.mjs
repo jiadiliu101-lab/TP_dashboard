@@ -47,7 +47,17 @@ async function sendPhotos(files, caption) {
   const media = files.map((p, i) => ({type: 'photo', media: `attach://p${i}`, ...(i === 0 ? {caption} : {})}));
   f.append('media', JSON.stringify(media));
   files.forEach((p, i) => f.append(`p${i}`, new Blob([fs.readFileSync(p)], {type: 'image/png'}), path.basename(p)));
-  await tg('sendMediaGroup', f);
+  try { await tg('sendMediaGroup', f); }
+  catch (e) {
+    // 多图一次发送在网络层失败（fetch failed）时，改成逐张发，第一张带说明
+    console.log(`多图发送失败（${e.message}${e.cause ? '：' + (e.cause.code || e.cause.message) : ''}），改为逐张发送`);
+    for (let i = 0; i < files.length; i++) {
+      const g = new FormData(); g.append('chat_id', CHAT);
+      if (i === 0) g.append('caption', caption);
+      g.append('photo', new Blob([fs.readFileSync(files[i])], {type: 'image/png'}), path.basename(files[i]));
+      await tg('sendPhoto', g);
+    }
+  }
 }
 
 /** 打开页面，等 cond 成立；到不了就每分钟重新加载一次，直到 deadline。 */
