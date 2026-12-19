@@ -1,0 +1,41 @@
+# 每日体系资金汇总图：北京时间 22:00（UTC 14:00）生成，机器人私聊发给主人。
+# 数据：面板 all/regions.json 去重入金/提现 + 财务总表各段开销，口径见 scripts/funds-summary.mjs。
+name: Funds summary
+
+on:
+  schedule:
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+    inputs:
+      dry:
+        description: 只生成不发送（1 = 是）
+        required: false
+        default: ""
+
+concurrency:
+  group: funds-summary
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  summary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install browser and CJK font
+        run: |
+          npm i --no-save --no-package-lock playwright@1.52.0
+          npx playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Generate and send summary image
+        env:
+          TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          DRY: ${{ inputs.dry }}
+          OUT_DIR: ${{ github.workspace }}/funds-out
+        run: node scripts/funds-summary.mjs
