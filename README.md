@@ -56,7 +56,7 @@ RPC：`config.mjs` 会优先用环境变量 `BSC_RPC_PRIMARY`（付费节点，�
 | --- | --- |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API token，需要对 Pages 项目 `tp-dashboard` 的写入权限（Account → Cloudflare Pages → Edit）。 |
 
-把 token 的值只放在这个 secret 里。`CLOUDFLARE_ACCOUNT_ID` 写在工作流的普通环境变量里，值为账号 `7561b56d30e5676bcb41c4ac059bcd55`。
+把 token 的值只放在这个 secret 里。`CLOUDFLARE_ACCOUNT_ID` 写在工作流的普通环境变量里，值见 Cloudflare 后台（不写进公开仓库）。
 
 手动运行：GitHub → **Actions** → **Refresh TP dashboard** → **Run workflow** → 选择分支 `main` → **Run workflow**。需要无视“数据未变化”再部署一次时，勾选 `force_deploy`。本机已登录 GitHub CLI 时：
 

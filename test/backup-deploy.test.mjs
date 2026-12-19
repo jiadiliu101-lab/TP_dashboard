@@ -5,9 +5,10 @@ import {withKvId, deployBackup} from '../publish.mjs';
 
 test('备用站部署只换 KV 编号，其他不变', () => {
   const toml = fs.readFileSync(new URL('../wrangler.toml', import.meta.url), 'utf8');
-  const out = withKvId(toml, '9526532d07fa4cb78763adf8c9e3c045');
-  assert.match(out, /^id = "9526532d07fa4cb78763adf8c9e3c045"$/m);
-  assert.equal(out.replace('9526532d07fa4cb78763adf8c9e3c045', ''), toml.replace(/6fa9f6c3affb4e499fe6302c3d7caa6b/, ''));
+  const fakeKvId = '0123456789abcdef0123456789abcdef'; // 假编号，只测替换逻辑
+  const out = withKvId(toml, fakeKvId);
+  assert.match(out, new RegExp(`^id = "${fakeKvId}"$`, 'm'));
+  assert.equal(out.replace(fakeKvId, ''), toml.replace(/^id = "[0-9a-f]+"/m, 'id = ""'));
 });
 
 test('没配置备用账户时不部署备用站，也不报错', () => {

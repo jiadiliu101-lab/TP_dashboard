@@ -61,7 +61,7 @@ BSC 链上 TP 业绩看板，Cloudflare Pages 静态站 + Pages Functions（备�
 - 日结快照：北京当天 00:00:00–23:59:59，在北京 00:00 那次刷新里定格。
 - 机器人在 `jiadiliu101-lab/cf-tgagnes`（见那边的 CLAUDE.md）。
 
-- 备用站（2026-12-18 起）：新的免费 Cloudflare 账户上的 `tp-dashboard-383.pages.dev`（仓库密钥 `CLOUDFLARE_API_TOKEN_DASH`、`CLOUDFLARE_ACCOUNT_ID_DASH`、`NOTES_EDIT_TOKEN_DASH`，KV `9526532d…`）。每次主站部署后再部署一份（`publish.mjs` 的 `deployBackup`，失败只警告）；数据约每 30 分钟由 `scripts/kv-sync-backup.sh` 从主站单向复制；备用站只读（`functions/api/_middleware.js`）。主站被刷爆额度时用它看。
+- 备用站（2026-12-18 起）：新的免费 Cloudflare 账户上的 `tp-dashboard-383.pages.dev`（仓库密钥 `CLOUDFLARE_API_TOKEN_DASH`、`CLOUDFLARE_ACCOUNT_ID_DASH`、`NOTES_EDIT_TOKEN_DASH`，KV 编号见仓库密钥/工作流配置）。每次主站部署后再部署一份（`publish.mjs` 的 `deployBackup`，失败只警告）；数据约每 30 分钟由 `scripts/kv-sync-backup.sh` 从主站单向复制；备用站只读（`functions/api/_middleware.js`）。主站被刷爆额度时用它看。
 
 ## 待办 / 待问用户
 - AWS：建议建只读 IAM 用户代替 root 登录（用户未确认）。
