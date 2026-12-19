@@ -4,7 +4,7 @@ name: Funds summary
 
 on:
   schedule:
-    - cron: "0 14 * * *"
+    - cron: "0 12 * * *"
   workflow_dispatch:
     inputs:
       dry:
@@ -22,7 +22,7 @@ permissions:
 jobs:
   summary:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +36,7 @@ jobs:
       - name: Generate and send summary image
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          WAIT_UNTIL_BJ: ${{ github.event_name == 'schedule' && '1' || '' }}
           DRY: ${{ inputs.dry }}
           OUT_DIR: ${{ github.workspace }}/funds-out
         run: node scripts/funds-summary.mjs
