@@ -47,7 +47,7 @@ jobs:
       - name: Take and send screenshots
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
-          TOTP_SECRET: ${{ secrets.TOTP_SECRET }}
+          RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
           SETTLE_DATE: ${{ inputs.settle_date }}
           AIRDROP_DATE: ${{ inputs.airdrop_date }}
           DRY: ${{ inputs.dry }}

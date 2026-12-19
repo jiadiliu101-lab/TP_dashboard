@@ -72,3 +72,21 @@ test('测试站 / 备用站也能验证码登录（POST /api/session 不被只�
     assert.equal((await middleware(mk(`https://${host}/api/notes`, 'PUT'))).status, 403);
   }
 });
+
+test('刷新密码（X-Pipeline-Token）换 1 小时 cookie；不带 / 带错仍要验证码；只发给 GET', async () => {
+  const env = {NOTES_EDIT_TOKEN: 'tok', TOTP_SECRET: SECRET, RPC_PIPELINE_TOKEN: 'pipe-123', NOTES: kv()};
+  const ok = await get(env, {...H, 'X-Pipeline-Token': 'pipe-123'});
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get('set-cookie'), /Max-Age=3600/);
+  const cookie = ok.headers.get('set-cookie').split(';')[0];
+  assert.equal(await authorized(new Request('https://x.test/api/notes', {headers: {...H, cookie}}), env), true);
+  assert.equal((await get(env, {...H, 'X-Pipeline-Token': 'wrong'})).status, 401);
+  assert.equal((await get(env)).status, 401);
+  // 没设 RPC_PIPELINE_TOKEN 时，空头不能当密码
+  const env2 = {NOTES_EDIT_TOKEN: 'tok', TOTP_SECRET: SECRET, NOTES: kv()};
+  assert.equal((await get(env2, {...H, 'X-Pipeline-Token': ''})).status, 401);
+  // 必须像页面请求（同源）才行
+  assert.equal((await get(env, {'X-Pipeline-Token': 'pipe-123'})).status, 401);
+  // POST 不接受刷新密码
+  assert.equal((await post(env, '123456', {...H, 'content-type': 'application/json', 'X-Pipeline-Token': 'pipe-123'})).status, 401);
+});
