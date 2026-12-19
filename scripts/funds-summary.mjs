@@ -106,9 +106,9 @@ async function main() {
   const tr = ([name, a, e, w], cls = '') =>
     `<tr class="${cls}"><td>${name}</td><td>${fmt(a)}</td><td>${fmt(e)}</td><td>${fmt(w, 2)}</td>` +
     `<td class="${sink(a, e, w) < 0 ? 'neg' : ''}">${fmt(sink(a, e, w), 2)}</td></tr>`;
-  const head = (t) => `<tr class="head"><td>${t}</td><td>入金</td><td>开销</td><td>提现</td><td>沉淀</td></tr>`;
+  const head = (t, p = '') => `<tr class="head"><td>${t}</td><td>${p}入金</td><td>${p}开销</td><td>${p}提现</td><td>${p}沉淀</td></tr>`;
   const html = `<!doctype html><meta charset="utf-8"><style>
-    body{margin:0;background:#042024;color:#f0f8f7;font-family:"Noto Sans CJK SC","PingFang SC",sans-serif}
+    body{margin:0;background:#042024;color:#f0f8f7;font-family:"Noto Serif CJK SC","Songti SC",serif}
     .wrap{padding:44px 56px;width:1128px;box-sizing:border-box}
     h1{color:#2de6c8;font-size:54px;margin:0 0 10px}
     .sub{color:#96beba;font-size:27px;margin-bottom:26px}
@@ -120,7 +120,7 @@ async function main() {
     .total td{color:#2de6c8;font-weight:700}.neg{color:#ff6b6b!important}
   </style><div class="wrap"><h1>TP 体系资金汇总</h1>
   <div class="sub">数据截止 ${cut}（北京时间）· 单位 U · 沉淀 = 入金 − 开销 − 提现</div>
-  <table>${head('整体账目')}${tr(['整体', oi, oe, ow], 'total')}</table>
+  <table>${head('整体账目', '总')}${tr(['整体', oi, oe, ow], 'total')}</table>
   <table>${head('TP团队')}${tp.map((x) => tr(x)).join('')}${tr(['TP团队合计', ...tpT], 'total')}</table>
   <table>${head('Moore团队')}${moore.map((x) => tr(x)).join('')}${tr(['Moore团队合计', ...moT], 'total')}</table>
   <table>${head('其他')}${tr(['公司账号 + 名单外', seg.company.indepUsdt + reg.outsideSum.usdt, null, seg.company.indepWithdraw + reg.outsideSum.withdraw])}
