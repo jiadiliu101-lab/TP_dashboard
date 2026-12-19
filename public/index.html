@@ -1151,7 +1151,7 @@ async function qDay(a,date){
     const [cur,prev]=await Promise.all([snapRowsOf(date), i>0?snapRowsOf(SNAPIDX[i-1].date):Promise.resolve(new Map())]);
     if(document.getElementById('qa').value.trim().toLowerCase()!==a||!document.getElementById('qdayRes')) return;
     const c=cur.get(a)||{}, p=prev.get(a)||{}, d=k=>(Number(c[k])||0)-(Number(p[k])||0);
-    box.innerHTML=`${date}：股东 <b>${f(teamNodeN(c)-teamNodeN(p),0)}</b> 个 · 业绩 <b>${f(d('teamUsdt'))}</b> U（认购 ${f(d('teamSubUsdt'))} / 购买股东 ${f(d('teamNodeUsdt'))}）· 注册 <b>${f(d('teamCount'),0)}</b> 人`;
+    box.textContent=`${date}：股东 ${f(teamNodeN(c)-teamNodeN(p),0)} 个 · 业绩 ${f(d('teamUsdt'))} U（认购 ${f(d('teamSubUsdt'))} / 购买股东 ${f(d('teamNodeUsdt'))}）· 注册 ${f(d('teamCount'),0)} 人`;
   }catch(e){ box.textContent='加载失败，请重试'; }
 }
 function lookup(){
