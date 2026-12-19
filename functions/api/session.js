@@ -1,5 +1,5 @@
-// Dashboard notes session. 没配 TOTP_SECRET：和以前一样，同源页面 GET 就发 cookie。
-// 配了 TOTP_SECRET（2026-12-18 起）：必须先 POST {code} 通过谷歌验证器验证码才发 cookie；GET 只确认现有 cookie 有效。
+// Dashboard notes session. 配了 TOTP_SECRET（2026-12-18 起）：必须先 POST {code} 通过谷歌验证器验证码才发 cookie；GET 只确认现有 cookie 有效。
+// 没配 TOTP_SECRET：fail-closed，拒绝发 cookie 并告警（503 + console.error），绝不静默放行。主站/预览/备用站三处都要配。
 import {sameOrigin, sessionCookie, validSession, pipelineRead, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
 import {totpVerify} from '../../lib/totp.mjs';
 
@@ -11,25 +11,26 @@ const json = (o, status = 200, extra = {}) => new Response(JSON.stringify(o), {s
 const fromPage = (request) => sameOrigin(request) && (!!request.headers.get('Sec-Fetch-Site') || !!request.headers.get('Referer') || !!request.headers.get('Origin'));
 const kvJson = async (env, k) => { try { return await env.NOTES.get(k, {type: 'json'}); } catch { return null; } };
 
+const totpMissing = () => {
+  console.error('[ALERT] TOTP_SECRET not configured: refusing dashboard session (fail-closed). Set TOTP_SECRET in Pages secrets (production + preview + backup).');
+  return json({error: 'totp not configured: 服务器未配置验证码密钥，已拒绝访问', need: 'config'}, 503);
+};
+
 export async function onRequestGet({request, env}) {
   if (!fromPage(request)) return deny();
+  if (!env.TOTP_SECRET) return totpMissing(); // 缺配一律拒绝（含刷新令牌换 cookie），先补密钥
   if (pipelineRead(request, env)) {
     const c = await sessionCookie(env, SESSION_TTL_PIPELINE);
     if (!c) return json({error: 'not configured'}, 500);
     return json({ok: true}, 200, {'set-cookie': c});
   }
-  if (env.TOTP_SECRET) {
-    if (await validSession(request, env)) return json({ok: true});
-    return json({error: 'totp required', need: 'totp'}, 401);
-  }
-  const c = await sessionCookie(env);
-  if (!c) return json({error: 'not configured'}, 500);
-  return json({ok: true}, 200, {'set-cookie': c});
+  if (await validSession(request, env)) return json({ok: true});
+  return json({error: 'totp required', need: 'totp'}, 401);
 }
 
 export async function onRequestPost({request, env}) {
   if (!fromPage(request)) return deny();
-  if (!env.TOTP_SECRET) return json({error: 'totp not configured'}, 404);
+  if (!env.TOTP_SECRET) return totpMissing();
   let body; try { body = await request.json(); } catch { return json({error: 'bad json'}, 400); }
   const now = Date.now();
   const lock = (await kvJson(env, 'totp:lock')) || {};

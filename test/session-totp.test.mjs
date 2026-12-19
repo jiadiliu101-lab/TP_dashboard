@@ -1,4 +1,4 @@
-// 看板「进入面板」验证码登录（谷歌验证器）。没配 TOTP_SECRET 时保持原行为。
+// 看板「进入面板」验证码登录（谷歌验证器）。没配 TOTP_SECRET 时 fail-closed：503 拒绝 + 告警，不发 cookie。
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -22,12 +22,13 @@ const get = (env, headers = H) => onRequestGet({request: new Request('https://x.
 const post = (env, code, headers = {...H, 'content-type': 'application/json'}) => onRequestPost({request: new Request('https://x.test/api/session', {method: 'POST', headers, body: JSON.stringify({code})}), env});
 const step = () => Math.floor(Date.now() / 30000);
 
-test('没配 TOTP_SECRET：GET 照旧发 cookie，POST 不可用', async () => {
-  const env = {NOTES_EDIT_TOKEN: 'tok', NOTES: kv()};
+test('没配 TOTP_SECRET：fail-closed，GET/POST 都 503 不发 cookie', async () => {
+  const env = {NOTES_EDIT_TOKEN: 'editTok', NOTES: kv()};
   const r = await get(env);
-  assert.equal(r.status, 200);
-  assert.ok(r.headers.get('set-cookie'));
-  assert.equal((await post(env, '123456')).status, 404);
+  assert.equal(r.status, 503);
+  assert.equal(r.headers.get('set-cookie'), null);
+  assert.equal((await r.json()).need, 'config');
+  assert.equal((await post(env, '123456')).status, 503);
 });
 
 test('配了 TOTP_SECRET：GET 不发 cookie，返回 401 need=totp', async () => {
