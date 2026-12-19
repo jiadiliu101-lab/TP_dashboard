@@ -1,8 +1,8 @@
-// 备注锁 / 页面密码。全部要求：来自页面 + 有效会话。锁定不需要验证码；解锁、改页面密码需要谷歌验证器验证码
-// （没配 TOTP_SECRET 时改用 NOTES_EDIT_TOKEN 兜底，免得锁上后解不开）。
+// 备注锁 / 页面密码。全部要求：来自页面 + 有效会话。锁定不需要验证码；解锁、改页面密码需要谷歌验证器验证码。
+// 没配 TOTP_SECRET 时 fail-closed：拒绝解锁/改密码并告警（503），不用编辑令牌兜底。
 import {sameOrigin, validSession, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
 import {totpVerify} from '../../lib/totp.mjs';
-import {getCtl, putCtl, isLocked, makePw, eq} from '../../lib/notes-ctl.mjs';
+import {getCtl, putCtl, isLocked, makePw} from '../../lib/notes-ctl.mjs';
 
 const MAX_FAILS = 5, LOCK_MS = 15 * 60000;
 const UNLOCK_MIN = 30; // 解锁后可写的分钟数
@@ -14,18 +14,18 @@ async function verify(env, request, body) {
   const now = Date.now();
   const lock = (await kv(env, 'ctl:lock')) || {};
   if (lock.until && lock.until > now) return {err: json({error: '输错次数过多，已锁定', retryAfterSec: Math.ceil((lock.until - now) / 1000)}, 429)};
-  let ok = false, step = null;
-  if (env.TOTP_SECRET) {
-    step = await totpVerify(env.TOTP_SECRET, body.code, now);
-    const last = await kv(env, 'ctl:last');
-    ok = step !== null && !(last && Number(last.step) >= step);
-  } else {
-    ok = !!env.NOTES_EDIT_TOKEN && eq(request.headers.get('X-Edit-Token') || '', env.NOTES_EDIT_TOKEN);
+  if (!env.TOTP_SECRET) {
+    console.error('[ALERT] TOTP_SECRET not configured: refusing notes unlock/setpw (fail-closed).');
+    return {err: json({error: 'totp not configured: 服务器未配置验证码密钥，已拒绝访问', need: 'config'}, 503)};
   }
+  let ok = false, step = null;
+  step = await totpVerify(env.TOTP_SECRET, body.code, now);
+  const last = await kv(env, 'ctl:last');
+  ok = step !== null && !(last && Number(last.step) >= step);
   if (!ok) {
     const fails = (Number(lock.fails) || 0) + 1;
     await env.NOTES.put('ctl:lock', JSON.stringify(fails >= MAX_FAILS ? {fails: 0, until: now + LOCK_MS} : {fails}));
-    return {err: json({error: env.TOTP_SECRET ? '验证码不对' : '密码不对'}, 401)};
+    return {err: json({error: '验证码不对'}, 401)};
   }
   if (step !== null) await env.NOTES.put('ctl:last', JSON.stringify({step}));
   await env.NOTES.put('ctl:lock', JSON.stringify({fails: 0}));

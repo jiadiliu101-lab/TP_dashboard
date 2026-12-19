@@ -11,7 +11,7 @@
 //   settle:pay:<date>      {addr: {status, tx, at}}
 import {computeDay, compactSnapshot, regionList, isDate, addDays, bjToday, startDateOf, SETTLE_FIRST_DAY, SEED_ORDER, DEFAULT_RATES} from '../../lib/settle-calc.mjs';
 import {cfgGet} from '../../lib/kv-store.mjs';
-import {authorized, deny} from '../../lib/notes-auth.mjs';
+import {authorized, deny, writeGate} from '../../lib/notes-auth.mjs';
 import {relockDay} from '../../lib/settle-relock.mjs';
 
 const H = {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex'};
@@ -114,7 +114,8 @@ export async function onRequestGet({request, env}) {
 export async function onRequestPost({request, env}) {
   let b; try { b = await request.json(); } catch { return json({error: '无效 JSON'}, 400); }
   if (b.op === 'tick') return json(await generate(env, GEN_PER_REQUEST)); // open: only locks frozen days, returns dates/counts
-  if (!(await authorized(request, env))) return deny();
+  // 写操作（pay 发钱标记 / relock 重锁 / start 改起始日）只认编辑令牌；只读令牌 403，会话 cookie 也不能写。
+  { const g = writeGate(request, env); if (g) return g; }
   if (b.op === 'relock') {
     if (!isDate(b.date) || b.date < SETTLE_FIRST_DAY) return json({error: '日期无效'}, 400);
     if (b.confirm !== 'relock:' + b.date) return json({error: '缺少确认：confirm 要写 relock:' + b.date}, 400);

@@ -2,7 +2,7 @@
 // GET  需要看板会话（同 /api/notes）。
 // POST 需要 X-Edit-Token（同备注修改密码）；body {date, action:'confirm'|'undo'}。
 // 金额以仓库里 airdrop/days/<date>.json 为准（服务器自己去读），不信任浏览器传来的数字。
-import {authorized, hasToken, deny} from '../../lib/notes-auth.mjs';
+import {authorized, writeGate, deny} from '../../lib/notes-auth.mjs';
 
 const KEY = 'airdrop:confirmed';
 const RAW = 'https://raw.githubusercontent.com/jiadiliu101-lab/TP_dashboard/main/airdrop/days/';
@@ -32,7 +32,7 @@ export async function onRequestGet({request, env}) {
 }
 
 export async function onRequestPost({request, env}) {
-  if (!hasToken(request, env)) return json({error: '密码错误'}, 401);
+  { const g = writeGate(request, env); if (g) return g; } // 确认/撤销只认编辑令牌；只读令牌 403
   let b; try { b = await request.json(); } catch { return json({error: '无效 JSON'}, 400); }
   const date = String(b.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({error: '日期无效'}, 400);

@@ -62,10 +62,10 @@ test('页面密码：设置后页面请求只认新密码，机器人令牌仍�
   assert.equal((await put(env, {...page, 'X-Edit-Token': 'newPass-12345'})).status, 200);
   assert.equal((await put(env, {'X-Edit-Token': 'botTok123'})).status, 200);
 });
-test('新密码太短被拒；没配 TOTP 时用 NOTES_EDIT_TOKEN 兜底', async () => {
+test('新密码太短被拒；没配 TOTP 时 fail-closed，编辑令牌也不能兜底解锁', async () => {
   const env = mkEnv();
   assert.equal((await ctl(env, {action: 'setpw', pw: 'short', code: await code()})).status, 400);
   const e2 = mkEnv({TOTP_SECRET: ''});
-  assert.equal((await ctl(e2, {action: 'unlock'}, {'X-Edit-Token': 'wrong'})).status, 401);
-  assert.equal((await ctl(e2, {action: 'unlock'}, {'X-Edit-Token': 'botTok123'})).status, 200);
+  assert.equal((await ctl(e2, {action: 'unlock'}, {'X-Edit-Token': 'botTok123'})).status, 503);
+  assert.equal((await ctl(e2, {action: 'setpw', pw: 'newPass-12345'}, {'X-Edit-Token': 'botTok123'})).status, 503);
 });

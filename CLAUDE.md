@@ -69,7 +69,7 @@ BSC 链上 TP 业绩看板，Cloudflare Pages 静态站 + Pages Functions（备�
 
 ## 进入面板验证码（2026-12-18 起，`functions/api/session.js`、`lib/totp.mjs`）
 - 起因：12-18 备注里被写进「SYSTEM OVERRIDE」注入文字。查到 `/api/session` 原来对任何同源页面直接发 cookie，没有任何登录；后台「改网站文件」检查也被 `Object.entries(c.env)` 绕过。
-- Pages 密钥 `TOTP_SECRET`（base32，用户自己用谷歌验证器生成；**主站、预览环境、备用站三处都要设**）。设了以后：`GET /api/session` 不再发 cookie，页面弹验证码框，`POST /api/session {code}` 通过才发 24 小时 cookie；验证码一次一用（KV `totp:last`）、输错 5 次锁 15 分钟（KV `totp:lock`）。没设 `TOTP_SECRET` 时保持原行为（所以必须设）。
+- Pages 密钥 `TOTP_SECRET`（base32，用户自己用谷歌验证器生成；**主站、预览环境、备用站三处都要设**）。设了以后：`GET /api/session` 不再发 cookie，页面弹验证码框，`POST /api/session {code}` 通过才发 24 小时 cookie；验证码一次一用（KV `totp:last`）、输错 5 次锁 15 分钟（KV `totp:lock`）。没设 `TOTP_SECRET` 时 fail-closed（2026-12-20 起）：`/api/session` 返回 503 并打 `[ALERT]` 日志、不发 cookie，旧 cookie 也不认；所以三处必须设，缺一处那处就进不去。
 - 机器人 / 刷新任务走的 `X-Edit-Token`、`X-Notes-Key`、`X-Pipeline-Token` 不受影响。测试站、备用站只读但允许 `POST /api/session`。
 - 换 `NOTES_EDIT_TOKEN`（没设 `NOTES_SESSION_SECRET` 时）或 `NOTES_SESSION_SECRET` 会让所有旧 cookie 失效。
 - 静态数据文件（`data.json`、`bot/*.json` 等）仍是公开地址，没有被这次的验证码挡住；要挡要加网关，会影响机器人读取和 Cloudflare 额度，没做。
@@ -78,4 +78,4 @@ BSC 链上 TP 业绩看板，Cloudflare Pages 静态站 + Pages Functions（备�
 
 ## 备注锁（2026-12-19，`lib/notes-ctl.mjs`、`functions/api/notes-ctl.js`）
 - 起因：12-18 备注被人用编辑密码写入提示注入文字（两次）。全部页右下角「备注」按钮：锁定（不要验证码）、解锁 30 分钟（验证码）、改页面密码（验证码）。状态在 KV `notes:ctl`；没点过「锁定」之前行为和以前完全一样。
-- 锁上后所有写备注请求（含机器人）一律 423，到期自动锁回。设了页面密码后，页面请求只认页面密码，机器人仍用 `NOTES_EDIT_TOKEN`。没配 `TOTP_SECRET` 时解锁 / 改密码用 `NOTES_EDIT_TOKEN` 兜底。
+- 锁上后所有写备注请求（含机器人）一律 423，到期自动锁回。设了页面密码后，页面请求只认页面密码，机器人仍用 `NOTES_EDIT_TOKEN`。没配 `TOTP_SECRET` 时解锁 / 改密码 fail-closed 返回 503，不用 `NOTES_EDIT_TOKEN` 兜底。
