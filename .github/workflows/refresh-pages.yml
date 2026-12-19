@@ -152,6 +152,9 @@ jobs:
         run: |
           [ -n "$RPC_PIPELINE_TOKEN" ] || { echo "no RPC_PIPELINE_TOKEN, skip heartbeat"; exit 0; }
           body=$(jq -nc --arg s "$STATUS" --arg u "$RUN_URL" '{status:$s,url:$u}')
+          # 新合约数据截止时间（区块时间）：机器人用它发现「刷新在跑但数据没前进」。
+          cut=$(jq -r '.dataCutTime // empty' v2/site/summary.json 2>/dev/null || true)
+          if [[ "$cut" =~ ^[0-9]+$ ]]; then body=$(jq -c --argjson c "$cut" '. + {cutAt:$c}' <<<"$body"); fi
           # 本轮部署前量过 Pages 限额（publish.mjs 写 deploy-limits.json）就带上提示；没部署就不带，沿用上次。
           if [ -f deploy-limits.json ]; then
             body=$(jq -c --argjson b "$body" '$b + {warn: (.warn // "")}' deploy-limits.json 2>/dev/null || echo "$body")
