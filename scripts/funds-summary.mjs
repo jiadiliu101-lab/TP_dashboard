@@ -103,28 +103,39 @@ async function main() {
   }
   const cut = core.summary.oldCut.timeUtc8.slice(0, 16);
   const sink = (a, e, w) => a - (e || 0) - w;
-  const tr = ([name, a, e, w], cls = '') =>
-    `<tr class="${cls}"><td>${name}</td><td>${fmt(a)}</td><td>${fmt(e)}</td><td>${fmt(w, 2)}</td>` +
+  const tr = ([name, a, e, w]) =>
+    `<tr><td>${name}</td><td>${fmt(a)}</td><td>${fmt(e)}</td><td>${fmt(w, 2)}</td>` +
     `<td class="${sink(a, e, w) < 0 ? 'neg' : ''}">${fmt(sink(a, e, w), 2)}</td></tr>`;
-  const head = (t, p = '') => `<tr class="head"><td>${t}</td><td>${p}入金</td><td>${p}开销</td><td>${p}提现</td><td>${p}沉淀</td></tr>`;
+  const bar = (t) => `<div class="bar">${t}</div>`;
+  const teamBar = (name, t) => bar(`${name}　入金 ${fmt(t[0])} | 开销 ${fmt(t[1])} | 提现 ${fmt(t[2], 2)} | 沉淀 ${fmt(sink(...t), 2)}`);
+  const colHead = `<tr class="colhead"><td>体系</td><td>入金</td><td>开销</td><td>提现</td><td>沉淀</td></tr>`;
+  const overallRows = [['总入金', fmt(oi)], ['总开销', fmt(oe)], ['总提现', fmt(ow, 2)],
+    ['总沉淀', `<span class="${sink(oi, oe, ow) < 0 ? 'neg' : ''}">${fmt(sink(oi, oe, ow), 2)}</span>`]]
+    .map(([k, v]) => `<div class="orow"><span>${k}</span><span>${v}</span></div>`).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
-    body{margin:0;background:#042024;color:#f0f8f7;font-family:"Noto Serif CJK SC","Songti SC",serif}
-    .wrap{padding:44px 56px;width:1128px;box-sizing:border-box}
-    h1{color:#2de6c8;font-size:54px;margin:0 0 10px}
-    .sub{color:#96beba;font-size:27px;margin-bottom:26px}
-    table{width:100%;border-collapse:collapse;font-size:29px;margin-bottom:18px}
-    td{padding:9px 10px;text-align:right;white-space:nowrap}
+    body{margin:0;background:#042024;color:#e8f4f2;font-family:"Noto Sans CJK SC","PingFang SC",sans-serif}
+    .wrap{padding:40px 48px;width:1144px;box-sizing:border-box}
+    h1{color:#2de6c8;font-size:46px;margin:0 0 8px}
+    .sub{color:#9fc6c1;font-size:25px;margin-bottom:22px}
+    .bar{background:#0a4a52;color:#2de6c8;font-weight:700;font-size:27px;white-space:nowrap;padding:12px 18px;border-radius:10px;margin:20px 0 6px}
+    .orow{display:flex;justify-content:space-between;font-size:29px;padding:10px 18px;border-bottom:1px solid #145a60}
+    table{width:100%;border-collapse:collapse;font-size:28px}
+    td{padding:9px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid #0d3d44}
     td:first-child{text-align:left}
-    .head td{background:#08343a;color:#2de6c8;font-weight:700;border-radius:0}
-    .head td:first-child{border-radius:10px 0 0 10px}.head td:last-child{border-radius:0 10px 10px 0}
-    .total td{color:#2de6c8;font-weight:700}.neg{color:#ff6b6b!important}
+    .colhead td{color:#9fc6c1;border-bottom:1px solid #145a60}
+    .neg{color:#ff6b6b}
+    .company{font-size:28px;padding:16px 18px 2px}
+    .common{display:flex;justify-content:space-between;font-size:29px;padding:12px 18px}
   </style><div class="wrap"><h1>TP 体系资金汇总</h1>
-  <div class="sub">数据截止 ${cut}（北京时间）· 单位 U · 沉淀 = 入金 − 开销 − 提现</div>
-  <table>${head('整体账目', '总')}${tr(['整体', oi, oe, ow], 'total')}</table>
-  <table>${head('TP团队')}${tp.map((x) => tr(x)).join('')}${tr(['TP团队合计', ...tpT], 'total')}</table>
-  <table>${head('Moore团队')}${moore.map((x) => tr(x)).join('')}${tr(['Moore团队合计', ...moT], 'total')}</table>
-  <table>${head('其他')}${tr(['公司账号 + 名单外', seg.company.indepUsdt + reg.outsideSum.usdt, null, seg.company.indepWithdraw + reg.outsideSum.withdraw])}
-  ${tr(['共同开支（项目总运营）', 0, common, 0])}${otherExp.map((x) => tr(x)).join('')}</table></div>`;
+  <div class="sub">单位 U | 沉淀 = 入金 - 开销 - 提现 | ${cut.slice(0, 10)} 北京时间 ${cut.slice(11)}</div>
+  ${bar('整体账目')}${overallRows}
+  ${teamBar('TP团队', tpT)}<table>${colHead}${tp.map(tr).join('')}</table>
+  ${teamBar('Moore团队', moT)}<table>${colHead}${moore.map(tr).join('')}</table>
+  <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
+  ${bar(`共同开支　合计 ${fmt(common + otherExp.reduce((s, x) => s + x[2], 0))}`)}
+  <div class="common"><span>项目总运营</span><span>${fmt(common)}</span></div>
+  ${otherExp.map(([n, , e]) => `<div class="common"><span>${n}</span><span>${fmt(e)}</span></div>`).join('')}
+  </div>`;
   const date = cut.slice(0, 10);
   const file = path.join(OUT, `TP体系资金汇总-${date}.png`);
   const browser = await chromium.launch();
