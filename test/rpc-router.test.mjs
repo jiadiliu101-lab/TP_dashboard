@@ -102,6 +102,21 @@ test('核对节点取区块号失败：用主节点的区块号，本轮不切�
   assert.ok(r.router.freeActive());
 });
 
+test('主节点区块号过期（落后 5000 块）：判定落后，区块号和日志走付费并补上全部日志，读待领取仍是免费', async () => {
+  const r = await runIndexerWith({effective: 'free', aOpts: {headOffset: -5000}});
+  assert.equal(r.st.added, 3, '日志不能因为过期节点而漏');
+  assert.ok((r.calls.paid.eth_blockNumber || 0) > 0, '区块号改用付费节点');
+  assert.ok((r.tiers.reasons.head_lag || 0) >= 1 || (r.tiers.reasons.retry_head_lag || 0) >= 1, '记下 head_lag');
+  assert.equal(r.router.logsFreeActive(), false);
+  assert.ok(r.router.freeActive(), 'eth_call 仍走免费');
+});
+
+test('两个免费节点相差不大（100 块）：照常走免费，不切付费', async () => {
+  const r = await runIndexerWith({effective: 'free', aOpts: {headOffset: -100}});
+  assert.equal(r.st.added, 2, '取较低的区块号：9950 那条在本轮窗口之外，下一轮再读'); assert.equal(r.tiers.fallbacks, 0); assert.equal(r.tiers.paid, 0);
+  assert.ok(r.router.logsFreeActive());
+});
+
 test('两个免费节点都取不到区块号：区块号和日志走付费，读待领取仍是免费', async () => {
   const r = await runIndexerWith({effective: 'free', aOpts: {fail: (q) => q.method === 'eth_blockNumber'}, bOpts: {fail: (q) => q.method === 'eth_blockNumber'}});
   assert.equal(r.st.added, 3); assert.ok(r.tiers.fallbacks >= 1);
