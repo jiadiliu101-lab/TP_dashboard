@@ -1044,11 +1044,22 @@ function drawChart(){
   svg.innerHTML=s;
 }
 function pager(id,total,key,fn){const n=Math.ceil(total/PS)||1;document.getElementById(id).innerHTML=`<button class="btn" ${pg[key]<=1?'disabled':''} onclick="pg.${key}--;${fn}()">上一页</button><span class="mut">第 ${pg[key]} / ${n} 页</span><button class="btn" ${pg[key]>=n?'disabled':''} onclick="pg.${key}++;${fn}()">下一页</button>`;}
+let _aRowsCache=null;
 function aRows(){
   if(!Array.isArray(DB.rows)) return [];
+  // 没有搜索词时，翻页只是换一页，不用每次重算 1 万行的过滤和树形排序；地址数据、排序、备注或金额合计任一变化都会重算。
+  let key=null;
+  if(!document.getElementById('gq').value.trim()){
+    let sum=0; for(const x of DB.rows) sum+=(+x.personalUsdt||0)+(+x.teamUsdt||0);
+    key=sortA.k+'|'+sortA.d+'|'+sum+'|'+DB.rows.length+'|'+JSON.stringify(NOTES);
+    if(_aRowsCache&&_aRowsCache.rows===DB.rows&&_aRowsCache.key===key) return _aRowsCache.out;
+  }
   let r=DB.rows.filter(x=>matchQ(x.address,x.referrer));
-  if(sortA.k==='tree') return sortAddressTree(r, referrerMap());
-  const {k,d}=sortA; return r.sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d);
+  let out;
+  if(sortA.k==='tree') out=sortAddressTree(r, referrerMap());
+  else { const {k,d}=sortA; out=r.sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d); }
+  if(key) _aRowsCache={rows:DB.rows,key,out};
+  return out;
 }
 function renderAddr(){
   if(!Array.isArray(DB.rows)){document.getElementById('acount').textContent='加载中…';document.getElementById('ta').innerHTML='<tr><td class="mut">地址列表加载中…</td></tr>';return;}
@@ -1066,10 +1077,12 @@ function renderAddr(){
   pager('pa',r.length,'addresses','renderAddr');
 }
 function sa(k){sortA={k,d:sortA.k==k?-sortA.d:-1};renderAddr()}
+let _boCache=null;
 function renderBuyOrders(){
   const s=DB.summary.buyOrderStats||{total:0,open:0,partial:0,filled:0,cancelled:0};
   // 最新挂单在最上面（全部页把旧/新合约合在一起，按创建时间倒序）
-  const rows=[...(DB.buyOrders||[])].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(b.createdBlock||0)-(a.createdBlock||0)||Number(b.orderId)-Number(a.orderId));
+  if(!_boCache||_boCache.bo!==DB.buyOrders||_boCache.n!==(DB.buyOrders||[]).length) _boCache={bo:DB.buyOrders,n:(DB.buyOrders||[]).length,tx:null,sellers:null,rows:[...(DB.buyOrders||[])].sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)||(b.createdBlock||0)-(a.createdBlock||0)||Number(b.orderId)-Number(a.orderId))};
+  const rows=_boCache.rows;
   const cards=[['全部订单',s.total],['未成交挂单',s.open],['部分成交仍挂单',s.partial],['已成交',s.filled],['已取消',s.cancelled]];
   document.getElementById('buyOrderStats').innerHTML=cards.map(([n,v])=>`<div class="card"><div class="mut">${n}</div><div class="v">${f(v,0)} 笔</div></div>`).join('');
   document.getElementById('buyOrderNote').textContent=`截至新合约区块 ${DB.summary.dataCutBlock}。成交按 Traded 累计量，取消按 OrderCancelled 事件；部分成交但仍有效的订单计入部分成交挂单。`;
@@ -1079,9 +1092,13 @@ function renderBuyOrders(){
   let sellers=null;
   if(showSeller){
     if(Array.isArray(DB.tx)){
-      sellers=new Map(); const key=(cs,id)=>(cs||'')+':'+String(id);
-      for(const t of DB.tx) if(t.type==='buy_order_trade'&&t.orderId!=null){ const k=key(t.cs,t.orderId); if(!sellers.has(k)) sellers.set(k,[]); sellers.get(k).push(t); }
-      for(const l of sellers.values()) l.sort((a,b)=>a.block-b.block||a.logIndex-b.logIndex);
+      if(_boCache.tx!==DB.tx){
+        const m=new Map(); const key=(cs,id)=>(cs||'')+':'+String(id);
+        for(const t of DB.tx) if(t.type==='buy_order_trade'&&t.orderId!=null){ const k=key(t.cs,t.orderId); if(!m.has(k)) m.set(k,[]); m.get(k).push(t); }
+        for(const l of m.values()) l.sort((a,b)=>a.block-b.block||a.logIndex-b.logIndex);
+        _boCache.tx=DB.tx; _boCache.sellers=m;
+      }
+      sellers=_boCache.sellers;
     } else loadTx().then(()=>renderBuyOrders()).catch(()=>{});
   }
   const sellerCell=o=>{
