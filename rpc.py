@@ -2,7 +2,7 @@ import json,urllib.request,time
 import os
 _PUBLIC=['https://bsc-rpc.publicnode.com','https://bsc-dataseed.bnbchain.org','https://1rpc.io/bnb']
 def _rpcs():
-    raw=[os.environ.get('BSC_RPC_PRIMARY'), os.environ.get('BSC_RPC'), *_PUBLIC]
+    raw=[os.environ.get('BSC_RPC_PRIMARY')] if os.environ.get('TP_RPC_EFFECTIVE')=='paid' else [os.environ.get('BSC_RPC'), *_PUBLIC, os.environ.get('BSC_RPC_PRIMARY')]  # 免费优先，失败自动切付费兜底
     seen=set(); out=[]
     for part in raw:
         if not part: continue

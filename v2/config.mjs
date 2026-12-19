@@ -1,8 +1,8 @@
 // V2 (new contracts, deployed 2026-11-30 04:59 UTC+7). ISOLATED: reads/writes ./data of /workspace/tp-dashboard-v2 only.
 // NOTE: bsc-rpc.publicnode.com was observed to return 0 logs for blocks 136498550-136498699 where 1rpc returns 20; use 1rpc with 50-block chunks.
-export const RPCS=[...new Set([process.env.BSC_RPC_PRIMARY,...(process.env.BSC_RPC_V2||process.env.BSC_RPC||'').split(','),'https://1rpc.io/bnb','https://bsc-dataseed.binance.org'].map(x=>(x||'').trim()).filter(Boolean).filter(x=>!/publicnode\.com/i.test(x)))]; // publicnode dropped: it returned 0 logs for new-contract ranges // paid primary from env (never written to disk); 1rpc/dataseed fallbacks. publicnode deliberately excluded: it returned 0 logs for 136490000-136499999.
+export const RPCS=[...new Set([...(process.env.BSC_RPC_V2||process.env.BSC_RPC||'').split(','),'https://1rpc.io/bnb','https://bsc-dataseed.binance.org',process.env.BSC_RPC_PRIMARY].map(x=>(x||'').trim()).filter(Boolean).filter(x=>!/publicnode\.com/i.test(x)))]; // publicnode dropped: it returned 0 logs for new-contract ranges // free first (2026-12-20); paid node from env (never written to disk) last: auto-fallback on free failure, back to free next run. publicnode deliberately excluded: it returned 0 logs for 136490000-136499999.
 export const START_BLOCK=136498500; // just before first new-contract deploy (TP @136498552)
-export const CHUNK=process.env.BSC_RPC_PRIMARY?1999:49; // 1rpc limit: 50 blocks per eth_getLogs
+export const CHUNK=499; // 免费优先后固定 499：publicnode/drpc 核对线 500 块一段；手动付费多分几段。1rpc 50 块上限只在它被轮到时报错并换下一个节点，不丢数据
 export const C={
   TP:'0x85302FEdc4a4DA4acD2b006425fbbF4CD1b53449',
   TPES:'0xa7748cE2eB8771fDA920C1C19C11e6125Bf5DCd7',
@@ -20,5 +20,5 @@ export const FOUNDATION2='0x80f86c4bf24f9fe252a00280e6745c158031355b';
 export const FOUNDATIONS=new Set([FOUNDATION,FOUNDATION2]);
 export const CN={TP:'TP代币',TPES:'TPES',BIND:'绑定',SUB:'认购',STAKE:'理财',WD:'提现',BUY:'求购',USDT:'USDT'};
 // eth_call / batch reads (pending.mjs). publicnode is fine for calls (only its eth_getLogs was wrong) and,
-// unlike 1rpc/dataseed, accepts JSON-RPC batches, so it goes right after the paid primary.
-export const CALL_RPCS=[...new Set([process.env.BSC_RPC_PRIMARY,'https://bsc-rpc.publicnode.com',...RPCS].map(x=>(x||'').trim()).filter(Boolean))];
+// unlike 1rpc/dataseed, accepts JSON-RPC batches, so it goes first; paid node is last in RPCS.
+export const CALL_RPCS=[...new Set(['https://bsc-rpc.publicnode.com',...RPCS].map(x=>(x||'').trim()).filter(Boolean))];

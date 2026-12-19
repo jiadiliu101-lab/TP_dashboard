@@ -4,7 +4,7 @@
 // TP 尚未释放 = giftAccount(address)[1]
 import fs from 'fs';
 import {RPCS, C} from './config.mjs';
-import {recordRpc} from './lib/rpc-stats.mjs';
+import {recordRpc, rpcUrlsForMode} from './lib/rpc-stats.mjs';
 import {previousCutPending} from './lib/pending-sidecar.mjs';
 import * as R from './lib/rpc-router.mjs';
 
@@ -24,7 +24,7 @@ async function rpc(method, params, {timeout = 20000} = {}) {
   }
   let last;
   for (let i = 0; i < 8; i++) {
-    const url = RPCS[(ri + i) % RPCS.length];
+    const urls = rpcUrlsForMode(RPCS); const url = urls[(ri + i) % urls.length];
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), timeout);
@@ -38,7 +38,7 @@ async function rpc(method, params, {timeout = 20000} = {}) {
       clearTimeout(t);
       const j = await r.json();
       if (j.error) throw new Error(JSON.stringify(j.error));
-      ri = (ri + i) % RPCS.length;
+      ri = (ri + i) % urls.length;
       return j.result;
     } catch (e) {
       last = e;
@@ -56,7 +56,7 @@ async function rpcBatch(reqs, {timeout = 40000} = {}) {
   }
   let last;
   for (let i = 0; i < 6; i++) {
-    const url = RPCS[(ri + i) % RPCS.length];
+    const urls = rpcUrlsForMode(RPCS); const url = urls[(ri + i) % urls.length];
     try {
       const ac = new AbortController();
       const t = setTimeout(() => ac.abort(), timeout);
@@ -70,7 +70,7 @@ async function rpcBatch(reqs, {timeout = 40000} = {}) {
       clearTimeout(t);
       const j = await r.json();
       if (!Array.isArray(j)) throw new Error('batch not array');
-      ri = (ri + i) % RPCS.length;
+      ri = (ri + i) % urls.length;
       return j;
     } catch (e) {
       last = e;

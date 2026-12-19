@@ -52,6 +52,7 @@ function loadCompany() {
 }
 const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 
+// 免费优先：工作流里第一个是免费核对节点，失败自动切付费备用保快照；每次运行都从免费开始。
 const RPCS = [process.env.BSC_RPC_PRIMARY, process.env.BSC_RPC_SECONDARY].filter(Boolean);
 const CHUNK = Number(process.env.LOG_CHUNK || 5000);           // 每次 eth_getLogs 的区块跨度
 const OUT_ROOT = process.env.OUT_DIR || path.join(HERE, 'airdrop-output');

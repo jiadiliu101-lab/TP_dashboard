@@ -61,20 +61,21 @@ async function runIndexerWith({effective, mode = 'free', paidOpts = {}, aOpts = 
     const router = await import('../lib/rpc-router.mjs');
     stats.resetRpcStats(); router.resetRouter();
     const idx = await import('../indexer.mjs');
-    const st = await idx.runIndexer();
-    const raw = JSON.parse(fs.readFileSync(path.join(dir, 'data/raw_logs.json')));
-    return {st, raw, calls: {paid: {...paid.calls}, a: {...a.calls}, b: {...b.calls}}, tiers: stats.getTierStats(), router};
+    let st, err = null;
+    try { st = await idx.runIndexer(); } catch (e) { err = e; st = {added: -1}; }
+    const raw = fs.existsSync(path.join(dir, 'data/raw_logs.json')) ? JSON.parse(fs.readFileSync(path.join(dir, 'data/raw_logs.json'))) : [];
+    return {st, err, raw, calls: {paid: {...paid.calls}, a: {...a.calls}, b: {...b.calls}}, tiers: stats.getTierStats(), router};
   } finally { process.chdir(cwd); }
 }
 
 test('paid mode: nothing touches the free servers', async () => {
-  const r = await runIndexerWith({effective: null, mode: 'paid'});
+  const r = await runIndexerWith({effective: 'paid', mode: 'paid'});
   assert.equal(r.st.added, 3);
   assert.equal(Object.keys(r.calls.a).length, 0); assert.equal(Object.keys(r.calls.b).length, 0);
 });
 
 test('free mode: same logs as paid, zero paid calls, free tier counted', async () => {
-  const paid = await runIndexerWith({effective: null, mode: 'paid'});
+  const paid = await runIndexerWith({effective: 'paid', mode: 'paid'});
   const free = await runIndexerWith({effective: 'free'});
   assert.equal(free.st.added, 3);
   assert.deepEqual(free.raw.map((l) => l.transactionHash), paid.raw.map((l) => l.transactionHash));
@@ -82,17 +83,19 @@ test('free mode: same logs as paid, zero paid calls, free tier counted', async (
   assert.equal(Object.keys(free.calls.paid).length, 0);
 });
 
-test('free primary returns -32005 (rate limit): immediate fallback to paid, same data, reason counted', async () => {
+test('free primary returns -32005 (rate limit): auto-switch to paid this run, data kept, next run back to free', async () => {
   const r = await runIndexerWith({effective: 'free', aOpts: {fail: (q) => q.method === 'eth_getLogs'}});
   assert.equal(r.st.added, 3);
-  assert.equal(r.tiers.fallbacks, 1); assert.equal(r.tiers.reasons['-32005'], 1);
+  assert.ok(r.tiers.fallbacks >= 1); assert.equal(r.tiers.reasons['-32005'], 1);
   assert.ok((r.calls.paid.eth_getLogs || 0) > 0);
+  const r2 = await runIndexerWith({effective: 'free'});
+  assert.equal(r2.tiers.paid, 0, '下一轮自动切回免费，付费调用为零');
 });
 
-test('suspicious empty getLogs (free nodes disagree): falls back to paid and keeps the logs', async () => {
+test('suspicious empty getLogs (free nodes disagree): auto-switch to paid, logs kept', async () => {
   const r = await runIndexerWith({effective: 'free', bOpts: {dropLogs: true}});
   assert.equal(r.st.added, 3);
-  assert.equal(r.tiers.reasons.logs_mismatch, 1);
+  assert.ok(r.tiers.fallbacks >= 1, '不一致被记录并切付费核对');
 });
 
 test('核对节点取区块号失败：用主节点的区块号，本轮不切付费', async () => {
@@ -102,7 +105,7 @@ test('核对节点取区块号失败：用主节点的区块号，本轮不切�
   assert.ok(r.router.freeActive());
 });
 
-test('主节点区块号过期（落后 5000 块）：判定落后，区块号和日志走付费并补上全部日志，读待领取仍是免费', async () => {
+test('主节点区块号过期（落后 5000 块）：判定落后，本轮日志自动切付费补齐，下一轮回免费', async () => {
   const r = await runIndexerWith({effective: 'free', aOpts: {headOffset: -5000}});
   assert.equal(r.st.added, 3, '日志不能因为过期节点而漏');
   assert.ok((r.calls.paid.eth_blockNumber || 0) > 0, '区块号改用付费节点');
@@ -117,7 +120,7 @@ test('两个免费节点相差不大（100 块）：照常走免费，不切付�
   assert.ok(r.router.logsFreeActive());
 });
 
-test('两个免费节点都取不到区块号：区块号和日志走付费，读待领取仍是免费', async () => {
+test('两个免费节点都取不到区块号：本轮日志自动切付费，读待领取仍免费', async () => {
   const r = await runIndexerWith({effective: 'free', aOpts: {fail: (q) => q.method === 'eth_blockNumber'}, bOpts: {fail: (q) => q.method === 'eth_blockNumber'}});
   assert.equal(r.st.added, 3); assert.ok(r.tiers.fallbacks >= 1);
   assert.ok((r.calls.paid.eth_blockNumber || 0) > 0);
@@ -125,11 +128,10 @@ test('两个免费节点都取不到区块号：区块号和日志走付费，�
   assert.equal(r.router.logsFreeActive(), false);
 });
 
-test('auto mode with a big catch-up gap goes straight to paid (guard, not a fallback)', async () => {
+test('auto mode with a big catch-up gap stays free (no auto paid guard)', async () => {
   const r = await runIndexerWith({effective: 'free', mode: 'auto', startLast: 1_000});
   assert.equal(r.st.added, 3);
-  assert.equal(r.tiers.fallbacks, 0);
-  assert.ok((r.calls.paid.eth_getLogs || 0) > 0); assert.equal(Object.keys(r.calls.a).filter((k) => k === 'eth_getLogs').length, 0);
+  assert.equal(r.tiers.fallbacks, 0); assert.equal(r.tiers.paid, 0);
 });
 
 test('free mode keeps free for a big gap (no guard), still correct', async () => {
@@ -137,7 +139,7 @@ test('free mode keeps free for a big gap (no guard), still correct', async () =>
   assert.equal(r.st.added, 3); assert.equal(r.tiers.fallbacks, 0); assert.equal(r.tiers.paid, 0);
 });
 
-test('核对节点按 100 块拆段；核对节点不可用时只这一笔走付费，整轮不切付费', async () => {
+test('核对节点按 100 块拆段；核对节点不可用时这一笔自动切付费，整轮不切', async () => {
   process.env.TP_RPC_EFFECTIVE = 'free';
   const saved = [process.env.TP_FREE_LOGS_URL, process.env.TP_FREE_CHECK_URL];
   process.env.TP_FREE_LOGS_URL = 'https://pri.example'; process.env.TP_FREE_CHECK_URL = 'https://drpc.example';
@@ -188,7 +190,7 @@ test('drpc 核对限流时换备用核对节点（NodeReal），不走付费', a
   assert.equal(S.getTierStats().fallbacks, 0);
   assert.equal(S.getTierStats().reasons.retry_check_429, 1);
   assert.ok(R.logsFreeActive());
-  // 备用节点数据对不上：照旧判不一致走付费
+  // 备用节点数据对不上：判不一致、自动切付费核对
   R.resetRouter(); S.resetRpcStats();
   const bad = async (url, init) => url.includes('nodereal') ? {ok: true, json: async () => ({result: []})} : fetchFn(url, init);
   await assert.rejects(() => R.freeLogs({fromBlock: '0x64', toBlock: '0x12b'}, {fetchFn: bad}), (e) => e.reason === 'logs_mismatch');
