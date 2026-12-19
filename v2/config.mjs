@@ -15,6 +15,9 @@ export const C={
 };
 export const ROOT='0x91af615af7eb28370b1e419cce75ab55f1094437'; // unchanged (owner/root of new contracts)
 export const FOUNDATION='0xb17e0b4134d83bec947c18281489ce31e16e8d1b'; // NEW: SUB.foundation() on new contract (old 0x3a2b...)
+// 2026-12-20 01:19（北京）起新 SUB / BUY 的 foundation() 换成 0x80f8…355b；之前的转账仍在 0xb17e…，两个都算基金会，不能当用户提现。
+export const FOUNDATION2='0x80f86c4bf24f9fe252a00280e6745c158031355b';
+export const FOUNDATIONS=new Set([FOUNDATION,FOUNDATION2]);
 export const CN={TP:'TP代币',TPES:'TPES',BIND:'绑定',SUB:'认购',STAKE:'理财',WD:'提现',BUY:'求购',USDT:'USDT'};
 // eth_call / batch reads (pending.mjs). publicnode is fine for calls (only its eth_getLogs was wrong) and,
 // unlike 1rpc/dataseed, accepts JSON-RPC batches, so it goes right after the paid primary.

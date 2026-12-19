@@ -429,7 +429,7 @@ header{backdrop-filter:blur(10px) saturate(130%);-webkit-backdrop-filter:blur(10
 <div id="view-fin" class="view">
   <section class="box"><h2 id="finTitle">财务对账 · 公司账号</h2><div id="finCards" class="cards"></div></section>
   <section class="box" style="margin-top:18px"><h2>每日明细</h2><div class="tw"><table id="finDaily"></table></div></section>
-  <section class="box" style="margin-top:18px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 id="finBalTitle" style="margin:0;flex:1">链上余额</h2><button class="btn" id="finBalBtn" onclick="finBalRefresh(false)">刷新余额</button><button class="btn" id="finBalAll" onclick="finBalRefresh(true)">全部重查</button><span id="finBalMsg" class="mut"></span></div><div class="tw"><table id="finBal"></table></div></section>
+  <section class="box" style="margin-top:18px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 id="finBalTitle" style="margin:0;flex:1">链上余额</h2><button class="btn" id="finBalBtn" onclick="finBalRefresh(false)">刷新余额</button><button class="btn" id="finBalAll" onclick="finBalRefresh(true)">全部重查</button><span id="finBalMsg" class="mut"></span></div><div class="tw"><table id="finBal"></table></div><h3 id="finCbalTitle" style="margin:16px 0 4px">合约留存</h3><div class="tw"><table id="finCbal"></table></div></section>
 </div>
 <div id="view-settle" class="view">
   <section class="box">
@@ -1659,6 +1659,17 @@ async function finBalRefresh(full){
   }catch(e){ msg.textContent='查询失败：'+(e&&e.message||e)+'（保留上一次结果）'; }
   finally{ finBalBusy=false; }
 }
+let FIN_CB=null, finCbP=null;
+function renderFinCbal(){
+  const t=document.getElementById('finCbal'), h=document.getElementById('finCbalTitle'); if(!t) return;
+  if(!FIN_CB){ if(!finCbP) finCbP=fetchJson(BASE+'bot/contract-balances.json').then(j=>{FIN_CB=j;}).catch(()=>{FIN_CB={missing:true};}).then(()=>{ if(view==='fin') renderFinCbal(); }); t.innerHTML='<tr><td class="mut">加载中…</td></tr>'; return; }
+  if(FIN_CB.missing||!FIN_CB.groups){ h.textContent='合约留存'; t.innerHTML='<tr><td class="mut">暂无数据</td></tr>'; return; }
+  h.textContent=`合约留存 · ${TBJ(FIN_CB.time)} 读取（区块 ${FIN_CB.block}）`;
+  const dg=(n,i)=>n==null?'':f(n,i===3?4:i===0?2:4);
+  t.innerHTML=FIN_CB.groups.map(g=>`<tr><th colspan="${g.tokens.length+3}" style="text-align:left">${esc(g.name)}</th></tr><tr><th>合约</th><th>地址</th>${g.tokens.map(k=>`<th>${esc(k.n)}</th>`).join('')}<th>提取</th></tr>`+
+    g.rows.map(r=>`<tr><td>${esc(r.name)}</td><td><span class="mono">${sh(r.address)}</span></td>${r.v.map((n,i)=>`<td>${n>0?dg(n,i):'0'}</td>`).join('')}<td>${esc(r.withdraw||'')}</td></tr>`).join('')+
+    `<tr style="background:rgba(240,185,11,.18)"><th>合计</th><th></th>${g.total.map((n,i)=>`<th>${dg(n,i)}</th>`).join('')}<th></th></tr>`).join('');
+}
 function renderFinBal(set){
   const t=document.getElementById('finBal'), h=document.getElementById('finBalTitle'); if(!t) return null;
   if(!FIN_BAL){ loadFinBal(); t.innerHTML='<tr><td class="mut">加载中…</td></tr>'; return null; }
@@ -1692,6 +1703,7 @@ function renderFinance(){
   const S=C.sum, wdU=x=>x.BIND+x.SUB+x.BUY+x.OTHER, tpU=x=>x.tpSUB+x.tpBIND+x.tpBUY+x.tpOTHER, dep=x=>x.sub+x.node, net=x=>x.buy.oU-x.buy.xU;
   const putIn=dep(S)+net(S), back=wdU(S);
   const bal=renderFinBal(set);
+  renderFinCbal();
   cards.innerHTML=[
     ['入金合计（认购 + 购买股东）',f(dep(S))+' U',`认购 ${f(S.sub)} U（${f(S.subN,0)} 笔） · 购买股东 ${f(S.node)} U（股东 ${f(S.nodeN,0)} 个）<br>`+nl(x=>`${f(dep(x))} U（认购 ${f(x.sub)} · 股东 ${f(x.node)}）`)],
     ['求购净挂单（挂单 − 撤单退回）',f(net(S))+' U',`挂单 ${f(S.buy.oU)} U（${f(S.buy.oN,0)} 笔） · 撤单退回 ${f(S.buy.xU)} U（${f(S.buy.xN,0)} 笔）<br>已成交 ${f(S.buy.fU)} U，买到 ${f(S.buy.fTp,4)} TP · 未成交（还挂着）${f(S.buy.pU)} U<br>`+nl(x=>`净挂单 ${f(net(x))} U · 已成交 ${f(x.buy.fU)} · 未成交 ${f(x.buy.pU)}`)],
