@@ -53,7 +53,19 @@ async function expenses() {
 
 const fmt = (v, d = 0) => v == null ? '未记' : v.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
 
+async function waitUntilBeijing22() {
+  if (process.env.WAIT_UNTIL_BJ !== '1') return;
+  const now = new Date();
+  const bj = new Date(now.getTime() + 8 * 3600e3);
+  const mins = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+  if (mins >= 18 * 60 && mins < 22 * 60) {
+    const waitMs = (22 * 60 - mins) * 60e3 - bj.getUTCSeconds() * 1000;
+    console.log(`等到北京时间 22:00 再生成发送（约 ${Math.round(waitMs / 60e3)} 分钟）`);
+    await new Promise((r) => setTimeout(r, waitMs));
+  }
+}
 async function main() {
+  await waitUntilBeijing22();
   const [reg, core, {segs, exp}] = await Promise.all([
     fetch('https://tp-dashboard-aeg.pages.dev/all/regions.json').then((r) => r.json()),
     fetch('https://tp-dashboard-aeg.pages.dev/all/data-core.json').then((r) => r.json()),
