@@ -1140,6 +1140,20 @@ function renderTx(){
 function dailyRows(){return (DB.dailyBeijing&&DB.dailyBeijing.length)?DB.dailyBeijing:(DB.daily||[])}
 function renderDaily(){const c=TCOLS.daily;document.getElementById('td').innerHTML=`<tr>${c.map(x=>`<th>${x[1]}</th>`).join('')}</tr>`+[...dailyRows()].reverse().map(d=>`<tr>${c.map(([k])=>`<td>${typeof d[k]=='number'?f(d[k],4):d[k]}</td>`).join('')}</tr>`).join('');}
 function go(a){showView('home');document.getElementById('qa').value=a;lookup();document.getElementById('qa').scrollIntoView({behavior:'smooth',block:'start'});}
+const _snapRowsC={};
+function snapRowsOf(date){ return _snapRowsC[date]||(_snapRowsC[date]=fetchJson(SNAPBASE+'snapshots/'+date+'.core.json').then(j=>new Map((j.rows||[]).map(x=>[x.address,x]))).catch(e=>{delete _snapRowsC[date];throw e})); }
+async function qDay(a,date){
+  const box=document.getElementById('qdayRes'); if(!box) return;
+  if(!date){ box.innerHTML=''; return; }
+  box.textContent='加载中…';
+  const i=SNAPIDX.findIndex(d=>d.date===date);
+  try{
+    const [cur,prev]=await Promise.all([snapRowsOf(date), i>0?snapRowsOf(SNAPIDX[i-1].date):Promise.resolve(new Map())]);
+    if(document.getElementById('qa').value.trim().toLowerCase()!==a||!document.getElementById('qdayRes')) return;
+    const c=cur.get(a)||{}, p=prev.get(a)||{}, d=k=>(Number(c[k])||0)-(Number(p[k])||0);
+    box.textContent=`${date}：股东 ${f(teamNodeN(c)-teamNodeN(p),0)} 个 · 业绩 ${f(d('teamUsdt'))} U（认购 ${f(d('teamSubUsdt'))} / 购买股东 ${f(d('teamNodeUsdt'))}）· 注册 ${f(d('teamCount'),0)} 人`;
+  }catch(e){ box.textContent='加载失败，请重试'; }
+}
 function lookup(){
   const a=document.getElementById('qa').value.trim().toLowerCase(),o=document.getElementById('addrOut');
   if(!Array.isArray(DB.rows)||!window.byA){o.innerHTML='地址列表加载中，请稍候…';loadRows().then(()=>{ if(document.getElementById('qa').value.trim()) lookup(); });return;}
@@ -1154,7 +1168,7 @@ function lookup(){
   o.innerHTML=`<div class="a" style="font-family:monospace">${a} <a href="https://bscscan.com/address/${a}" target="_blank">BscScan↗</a> · 绑定 ${TBJ(r.bindTime)||'—'}（北京时间） <button class="btn" type="button" onclick="openTree('${a}')">在网体图中打开</button></div>
     <div>备注：${noteHtml(a,'（无）')} <span class="edit" onclick="editNote('${a}')">编辑✎</span></div>
     <div class="mut">上级链（近→远，共 ${up.length} 层）：${up.slice(0,10).map(AL).join(' → ')}${up.length>10?' …':''}</div>
-    <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b>${k[2]?`<div class="mut">${k[2]}</div>`:''}</div>`).join('')}</div>
+    <div class="grid2">${K.map(k=>`<div class="kv"><span class="mut">${k[0]}</span><b>${k[1]}</b>${k[2]?`<div class="mut">${k[2]}</div>`:''}</div>`).join('')}${DS==='all'&&SNAPIDX.length?`<div class="kv" style="grid-column:1/-1"><span class="mut">某日伞下新增</span> <select onchange="qDay('${a}',this.value)"><option value="">选择定格日期</option>${SNAPIDX.slice().reverse().map(d=>`<option value="${d.date}">${d.date}</option>`).join('')}</select><div id="qdayRes" class="mut"></div></div>`:''}</div>
     <div style="margin-top:8px"><b>直推列表（${dl.length}）</b></div>
     <div class="tw" style="max-height:300px"><table><tr><th>地址</th><th>备注</th><th>直推</th><th>伞下人数</th><th>个人业绩</th><th>伞下业绩</th><th>伞下股东</th><th>个人已领U</th><th>伞下已领U</th><th>待领取U</th><th>已领TP</th><th>待领取TP</th></tr>${dl.map(d=>`<tr><td class="a">${AL(d.address)}</td><td class="note">${noteHtml(d.address)}</td><td>${d.directCount}</td><td>${d.teamCount}</td><td>${f(d.personalUsdt)}</td><td>${f(d.teamUsdt)}</td><td>${f(umbrellaNodeN(d),0)}<div class="mut">本人 ${f(selfNodeN(d),0)}</div></td><td>${f(d.personalWithdraw)}</td><td>${f(d.teamWithdraw)}</td><td>${f(d.personalPendingUsdt)}</td><td>${f(d.tpReceived,4)}</td><td>${f(d.personalPendingTp,4)}</td></tr>`).join('')}</table></div>
     <div style="margin-top:8px"><b>该地址交易（${my.length}）</b></div>
