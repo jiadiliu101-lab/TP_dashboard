@@ -38,6 +38,7 @@ jobs:
       - name: Take and send screenshots
         env:
           TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
+          RPC_PIPELINE_TOKEN: ${{ secrets.RPC_PIPELINE_TOKEN }}
           AIRDROP_DATE: ${{ inputs.airdrop_date }}
           ONLY: airdrop
           WAIT_CONFIRM_MIN: ${{ inputs.wait_confirm_min }}
