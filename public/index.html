@@ -1414,16 +1414,43 @@ function renderDaily(){const c=TCOLS.daily;document.getElementById('td').innerHT
 function go(a){showView('home');document.getElementById('qa').value=a;lookup();document.getElementById('qa').scrollIntoView({behavior:'smooth',block:'start'});}
 const _snapRowsC={};
 function snapRowsOf(date){ return _snapRowsC[date]||(_snapRowsC[date]=fetchJson(SNAPBASE+'snapshots/'+date+'.core.json').then(j=>new Map((j.rows||[]).map(x=>[x.address,x]))).catch(e=>{delete _snapRowsC[date];throw e})); }
+// 某日伞下新增的具体名单：members 为伞下成员（不含本人，与上方汇总口径一致），
+// 按北京时间自然日筛购买股东 / 认购交易，按时间从早到晚。
+function qDayTxList(tx, members, date){
+  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
+  const set=members instanceof Set?members:new Set(members);
+  return (tx||[]).filter(t=>t&&set.has(String(t.address||'').toLowerCase())&&(t.type==='node'||t.type==='subscribe')&&Number(t.time)>=from&&Number(t.time)<to)
+    .sort((x,y)=>Number(x.time)-Number(y.time));
+}
+async function copyQDayAddrs(btn){
+  const box=document.getElementById('qdayRes'); if(!box) return;
+  const addrs=[...new Set([...box.querySelectorAll('.qday-addr')].map(e=>e.textContent.trim()).filter(Boolean))];
+  if(!addrs.length) return;
+  const txt=addrs.join('\n');
+  try{ await navigator.clipboard.writeText(txt); }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=txt; ta.style.cssText='position:fixed;opacity:0';
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch(e2){}
+    ta.remove();
+  }
+  if(btn){ const old=btn.textContent; btn.textContent='已复制 '+addrs.length+' 个地址'; setTimeout(()=>{btn.textContent=old;},2000); }
+}
 async function qDay(a,date){
   const box=document.getElementById('qdayRes'); if(!box) return;
   if(!date){ box.innerHTML=''; return; }
   box.textContent='加载中…';
   const i=SNAPIDX.findIndex(d=>d.date===date);
   try{
-    const [cur,prev]=await Promise.all([snapRowsOf(date), i>0?snapRowsOf(SNAPIDX[i-1].date):Promise.resolve(new Map())]);
+    const [cur,prev]=await Promise.all([snapRowsOf(date), i>0?snapRowsOf(SNAPIDX[i-1].date):Promise.resolve(new Map()), Array.isArray(DB.tx)?Promise.resolve(DB.tx):loadTx()]);
     if(document.getElementById('qa').value.trim().toLowerCase()!==a||!document.getElementById('qdayRes')) return;
     const c=cur.get(a)||{}, p=prev.get(a)||{}, d=k=>(Number(c[k])||0)-(Number(p[k])||0);
-    box.textContent=`${date}：股东 ${f(teamNodeN(c)-teamNodeN(p),0)} 个 · 业绩 ${f(d('teamUsdt'))} U（认购 ${f(d('teamSubUsdt'))} / 购买股东 ${f(d('teamNodeUsdt'))}）· 注册 ${f(d('teamCount'),0)} 人`;
+    const sum=`${date}：股东 ${f(teamNodeN(c)-teamNodeN(p),0)} 个 · 业绩 ${f(d('teamUsdt'))} U（认购 ${f(d('teamSubUsdt'))} / 购买股东 ${f(d('teamNodeUsdt'))}）· 注册 ${f(d('teamCount'),0)} 人`;
+    const list=qDayTxList(DB.tx, subtreeOf(a).slice(1), date);
+    const rows=list.map(t=>`<tr><td style="white-space:nowrap">${TBJ(t.time).slice(11)}</td><td style="white-space:nowrap">${t.type==='node'?'购买股东':'认购'}${t.manual?'（后台录入）':''}</td><td class="a"><span class="qday-addr" style="font-family:monospace;user-select:all;word-break:break-all">${String(t.address).toLowerCase()}</span> ${noteHtml(String(t.address).toLowerCase())}</td><td style="white-space:nowrap">${f(t.amount)} U</td><td class="a">${t.tx?BS(t.tx):''}</td></tr>`).join('');
+    box.innerHTML=`<div>${sum}</div>`+(list.length
+      ? `<div style="margin-top:6px"><b>具体地址（${list.length} 笔，北京时间）</b> <button class="btn" type="button" onclick="copyQDayAddrs(this)">复制全部地址</button></div><div class="tw" style="max-height:300px;margin-top:4px"><table><tr><th>时间</th><th>类型</th><th>地址</th><th>金额</th><th>交易</th></tr>${rows}</table></div>`
+      : `<div style="margin-top:6px">当天伞下没有购买股东 / 认购记录。</div>`);
   }catch(e){ box.textContent='加载失败，请重试'; }
 }
 function lookup(){
