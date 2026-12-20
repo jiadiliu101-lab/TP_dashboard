@@ -344,6 +344,14 @@ header{backdrop-filter:blur(10px) saturate(130%);-webkit-backdrop-filter:blur(10
 .glass-decor i:nth-child(even){display:none}
 .glass-decor b:nth-child(10),.glass-decor b:nth-child(11){display:none}
 .card.today::after,.card-hl::after{animation-duration:14s}
+/* perf: disable continuous animations & live backdrop blur for smooth scrolling (2026-12-20, Antigravity) */
+.glass-decor i,.glass-decor b{animation:none}
+.card.today::after,.card-hl::after{animation:none;display:none}
+.card,.box,#chart,.nd-box,#tpBar,header,.settle-day{backdrop-filter:none;-webkit-backdrop-filter:none}
+.card,.box,#chart,.nd-box,#tpBar{background:rgba(255,255,255,.92)}
+header{background:rgba(234,250,246,.95)}
+[data-theme="dark"] .card,[data-theme="dark"] .box,[data-theme="dark"] #chart,[data-theme="dark"] .nd-box,[data-theme="dark"] #tpBar{background:rgba(8,48,52,.90)}
+[data-theme="dark"] header{background:rgba(3,32,36,.94)}
 </style>
 </head>
 <body>
@@ -535,7 +543,8 @@ function noteOf(a){
   if(!v) return '';
   return typeof v==='string'?v:(v.note||v.text||v.label||'');
 }
-function applyNotes(obj){ NOTES=obj||{}; window.NOTES=NOTES; window.noteOf=noteOf; }
+let _notesVer=0;
+function applyNotes(obj){ NOTES=obj||{}; window.NOTES=NOTES; window.noteOf=noteOf; _notesVer++; }
 applyNotes(NOTES);
 const ACOLS=[['address','地址'],['referrer','上级'],['note','备注'],['directCount','直推人数'],['teamCount','伞下总人数'],['personalUsdt','个人业绩'],['teamUsdt','伞下业绩'],['personalWithdraw','个人已领U'],['teamWithdraw','伞下已领U'],['personalPendingUsdt','个人待领取USDT'],['teamPendingUsdt','伞下待领取USDT'],['tpReceived','个人已领TP'],['teamTpReceived','伞下已领TP'],['personalPendingTp','个人待领取TP'],['teamPendingTp','伞下待领取TP'],['directActive','直推有效'],['personalSubUsdt','个人认购'],['personalNodeUsdt','个人购买股东'],['umbrellaNodeCount','伞下1000U节点'],['bindTime','绑定时间']];
 
@@ -890,7 +899,9 @@ async function init(){
     const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':(hash==='settle'&&DS==='all')?'settle':(hash==='airdrop'&&DS==='all')?'airdrop':(hash==='finance'&&DS==='all')?'fin':dv;
     const wantTree=dest==='tree'&&DS==='all';
     const rowsReady=wantTree?null:loadRows();
-    const txReady=wantTree?null:rowsReady.then(()=>loadTx());   // rows first: the 3 MB tx table no longer competes with the address table for bandwidth
+    const txReady=wantTree?null:(dest==='home'
+      ? rowsReady.then(()=>new Promise(r=>{ const go=()=>loadTx().then(r,r); if(typeof requestAnimationFrame==='function') requestAnimationFrame(()=>setTimeout(go,0)); else setTimeout(go,0); }))
+      : rowsReady.then(()=>loadTx()));   // defer 15 MB tx.json parse until after home address table paints
     showView(dest);
     if(wantTree){
       if(window.NetworkTree) await NetworkTree.show();
@@ -903,7 +914,7 @@ async function init(){
       if(view==='home') renderAddr();
       else if(view==='regions'){ await loadRegions(); if(view==='regions') renderRegions(); }
       else if(view==='tracked'){ await Promise.all([txReady, loadRegions()]); if(view==='tracked') renderTracked(); }
-      txReady.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
+      if(dest!=='tracked') txReady.then(()=>{ if(view==='home') renderTx(); else if(view==='tracked') renderTracked(); });
     }
   }catch(e){document.getElementById('cut').textContent='数据加载失败：'+e; tpBar('数据加载失败，请检查网络','重试',()=>location.reload(),'init',true)}
   LASTGEN=DB&&(DB.generatedAt||(DB.summary&&DB.summary.generatedAt))||null; startFreshCheck();
@@ -983,13 +994,18 @@ function jumpTreeIfUnlisted(){
   NetworkTree.search(q);
 }
 
-function matchQ(addr, referrer){
-  const q=document.getElementById('gq').value.trim().toLowerCase();
+function matchQ(addr, referrer, qOverride){
+  const q=qOverride!==undefined?qOverride:document.getElementById('gq').value.trim().toLowerCase();
   if(!q) return true;
+  if((addr||'').includes(q) || (referrer||'').includes(q)) return true;
   const raw=(noteOf(addr)||'');
+  if(raw){
+    if(raw.toLowerCase().includes(q)) return true;
+    const disp=(typeof formatNoteDisplay==='function'?formatNoteDisplay(raw):raw).toLowerCase();
+    if(disp&&disp.includes(q)) return true;
+  }
   const n=(labelOf(addr)||'').toLowerCase();
-  const disp=(typeof formatNoteDisplay==='function'?formatNoteDisplay(raw):raw).toLowerCase();
-  return (addr||'').includes(q) || (referrer||'').includes(q) || n.includes(q) || (disp&&disp.includes(q));
+  return !!(n&&n.includes(q));
 }
 
 function render(){
@@ -1047,18 +1063,18 @@ function pager(id,total,key,fn){const n=Math.ceil(total/PS)||1;document.getEleme
 let _aRowsCache=null;
 function aRows(){
   if(!Array.isArray(DB.rows)) return [];
-  // 没有搜索词时，翻页只是换一页，不用每次重算 1 万行的过滤和树形排序；地址数据、排序、备注或金额合计任一变化都会重算。
+  // 没有搜索词时，翻页只是换一页，不用每次重算 1 万行的过滤和树形排序；地址数据、排序或备注版本任一变化都会重算。
+  const q=(document.getElementById('gq')?.value||'').trim().toLowerCase();
   let key=null;
-  if(!document.getElementById('gq').value.trim()){
-    let sum=0; for(const x of DB.rows) sum+=(+x.personalUsdt||0)+(+x.teamUsdt||0);
-    key=sortA.k+'|'+sortA.d+'|'+sum+'|'+DB.rows.length+'|'+JSON.stringify(NOTES);
-    if(_aRowsCache&&_aRowsCache.rows===DB.rows&&_aRowsCache.key===key) return _aRowsCache.out;
+  if(!q){
+    key=sortA.k+'|'+sortA.d+'|'+DB.rows.length+'|'+_notesVer;
+    if(_aRowsCache&&_aRowsCache.rows===DB.rows&&_aRowsCache.notes===NOTES&&_aRowsCache.key===key) return _aRowsCache.out;
   }
-  let r=DB.rows.filter(x=>matchQ(x.address,x.referrer));
+  let r=q?DB.rows.filter(x=>matchQ(x.address,x.referrer,q)):DB.rows.slice();
   let out;
   if(sortA.k==='tree') out=sortAddressTree(r, referrerMap());
   else { const {k,d}=sortA; out=r.sort((a,b)=>((a[k]??'')>(b[k]??'')?1:(a[k]??'')<(b[k]??'')?-1:0)*d); }
-  if(key) _aRowsCache={rows:DB.rows,key,out};
+  if(key) _aRowsCache={rows:DB.rows,notes:NOTES,key,out};
   return out;
 }
 function renderAddr(){
@@ -1129,6 +1145,7 @@ function enrichBuyOrders(){
 }
 const txWho=x=>x.address||x.buyer||'';
 function tRows(){if(!Array.isArray(DB.tx)) return []; enrichBuyOrders(); const t=document.getElementById('ft').value,q=document.getElementById('gq').value.trim().toLowerCase();
+  if(!t&&!q) return DB.tx;
   return DB.tx.filter(x=>(!t||x.type==t)&&(!q||txWho(x).includes(q)||(x.seller||'').includes(q)||(x.counterparty||'').includes(q)||(labelOf(txWho(x))||'').toLowerCase().includes(q)));}
 function renderTx(){
   if(!Array.isArray(DB.tx)){document.getElementById('tcount').textContent='加载中…';document.getElementById('tt').innerHTML='<tr><td class="mut">交易明细加载中…</td></tr>';return;}
@@ -1262,7 +1279,7 @@ async function editNote(addr){
   if(!r.ok){ alert('保存失败：'+(await r.text())); return; }
   const j=await r.json();
   if(j.item) NOTES[addr]=j.item; else delete NOTES[addr];
-  window.NOTES=NOTES;
+  window.NOTES=NOTES; _notesVer++;
   renderAddr(); if(document.getElementById('qa').value.trim().toLowerCase()===addr) lookup();
   if(view==='snap'){ renderSnapTables(); renderSnapL2(); }
   if(view==='regions') renderRegionTable();
@@ -1383,25 +1400,51 @@ function companySet(){
   return set;
 }
 // 某个北京自然日（00:00–24:00）公司挂求购 / 被成交 / 到账 U；需要 DB.tx、DB.children 已加载
-function companyBuyDay(date, set){
+const bjDayOf=ts=>(Number.isFinite(ts)&&ts>0)?new Date((ts+8*3600)*1000).toISOString().slice(0,10):'';
+function _emptyCoBucket(){ return {madeN:0,madeTp:0,madeU:0,fillN:0,fillTp:0,fillU:0,tpIn:0,tpSub:0,tpBind:0,tpBuy:0,openTp:0,openU:0,xN:0,xTp:0,xU:0}; }
+function _emptyCoDay(){ const s=_emptyCoBucket(); s.new=_emptyCoBucket(); s.old=_emptyCoBucket(); return s; }
+function companyBuyDays(dates, set){
   enrichBuyOrders();
-  const from=Math.floor(Date.parse(date+'T00:00:00+08:00')/1000), to=from+86400;
-  const inDay=ts=>ts>=from&&ts<to;
-  const one=cs=>{
-  const ok=x=>!cs||x.cs===cs;
-  const made=(DB.buyOrders||[]).filter(o=>ok(o)&&set.has(o.address)&&inDay(o.createdAt));
-  const T=Math.min(to, Math.floor(Date.now()/1000)+1);
-  const openAll=(DB.buyOrders||[]).filter(o=>ok(o)&&set.has(o.address)&&o.createdAt<T).map(o=>orderOpenAt(o,T));
-  const cx=(DB.buyOrders||[]).filter(o=>ok(o)&&set.has(o.address)).map(orderCancelInfo).filter(x=>x&&inDay(x.time));
-  const fills=DB.tx.filter(t=>ok(t)&&t.type==='buy_order_trade'&&t.buyer&&set.has(t.buyer)&&inDay(t.time));
-  const tp=DB.tx.filter(t=>ok(t)&&t.type==='tp_out'&&set.has(t.address)&&inDay(t.time));
-  const sum=(l,g)=>l.reduce((s,x)=>s+(Number(g(x))||0),0), by=k=>sum(tp.filter(t=>wdCat(t)===k),t=>t.amount);
-  return { madeN:made.length, madeTp:sum(made,o=>o.amount), madeU:sum(made,o=>(Number(o.amount)||0)*Number(o.priceRaw||0)/1e18),
-    fillN:fills.length, fillTp:sum(fills,t=>t.amount), fillU:sum(fills,t=>t.usdtAmount),
-    tpIn:sum(tp,t=>t.amount), tpSub:by('SUB'), tpBind:by('BIND'), tpBuy:by('BUY'),
-    openTp:sum(openAll,x=>x.tp), openU:sum(openAll,x=>x.u), xN:cx.length, xTp:sum(cx,x=>x.tp), xU:sum(cx,x=>x.u) };
-  };
-  return { ...one(''), new:one('new'), old:one('old') };
+  const out=new Map();
+  const nowS=Math.floor(Date.now()/1000)+1;
+  const dayTs=[];
+  for(const d of dates){
+    if(out.has(d)) continue;
+    const from=Math.floor(Date.parse(d+'T00:00:00+08:00')/1000);
+    const rec=_emptyCoDay();
+    out.set(d, rec);
+    dayTs.push({rec, T:Math.min(from+86400, nowS)});
+  }
+  const add=(rec, cs, fn)=>{ fn(rec); if(cs==='new') fn(rec.new); else if(cs==='old') fn(rec.old); };
+  for(const o of (DB.buyOrders||[])){
+    if(!set.has(o.address)) continue;
+    const amt=Number(o.amount)||0, u=amt*Number(o.priceRaw||0)/1e18;
+    const md=out.get(bjDayOf(o.createdAt));
+    if(md) add(md, o.cs, b=>{ b.madeN++; b.madeTp+=amt; b.madeU+=u; });
+    const cx=orderCancelInfo(o);
+    if(cx){ const xd=out.get(bjDayOf(cx.time)); if(xd) add(xd, o.cs, b=>{ b.xN++; b.xTp+=cx.tp; b.xU+=cx.u; }); }
+    for(let i=0;i<dayTs.length;i++){
+      const dt=dayTs[i];
+      if(o.createdAt<dt.T){ const op=orderOpenAt(o, dt.T); if(op.tp||op.u) add(dt.rec, o.cs, b=>{ b.openTp+=op.tp; b.openU+=op.u; }); }
+    }
+  }
+  for(const t of (DB.tx||[])){
+    if(t.type==='buy_order_trade'){
+      if(!t.buyer||!set.has(t.buyer)) continue;
+      const d=out.get(bjDayOf(t.time)); if(!d) continue;
+      const a=Number(t.amount)||0, u=Number(t.usdtAmount)||0;
+      add(d, t.cs, b=>{ b.fillN++; b.fillTp+=a; b.fillU+=u; });
+    } else if(t.type==='tp_out'){
+      if(!set.has(t.address)) continue;
+      const d=out.get(bjDayOf(t.time)); if(!d) continue;
+      const a=Number(t.amount)||0, k=wdCat(t);
+      add(d, t.cs, b=>{ b.tpIn+=a; if(k==='SUB') b.tpSub+=a; else if(k==='BIND') b.tpBind+=a; else if(k==='BUY') b.tpBuy+=a; });
+    }
+  }
+  return out;
+}
+function companyBuyDay(date, set){
+  return companyBuyDays([date], set).get(date);
 }
 // 求购单在时刻 T 之前的未成交量：挂单量 − T 之前的成交；T 之前已撤单的算 0。返回 {tp,u}
 let OPENIDX=null;
@@ -1501,8 +1544,8 @@ function renderSnapAll(){
   const ready=Array.isArray(DB.tx)&&DB.children;
   if(!ready) Promise.all([loadRows(),loadTx()]).then(()=>renderSnapAll()).catch(()=>{});
   const roots=ready?companyRoots():[]; const set=ready&&roots.length?companySet():null;
-  const co=d=>set?companyBuyDay(d.date,set):null;
-  const rows=days.map(d=>({d, c:co(d)}));
+  const coMap=set?companyBuyDays(days.map(d=>d.date),set):null;
+  const rows=days.map(d=>({d, c:coMap?coMap.get(d.date):null}));
   const T=k=>days.reduce((s,d)=>s+(Number(d[k])||0),0), TC=k=>rows.reduce((s,r)=>s+(r.c?r.c[k]:0),0);
   const CS=cs=>{ const o={}; for(const k of ['madeN','madeTp','madeU','fillN','fillTp','fillU','tpIn','tpSub','tpBind','tpBuy','xN','xTp','xU']) o[k]=rows.reduce((s,r)=>s+(r.c?(cs?r.c[cs][k]:r.c[k]):0),0); return o; };
   const first=days[days.length-1].date, last=days[0].date;
@@ -1589,6 +1632,31 @@ function renderCoLedger(){
   tb.innerHTML=[['新合约','new'],['旧合约','old'],['新旧合计','']].map(([n,cs])=>`<h3 style="margin:10px 0 4px">${n}</h3><div class="tw"><table>${one(cs)}</table></div>`).join('');
 }
 // ---- 财务对账页（全部页）：公司账号（备注「公司」的一级及伞下）的入金、求购、已领 U（不含撤单退回）、已领 TP、待领取 ----
+function finDailyBuckets(set, days){
+  const Z=()=>({sub:0,subN:0,node:0,nodeN:0,BIND:0,SUB:0,BUY:0,OTHER:0,REFUND:0,tpSUB:0,tpBIND:0,tpBUY:0,tpOTHER:0,buy:{oU:0,xU:0,fU:0,fTp:0}});
+  const out=new Map();
+  for(const d of days) if(!out.has(d)) out.set(d, Z());
+  for(const t of (DB.tx||[])){
+    const d=out.get(bjDayOf(t.time)); if(!d) continue;
+    if(set.has(t.address)){
+      const v=Number(t.amount)||0;
+      if(t.type==='subscribe'){ d.sub+=v; d.subN++; }
+      else if(t.type==='node'){ d.node+=v; d.nodeN++; }
+      else if(t.type==='usdt_out'||t.type==='usdt_refund'){ d[wdCat(t)]+=v; }
+      else if(t.type==='tp_out'){ d['tp'+wdCat(t)]+=v; }
+    }
+    if(t.type==='buy_order_trade'&&t.buyer&&set.has(String(t.buyer).toLowerCase())){
+      d.buy.fTp+=t.amount||0; d.buy.fU+=t.usdtAmount||0;
+    }
+  }
+  for(const o of (DB.buyOrders||[])){
+    if(!set.has(String(o.address||'').toLowerCase())) continue;
+    const tp=Number(o.amount)||0, u=tp*Number(o.priceRaw||0)/1e18;
+    const od=out.get(bjDayOf(o.createdAt)); if(od) od.buy.oU+=u;
+    const x=orderCancelInfo(o); if(x){ const xd=out.get(bjDayOf(x.time)); if(xd) xd.buy.xU+=x.u; }
+  }
+  return out;
+}
 function finRange(set, from, to){
   const Z=()=>({sub:0,subN:0,node:0,nodeN:0,BIND:0,SUB:0,BUY:0,OTHER:0,REFUND:0,tpSUB:0,tpBIND:0,tpBUY:0,tpOTHER:0});
   const R={new:Z(),old:Z()};
@@ -1714,10 +1782,11 @@ function renderFinance(){
     ['待领取（现在）',f(pend.u)+' U',`TP 待领取 ${f(pend.tp,4)}${pend.locked>0?` · 赠送尚未释放 ${f(pend.locked,4)}`:''}`],
     ['资金汇总',f(putIn-back)+' U',`投入 ${f(putIn)} U（入金 ${f(dep(S))} + 求购净挂单 ${f(net(S))}）<br>收回 ${f(back)} U（已领 U）<br>净投入 = 投入 − 收回 = ${f(putIn-back)} U<br>其中还在合约里：求购未成交 ${f(S.buy.pU)} U · 待领取 ${f(pend.u)} U`],
   ].map(x=>`<div class="card"><div class="mut">${x[0]}</div><div class="v">${x[1]}</div><div class="s">${x[2]}</div></div>`).join('');
-  // 每日明细：已定格日 + 今日（北京时间自然日）
+  // 每日明细：已定格日 + 今日（北京时间自然日），单遍分桶避免逐日重复扫 tx/buyOrders
   const tdy=snapTodayDate();
   const days=[...(SNAPIDX.some(d=>d.date===tdy)?[]:[tdy]), ...SNAPIDX.map(d=>d.date).reverse()];
-  const rows=days.map(d=>{ const from=Math.floor(Date.parse(d+'T00:00:00+08:00')/1000); return {d, live:d===tdy&&!SNAPIDX.some(x=>x.date===tdy), x:finRange(set, from, from+86400).sum}; });
+  const buckets=finDailyBuckets(set, days);
+  const rows=days.map(d=>({d, live:d===tdy&&!SNAPIDX.some(x=>x.date===tdy), x:buckets.get(d)}));
   const td=v=>`<td>${v}</td>`;
   const line=r=>{ const x=r.x; return `<tr><td>${r.d}${r.live?'（今日，未定格）':''}</td>${td(f(x.sub))}${td(f(x.node)+`<div class="mut">${f(x.nodeN,0)} 个</div>`)}${td(f(dep(x)))}${td(f(x.buy.oU))}${td(f(x.buy.xU))}${td(f(net(x)))}${td(f(x.buy.fU)+`<div class="mut">${f(x.buy.fTp,4)} TP</div>`)}${td(f(wdU(x)))}${td(f(x.REFUND))}${td(f(tpU(x),4))}</tr>`; };
   const tot=rows.reduce((a,r)=>{ for(const k of ['sub','node','nodeN','BIND','SUB','BUY','OTHER','REFUND','tpSUB','tpBIND','tpBUY','tpOTHER']) a[k]=(a[k]||0)+r.x[k]; for(const k of ['oU','xU','fU','fTp']) a.buy[k]=(a.buy[k]||0)+r.x.buy[k]; return a; },{buy:{}});
@@ -1893,16 +1962,29 @@ function regionAView(r, p, period){
   };
 }
 // 待领取 TP 拆分（当前存量，只在「实时累计」显示）：认购返还待领 / 赠送可领；另列尚未释放（不算在待领取里）。
-function regionXqSet(x, rows){
+function regionXqSet(x, rows, byId){
   const lc=a=>String(a||'').toLowerCase();
   const me=lc(x.addressLc||x.address);
-  const set=new Set(subtreeOf(me).slice(1));
-  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
+  const nx=(x.nextUnder&&x.nextId!=null)?(byId?byId.get(x.nextId):rows.find(y=>y.id===x.nextId)):null;
+  const nxAddr=nx?lc(nx.addressLc||nx.address):'';
+  const set=new Set();
+  if(nxAddr!==me){
+    const stack=(DB.children?.[me]||[]).slice();
+    const seen=new Set([me]);
+    while(stack.length){
+      const a=stack.pop();
+      if(a===nxAddr||seen.has(a)) continue;
+      seen.add(a);
+      set.add(a);
+      const ch=DB.children?.[a];
+      if(ch) for(let i=0;i<ch.length;i++) stack.push(ch[i]);
+    }
+  }
   return {me, set};
 }
-function regionPendTpSplit(x, rows){
+function regionPendTpSplit(x, rows, xqPre){
   if(!window.byA) return null;
-  const {me,set}=regionXqSet(x, rows);
+  const {me,set}=xqPre||regionXqSet(x, rows);
   const one=a=>{ const r=byA.get(a)||{}; return {sub:Number(r.pendingTpSub)||0, gift:Number(r.pendingGiftTp)||0, locked:Number(r.personalLockedTp)||0}; };
   const xq={sub:0,gift:0,locked:0};
   for(const a of set){ const o=one(a); xq.sub+=o.sub; xq.gift+=o.gift; xq.locked+=o.locked; }
@@ -1914,13 +1996,10 @@ function regionWdRange(){
   if(regionMode==='snap'){ const src=regionSource(); const d=src&&src.date; if(!d) return null; const end=Date.parse(d+'T00:00:00+08:00')/1000+86400; return period?[end-86400,end]:[0,end]; }
   return period?[(DB.todayBeijing&&DB.todayBeijing.start)||0, Infinity]:[0, Infinity];
 }
-function regionWdSplit(x, rows){
+function regionWdSplit(x, rows, xqPre){
   const rg=regionWdRange(); if(!rg||!Array.isArray(DB.tx)) return null;
-  const lc=a=>String(a||'').toLowerCase();
-  const me=lc(x.addressLc||x.address);
-  let set=new Set(subtreeOf(me).slice(1));
-  if(x.nextUnder&&x.nextId!=null){ const nx=rows.find(y=>y.id===x.nextId); if(nx) for(const a of subtreeOf(lc(nx.addressLc||nx.address))) set.delete(a); }
-  return {p:wdSum([me], rg[0], rg[1]), xq:wdSum([...set], rg[0], rg[1]), tp:tpSum([me], rg[0], rg[1]), xqTp:tpSum([...set], rg[0], rg[1])};
+  const {me,set}=xqPre||regionXqSet(x, rows);
+  return {p:wdSum([me], rg[0], rg[1]), xq:wdSum(set, rg[0], rg[1]), tp:tpSum([me], rg[0], rg[1]), xqTp:tpSum(set, rg[0], rg[1])};
 }
 function renderRegions(){
   const src=regionSource();
@@ -1997,9 +2076,12 @@ function renderRegionTable(){
   const r=rRows(); document.getElementById('rcount').textContent=`共 ${r.length} 个`+(r.some(x=>x.isRoot)?'（序号 1 为根地址，不计入名单合计）':'');
   const pr=r.slice((pg.regions-1)*PS,pg.regions*PS);
   const cols=regionCols(regionUsePeriod());
+  const srcRows=(regionSource()||{}).rows||[];
+  const regById=new Map(srcRows.map(y=>[y.id,y]));
   document.getElementById('tr').innerHTML=`<tr>${cols.map(([k,n])=>`<th onclick="sortR={k:'${k}',d:sortR.k==='${k}'?-sortR.d: ('${k}'==='id'?1:-1)};renderRegionTable()">${n}${sortR.k==k?(sortR.d>0?' ▲':' ▼'):''}</th>`).join('')}</tr>`+
     pr.map(x=>{
-      let wsp; const wsplit=()=>wsp===undefined?(wsp=SUBNODE_UI()?regionWdSplit(x, (regionSource()||{}).rows||[]):null):wsp;
+      let xqPre; const getXq=()=>xqPre!==undefined?xqPre:(xqPre=regionXqSet(x, srcRows, regById));
+      let wsp; const wsplit=()=>wsp===undefined?(wsp=SUBNODE_UI()?regionWdSplit(x, srcRows, getXq()):null):wsp;
       const segClass=x.segmentId==='tp'?'seg-tp':x.segmentId==='moore'?'seg-moore':x.segmentId==='company'?'seg-company':'';
       return `<tr${x.isRoot?' class="root-row"':''}>${cols.map(([k])=>{
         if(k==='address') return `<td class="a">${AL(x.address)}</td>`;
@@ -2015,7 +2097,7 @@ function renderRegionTable(){
           const p=k==='personalUsdt'; const sb=p?x.pSub:x.xqSub, nu=p?x.pNodeU:x.xqNodeU, nn=p?x.pNodeN:x.xqNodeN;
           return `<td>${fOr(x[k],4)}${sb!=null?`<div class="mut" style="white-space:nowrap">认购 ${f(sb)} · 购买股东 ${f(nu)}（${f(nn,0)} 个）</div>`:''}</td>`;
         }
-        if(k==='pPendTp'||k==='xqPendTp'){ const tp=regionMode==='live'&&!regionUsePeriod()?(x.__tp||(x.__tp=regionPendTpSplit(x,(regionSource()||{}).rows||[]))):null; const t=tp&&(k==='pPendTp'?tp.p:tp.xq);
+        if(k==='pPendTp'||k==='xqPendTp'){ const tp=regionMode==='live'&&!regionUsePeriod()?(x.__tp||(x.__tp=regionPendTpSplit(x,srcRows,getXq()))):null; const t=tp&&(k==='pPendTp'?tp.p:tp.xq);
           return `<td>${fOr(x[k],4)}${t?`<div class="mut" style="white-space:nowrap">认购返还 ${f(t.sub,4)} · 赠送可领 ${f(t.gift,4)}${t.locked>0?` · 尚未释放 ${f(t.locked,4)}`:''}</div>`:''}</td>`; }
         if(k==='pNodeU') return `<td>${fOr(x[k],4)}${x.pNodeN!=null?`<div class="mut">${f(x.pNodeN,0)} 个</div>`:''}</td>`;
         if(k==='xqNodeU') return `<td>${fOr(x[k],4)}${x.xqNodeN!=null?`<div class="mut">${f(x.xqNodeN,0)} 个</div>`:''}</td>`;
@@ -2316,11 +2398,10 @@ function renderSettleDay(){
 
 // ---- 自动子备注：手动备注地址 X 的下级按层级自动显示 X1、X2…，遇到下级的手动备注即截断（该地址起用它自己的名字） ----
 // 只用于显示、搜索和团队流水；不写入备注库，不影响重点地址/结算的计算（那些只认手动备注）。
-let AUTO=null, AUTO_KEY='';
+let AUTO=null, _autoNotesRef=null, _autoNotesVer=-1, _autoRowsRef=null, _autoRowsLen=-1, _autoKidsRef=null;
 function autoLabels(){
-  const nv=Object.entries(NOTES||{}).map(([a,v])=>a+':'+(v&&v.note||'')+':'+(v&&v.updatedAt||0)).join('|');
-  const key=(Array.isArray(DB&&DB.rows)?DB.rows.length:0)+'#'+(DB&&DB.children?Object.keys(DB.children).length:0)+'#'+nv.length+'#'+hashStr(nv);
-  if(AUTO&&AUTO_KEY===key) return AUTO;
+  const rowsRef=DB&&DB.rows, rowsLen=Array.isArray(rowsRef)?rowsRef.length:0, kidsRef=DB&&DB.children;
+  if(AUTO&&_autoNotesRef===NOTES&&_autoNotesVer===_notesVer&&_autoRowsRef===rowsRef&&_autoRowsLen===rowsLen&&_autoKidsRef===kidsRef) return AUTO;
   const kids=trackedKids(), noted=notedEntries(), set=new Set(noted.map(n=>n.address)), m=new Map();
   for(const n of noted){
     const stack=(kids[n.address]||[]).map(c=>[c,1]);
@@ -2331,7 +2412,7 @@ function autoLabels(){
       for(const c of kids[a]||[]) stack.push([c,d+1]);
     }
   }
-  AUTO=m; AUTO_KEY=key; return m;
+  AUTO=m; _autoNotesRef=NOTES; _autoNotesVer=_notesVer; _autoRowsRef=rowsRef; _autoRowsLen=rowsLen; _autoKidsRef=kidsRef; return m;
 }
 function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;return h;}
 function noteRootName(n){ return (typeof noteBaseName==='function'?noteBaseName(n):n)||n||''; }
@@ -2620,9 +2701,14 @@ function sumTxSet(set, since, until){
   }
   return s;
 }
+let _regListedRows=null, _regListedMap=null;
 function regionOfAddr(addr){
   const rows=DB.regions?.rows||[];
-  const listed=new Map(rows.map(r=>[ (r.addressLc||r.address||'').toLowerCase(), r]));
+  if(_regListedRows!==rows){
+    _regListedRows=rows;
+    _regListedMap=new Map(rows.map(r=>[(r.addressLc||r.address||'').toLowerCase(), r]));
+  }
+  const listed=_regListedMap;
   if(listed.has(addr)){const r=listed.get(addr); return r.segmentName||'—';}
   let x=byA.get(addr)?.referrer, g=0;
   while(x&&g++<20000){ if(listed.has(x)) return listed.get(x).segmentName||'—'; x=byA.get(x)?.referrer; }
@@ -2632,13 +2718,17 @@ function regionOfAddr(addr){
   while(x&&g++<20000){ if(x===root) return '名单外'; x=byA.get(x)?.referrer; }
   return '未在树中';
 }
+let _kidsRef=null, _kidsRowsRef=null, _kidsRowsLen=-1, _kidsCache=null;
 function trackedKids(){
+  const ch=DB&&DB.children, rows=DB&&DB.rows, rlen=Array.isArray(rows)?rows.length:0;
+  if(_kidsCache&&_kidsRef===ch&&_kidsRowsRef===rows&&_kidsRowsLen===rlen) return _kidsCache;
   const o={};
-  if(DB.children && Object.keys(DB.children).length){
-    for(const [k,v] of Object.entries(DB.children)) o[(k||'').toLowerCase()]=(v||[]).map(x=>String(x).toLowerCase());
-    return o;
+  if(ch && Object.keys(ch).length){
+    for(const [k,v] of Object.entries(ch)) o[(k||'').toLowerCase()]=(v||[]).map(x=>String(x).toLowerCase());
+  } else {
+    for(const r of (rows||[])){ if(r.referrer) (o[(r.referrer||'').toLowerCase()]??=[]).push((r.address||'').toLowerCase()); }
   }
-  for(const r of (DB.rows||[])){ if(r.referrer) (o[(r.referrer||'').toLowerCase()]??=[]).push((r.address||'').toLowerCase()); }
+  _kidsRef=ch; _kidsRowsRef=rows; _kidsRowsLen=rlen; _kidsCache=o;
   return o;
 }
 function maximalNotedOf(addr, notedSet, kids){
@@ -2652,7 +2742,54 @@ function trackedRows(){
   const now=(DB.summary?.dataCutTime||Math.floor(Date.now()/1000))+1;
   const q=document.getElementById('gq')?.value.trim().toLowerCase()||'';
   const kids=trackedKids();
-  const rows=notedEntries().map(n=>{
+  const entries=notedEntries();
+  // 单遍预聚合今日交易（以及旧/新合约页的逐地址交易索引），避免 N_notes × N_tx 全表扫描。
+  const dayByAddr=new Map();
+  const needSince=DS!=='all'&&entries.some(n=>n.createdAt);
+  const txByAddr=needSince?new Map():null;
+  for(const t of (DB.tx||[])){
+    const tp=t.type;
+    if(tp!=='subscribe'&&tp!=='node'&&tp!=='usdt_out'&&tp!=='tp_out'&&tp!=='bind') continue;
+    const tm=t.time;
+    if(tm>=now) continue;
+    if(txByAddr){ let l=txByAddr.get(t.address); if(!l){ l=[]; txByAddr.set(t.address,l); } l.push(t); }
+    if(tm<todayStart) continue;
+    let s=dayByAddr.get(t.address);
+    if(!s){ s={usdt:0,wd:0,tp:0,binds:0,sub:0,node:0,nodeN:0}; dayByAddr.set(t.address,s); }
+    const amt=t.amount||0;
+    if(tp==='subscribe'){ s.usdt+=amt; s.sub+=amt; }
+    else if(tp==='node'){ s.usdt+=amt; s.node+=amt; s.nodeN++; }
+    else if(tp==='usdt_out') s.wd+=amt;
+    else if(tp==='tp_out') s.tp+=amt;
+    else if(tp==='bind') s.binds++;
+  }
+  const sumDay=set=>{
+    const o={usdt:0,wd:0,tp:0,binds:0,sub:0,node:0,nodeN:0};
+    if(set.size<dayByAddr.size){
+      for(const a of set){ const d=dayByAddr.get(a); if(!d) continue; o.usdt+=d.usdt; o.wd+=d.wd; o.tp+=d.tp; o.binds+=d.binds; o.sub+=d.sub; o.node+=d.node; o.nodeN+=d.nodeN; }
+    } else {
+      for(const [a,d] of dayByAddr){ if(!set.has(a)) continue; o.usdt+=d.usdt; o.wd+=d.wd; o.tp+=d.tp; o.binds+=d.binds; o.sub+=d.sub; o.node+=d.node; o.nodeN+=d.nodeN; }
+    }
+    return o;
+  };
+  const sumSince=(set, since)=>{
+    const o={usdt:0,wd:0,tp:0,binds:0,sub:0,node:0,nodeN:0};
+    if(!txByAddr) return o;
+    for(const a of set){
+      const list=txByAddr.get(a); if(!list) continue;
+      for(let i=0;i<list.length;i++){
+        const t=list[i]; if(t.time<since) continue;
+        const amt=t.amount||0;
+        if(t.type==='subscribe'){ o.usdt+=amt; o.sub+=amt; }
+        else if(t.type==='node'){ o.usdt+=amt; o.node+=amt; o.nodeN++; }
+        else if(t.type==='usdt_out') o.wd+=amt;
+        else if(t.type==='tp_out') o.tp+=amt;
+        else if(t.type==='bind') o.binds++;
+      }
+    }
+    return o;
+  };
+  const rows=entries.map(n=>{
     const r=byA.get(n.address);
     const personalUsdt=r?.personalUsdt||0;
     const teamUsdt=r?.teamUsdt||0;
@@ -2664,8 +2801,8 @@ function trackedRows(){
     const teamCount=r?.teamCount||0;
     const bound=!!(r?.bindTime||r?.referrer);
     const set=new Set(subtreeOf(n.address));
-    const day=sumTxSet(set, todayStart, now);
-    const since=n.createdAt?sumTxSet(set, n.createdAt, now):null;
+    const day=sumDay(set);
+    const since=(DS!=='all'&&n.createdAt)?sumSince(set, n.createdAt):null;
     const region=regionOfAddr(n.address);
     const l1=(typeof firstLevelRegionOf==='function')?firstLevelRegionOf(n.address, noteOfH, referrerOfLive):null;
     const l1Name=l1?(typeof noteBaseName==='function'?noteBaseName(l1.note):l1.note):'';
@@ -2702,17 +2839,30 @@ function trackedRows(){
   const shown=rows.filter(x=>!q || x.note.toLowerCase().includes(q) || x.address.includes(q) || (x.region||'').toLowerCase().includes(q) || (x.l1Name||'').toLowerCase().includes(q));
   return sortNotedTree(shown, referrerMap());
 }
+let _refMapRows=null, _refMapLen=-1, _refMap=null;
 function referrerMap(){
+  const rows=DB&&DB.rows, len=Array.isArray(rows)?rows.length:0;
+  if(_refMap&&_refMapRows===rows&&_refMapLen===len) return _refMap;
   const ref=new Map();
-  for(const r of (DB.rows||[])){
+  for(const r of (rows||[])){
     const a=String(r.address||'').toLowerCase(), p=String(r.referrer||'').toLowerCase();
     if(a&&p) ref.set(a,p);
   }
+  _refMapRows=rows; _refMapLen=len; _refMap=ref;
   return ref;
 }
 function notedUpline(addr, notedSet, ref){
-  let x=ref.get(addr), g=0, seen=new Set();
-  while(x&&g++<20000&&!seen.has(x)){ if(notedSet.has(x)) return x; seen.add(x); x=ref.get(x); }
+  const p1=ref.get(addr);
+  if(!p1) return null;
+  if(notedSet.has(p1)) return p1;
+  let x=ref.get(p1), g=0, seen=null;
+  while(x&&g++<20000){
+    if(notedSet.has(x)) return x;
+    if(!seen){ seen=new Set([p1]); }
+    if(seen.has(x)) return null;
+    seen.add(x);
+    x=ref.get(x);
+  }
   return null;
 }
 /** Shared DFS order for any account list (except 入金/交易明细, which stay newest-first). Alias: sortAddressTree. */
@@ -2742,7 +2892,7 @@ function sortNotedTree(rows, ref){
     if(vb!==va) return vb-va;
     const ca=Number(ra&&ra.createdAt)||0, cb=Number(rb&&rb.createdAt)||0;
     if(ca!==cb) return ca-cb;
-    return a.localeCompare(b);
+    return a<b?-1:(a>b?1:0);
   };
   roots.sort(cmp);
   for(const k of Object.keys(children)) children[k].sort(cmp);
@@ -2855,8 +3005,10 @@ function trackedVisibleRows(){
 function renderTracked(){
   { const w=document.getElementById('trackedLowerWrap'); if(w) w.style.display=DS==='all'?'':'none'; }
   if(!Array.isArray(DB.rows)){document.getElementById('trackedCount').textContent='加载中…';document.getElementById('trackedList').innerHTML='<div class="box note">地址数据加载中…</div>';return;}
-  const rows=trackedVisibleRows();
-  const hiddenN=DS==='all'&&!trackedShowLower()?trackedRows().length-rows.length:0;
+  const allRows=trackedRows();
+  const showLower=trackedShowLower();
+  const rows=showLower?allRows:allRows.filter(x=>isFirstLevelLabel(x.note));
+  const hiddenN=DS==='all'&&!showLower?allRows.length-rows.length:0;
   document.getElementById('trackedCount').textContent=`共 ${rows.length} 个`+(hiddenN?`（另有二级/三级 ${hiddenN} 个已隐藏）`:'');
   renderTeam();
   const box=document.getElementById('trackedList');
