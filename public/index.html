@@ -398,7 +398,7 @@ header{background:rgba(234,250,246,.95)}
   <section class="box" data-sec="lookup"><h2>地址查询（伞下统计）<input id="qa" placeholder="输入 0x 地址" size="42"><button class="btn" onclick="lookup()">查询</button></h2><div id="addrOut" class="note">输入或点击表格中的地址，查看上级链、直推、伞下人数/业绩、伞下1000U节点数量、提现/待领取/TP 到账。可为此地址添加备注（全站共享，需编辑密码）。</div></section>
   <section class="box" id="rewardSec" style="display:none"><h2>🎁 奖励明细 <input id="ra" placeholder="输入 0x 地址" size="42" onkeydown="if(event.key==='Enter')rewardLookup()"><button class="btn" onclick="rewardLookup()">查询</button></h2><div id="rewardOut" class="mut"></div></section>
   <section data-sec="addresses"><h2>地址伞下分类表 <span class="mut" id="acount"></span><button class="btn" onclick="exportCsv('addresses')">CSV</button><button class="btn" onclick="exportX('addresses')">Excel</button></h2><div class="tw"><table id="ta"></table></div><div class="pager" id="pa"></div></section>
-  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">购买股东(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><h2 id="boTitle">求购订单状态</h2><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div><div class="pager" id="pbo"></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
+  <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">购买股东(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><h2 id="boTitle" style="margin:0;flex:1">求购订单状态</h2><button class="btn" id="boRefreshBtn" type="button" onclick="boLiveRefresh()" style="display:none">刷新求购</button><span id="boRefreshMsg" class="mut"></span></div><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div><div class="pager" id="pbo"></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
   <section data-sec="daily"><h2>每日统计（北京时间 UTC+8）<button class="btn" onclick="exportCsv('daily')">CSV</button></h2><div class="tw"><table id="td"></table></div></section>
   <section class="box note" id="notes" data-sec="notes"></section>
 </div>
@@ -1093,6 +1093,259 @@ function renderAddr(){
   pager('pa',r.length,'addresses','renderAddr');
 }
 function sa(k){sortA={k,d:sortA.k==k?-sortA.d:-1};renderAddr()}
+// ---- 求购订单实时增量刷新（仅「全部」页，浏览器直连免费 BSC RPC 池，不占服务器/付费额度） ----
+const BO_BUY_ADDR='0xcbb47c12195c48ca24e7822a3a8af82d0a7a9ef5';
+const BO_TOKEN_NAMES={'0x85302fedc4a4da4acd2b006425fbbf4cd1b53449':'TP','0xa7748ce2eb8771fda920c1c19c11e6125bf5dcd7':'TPES','0x55d398326f99059ff775485246999027b3197955':'USDT'};
+const BO_TOPICS={
+  created:'0x34a488e30be72501cf73f84a697e99dcc9efa94b95e327e94dafeb18f80ee469',
+  traded:'0x9184ad873b348144931abbf6660b4dd9f8cf0433752716440f7418abb3652616',
+  cancelled:'0x47ae6b4ee1695c5e1188044586c3e2e462c32e2d816ad8e6071fc06c8515066d',
+};
+const BO_TOPIC_LIST=[BO_TOPICS.created,BO_TOPICS.traded,BO_TOPICS.cancelled];
+const BO_RPC_POOL=[['https://bsc-rpc.publicnode.com',500],['https://bsc.drpc.org',100],['https://1rpc.io/bnb',50]];
+const BO_COOLDOWN_MS=15000, BO_MAX_GAP=10000;
+let boLiveBusy=false, boLastRefreshMs=0;
+async function boRpcReq(url, payload, timeoutMs=12000){
+  const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),timeoutMs);
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload),signal:ac.signal});
+    if(!r.ok) throw new Error('http'+r.status);
+    const j=await r.json();
+    if(Array.isArray(payload)){
+      if(!Array.isArray(j)||j.length!==payload.length) throw new Error('bad_batch');
+      return j;
+    }
+    if(!j||j.error||j.result==null) throw new Error(j&&j.error&&j.error.message||'rpc_err');
+    return j.result;
+  } finally { clearTimeout(tm); }
+}
+async function boFetchHead(){
+  let last;
+  for(const [u] of BO_RPC_POOL){
+    try{
+      const hex=await boRpcReq(u,{jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]},8000);
+      const n=parseInt(hex,16);
+      if(Number.isFinite(n)&&n>2) return n-2;
+    }catch(e){ last=e; }
+  }
+  throw last||new Error('全部免费节点失败');
+}
+async function boFetchLogsChunk(from, to){
+  let last;
+  for(const [u, maxSpan] of BO_RPC_POOL){
+    try{
+      const out=[];
+      for(let a=from; a<=to; a+=maxSpan){
+        const b=Math.min(to, a+maxSpan-1);
+        const res=await boRpcReq(u,{jsonrpc:'2.0',id:1,method:'eth_getLogs',params:[{address:BO_BUY_ADDR,topics:[BO_TOPIC_LIST],fromBlock:'0x'+a.toString(16),toBlock:'0x'+b.toString(16)}]},15000);
+        if(!Array.isArray(res)) throw new Error('bad_logs');
+        for(let i=0;i<res.length;i++) out.push(res[i]);
+      }
+      return out;
+    }catch(e){ last=e; }
+  }
+  throw last||new Error('全部免费节点失败');
+}
+async function boFetchBlockTimes(blocks){
+  const out={}; if(!blocks.length) return out;
+  const reqs=blocks.map((b,i)=>({jsonrpc:'2.0',id:i+1,method:'eth_getBlockByNumber',params:['0x'+b.toString(16),false]}));
+  for(const [u] of BO_RPC_POOL){
+    try{
+      const res=await boRpcReq(u, reqs, 10000);
+      let ok=0;
+      for(const x of res){ if(x&&x.result&&x.result.timestamp){ out[blocks[x.id-1]]=parseInt(x.result.timestamp,16); ok++; } }
+      if(ok) return out;
+    }catch(e){}
+  }
+  return out;
+}
+function applyBuyOrderLogs(db, logs, blockTimes, headBlock){
+  const tx=Array.isArray(db.tx)?db.tx:(db.tx=[]);
+  const buyOrders=Array.isArray(db.buyOrders)?db.buyOrders:(db.buyOrders=[]);
+  const bt=blockTimes||{};
+  const now=Math.floor(Date.now()/1000);
+  const seen=new Set();
+  for(let i=0;i<tx.length;i++){
+    const t=tx[i];
+    if(t&&t.cs==='new'&&t.tx!=null&&t.logIndex!=null) seen.add(String(t.tx).toLowerCase()+':'+t.logIndex);
+  }
+  const A=t=>'0x'+String(t||'').slice(26).toLowerCase();
+  const W=l=>((l.data||'0x').slice(2).match(/.{64}/g)||[]).map(x=>BigInt('0x'+x));
+  const U=x=>Number(x)/1e18;
+  const norm=[];
+  for(const l of (logs||[])){
+    if(!l||l.removed) continue;
+    const h=String(l.transactionHash||'').toLowerCase();
+    const blk=typeof l.blockNumber==='string'?parseInt(l.blockNumber,16):Number(l.blockNumber);
+    const li=typeof l.logIndex==='string'?parseInt(l.logIndex,16):Number(l.logIndex);
+    if(!h||!Number.isFinite(blk)||!Number.isFinite(li)) continue;
+    const k=h+':'+li;
+    if(seen.has(k)) continue;
+    seen.add(k);
+    norm.push({raw:l, tx:h, block:blk, logIndex:li});
+  }
+  norm.sort((a,b)=>a.block-b.block||a.logIndex-b.logIndex);
+  const addedTx=[], touched=new Set();
+  let createdN=0, tradedN=0, cancelledN=0;
+  for(const item of norm){
+    const l=item.raw, topics=l.topics||[], t0=String(topics[0]||'').toLowerCase();
+    const base={block:item.block, tx:item.tx, logIndex:item.logIndex, from:'BUY', cs:'new', csCn:'新合约'};
+    if(t0===BO_TOPICS.created&&topics.length>=3){
+      const w=W(l); if(w.length<4) continue;
+      const buyer=A(topics[1]), asset=A(topics[2]), orderId=w[0].toString();
+      const ts=bt[item.block]||Number(w[3])||now;
+      addedTx.push({...base, time:ts, type:'buy_order', typeCn:'新合约·求购订单创建', address:buyer, amount:U(w[2]), amountRaw:w[2].toString(), priceRaw:w[1].toString(), token:BO_TOKEN_NAMES[asset]||asset, orderId});
+      touched.add(orderId); createdN++;
+    } else if(t0===BO_TOPICS.traded&&topics.length>=2){
+      const w=W(l); if(w.length<6) continue;
+      const seller=A(topics[1]), orderId=w[1].toString();
+      const ts=bt[item.block]||Number(w[5])||now;
+      addedTx.push({...base, time:ts, type:'buy_order_trade', typeCn:'新合约·求购订单成交', seller, orderId, amount:U(w[2]), amountRaw:w[2].toString(), usdtAmount:U(w[3]), fee:U(w[4])});
+      touched.add(orderId); tradedN++;
+    } else if(t0===BO_TOPICS.cancelled){
+      const w=W(l); if(w.length<3) continue;
+      const orderId=w[0].toString();
+      const ts=bt[item.block]||now;
+      addedTx.push({...base, time:ts, type:'buy_order_cancel', typeCn:'新合约·求购订单取消', orderId, refundUsdt:U(w[1]), byAdmin:w[2]!==0n});
+      touched.add(orderId); cancelledN++;
+    }
+  }
+  if(addedTx.length){
+    const orderById=new Map();
+    for(const o of buyOrders) if(o.cs==='new') orderById.set(String(o.orderId), o);
+    // 先登记新创建的订单
+    for(const e of addedTx){
+      if(e.type!=='buy_order') continue;
+      const o={orderId:e.orderId, address:e.address, token:e.token, amount:e.amount, amountRaw:e.amountRaw, priceRaw:e.priceRaw, createdAt:e.time, createdBlock:e.block, createdTx:e.tx, filledAmount:0, filledUsdt:0, tradeCount:0, cancelled:false, refundUsdt:0, status:'open', statusCn:'未成交（挂单中）', cs:'new', csCn:'新合约'};
+      const idx=buyOrders.findIndex(x=>x.cs==='new'&&String(x.orderId)===e.orderId);
+      if(idx>=0) buyOrders[idx]=o; else buyOrders.push(o);
+      orderById.set(e.orderId, o);
+    }
+    // 收集受影响订单的历史成交 / 取消事件（按时间正序重算，与 v2/buy-orders.mjs 一致）
+    const existingById=new Map();
+    for(const t of tx){
+      if(t.cs!=='new'||t.orderId==null) continue;
+      if(t.type!=='buy_order_trade'&&t.type!=='buy_order_cancel') continue;
+      const id=String(t.orderId); if(!touched.has(id)) continue;
+      let l=existingById.get(id); if(!l){ l=[]; existingById.set(id,l); } l.push(t);
+    }
+    const addedById=new Map();
+    for(const e of addedTx){
+      if(e.type!=='buy_order_trade'&&e.type!=='buy_order_cancel') continue;
+      const id=String(e.orderId);
+      let l=addedById.get(id); if(!l){ l=[]; addedById.set(id,l); } l.push(e);
+    }
+    const toAmt=raw=>Number(BigInt(raw||0))/1e18;
+    for(const id of touched){
+      const o=orderById.get(id); if(!o) continue;
+      const prev=existingById.get(id)||[], news=addedById.get(id)||[];
+      const hasFullPrev=prev.some(t=>t.type==='buy_order_trade')||(Number(o.tradeCount)||0)===0;
+      let filledRaw=0n, filledUsdt=0, tradeCount=0, cancelled=false, refundUsdt=0;
+      if(hasFullPrev){
+        const all=[...prev,...news].sort((a,b)=>a.block-b.block||a.logIndex-b.logIndex);
+        for(const e of all){
+          if(e.type==='buy_order_trade'){
+            e.address=o.address; e.counterparty=e.seller;
+            filledRaw+=e.amountRaw!=null?BigInt(e.amountRaw):BigInt(Math.round((Number(e.amount)||0)*1e6))*10n**12n;
+            filledUsdt+=Number(e.usdtAmount)||0; tradeCount++;
+          } else {
+            e.address=o.address;
+            cancelled=true; refundUsdt+=Number(e.refundUsdt)||0;
+            o.cancelledAt=e.time; o.cancelledBlock=e.block; o.cancelledByAdmin=e.byAdmin;
+          }
+        }
+      } else {
+        filledRaw=BigInt(Math.round((Number(o.filledAmount)||0)*1e6))*10n**12n;
+        filledUsdt=Number(o.filledUsdt)||0; tradeCount=Number(o.tradeCount)||0;
+        cancelled=!!o.cancelled; refundUsdt=Number(o.refundUsdt)||0;
+        for(const e of news){
+          e.address=o.address;
+          if(e.type==='buy_order_trade'){
+            e.counterparty=e.seller;
+            filledRaw+=e.amountRaw!=null?BigInt(e.amountRaw):BigInt(Math.round((Number(e.amount)||0)*1e6))*10n**12n;
+            filledUsdt+=Number(e.usdtAmount)||0; tradeCount++;
+          } else {
+            cancelled=true; refundUsdt+=Number(e.refundUsdt)||0;
+            o.cancelledAt=e.time; o.cancelledBlock=e.block; o.cancelledByAdmin=e.byAdmin;
+          }
+        }
+      }
+      const fullyFilled=o.amountRaw&&BigInt(o.amountRaw)>0n&&filledRaw>=BigInt(o.amountRaw);
+      o.filledAmount=toAmt(filledRaw.toString());
+      o.filledUsdt=+filledUsdt.toFixed(6);
+      o.tradeCount=tradeCount;
+      o.cancelled=cancelled;
+      o.refundUsdt=+refundUsdt.toFixed(6);
+      if(o.cancelled){ o.status='cancelled'; o.statusCn='已取消'; }
+      else if(fullyFilled){ o.status='filled'; o.statusCn='已成交'; }
+      else if(o.filledAmount>0){ o.status='partial'; o.statusCn='部分成交（仍挂单）'; }
+      else { o.status='open'; o.statusCn='未成交（挂单中）'; }
+    }
+    // 合并到 db.tx（按 block desc, logIndex desc）
+    const topBlock=tx.length?Number(tx[0].block)||0:0;
+    const minNew=addedTx[0].block;
+    if(minNew>topBlock){
+      for(let i=0;i<addedTx.length;i++) tx.unshift(addedTx[i]);
+    } else {
+      tx.push(...addedTx);
+      tx.sort((a,b)=>(b.block||0)-(a.block||0)||(b.logIndex||0)-(a.logIndex||0));
+    }
+    if(db.summary){
+      db.summary.buyOrderStats={
+        total:buyOrders.length,
+        open:buyOrders.filter(o=>o.status==='open').length,
+        partial:buyOrders.filter(o=>o.status==='partial').length,
+        filled:buyOrders.filter(o=>o.status==='filled').length,
+        cancelled:buyOrders.filter(o=>o.status==='cancelled').length,
+        filledAmount:+buyOrders.reduce((s,o)=>s+(Number(o.filledAmount)||0),0).toFixed(6),
+      };
+    }
+  }
+  if(Number.isFinite(headBlock)&&headBlock>0){
+    db._boLiveBlock=Math.max(Number(db._boLiveBlock)||0, headBlock);
+    db._boLiveAt=now;
+  }
+  return {added:addedTx.length, createdN, tradedN, cancelledN};
+}
+async function boLiveRefresh(){
+  if(DS!=='all'||window.__DB__||boLiveBusy) return;
+  const msg=document.getElementById('boRefreshMsg'), btn=document.getElementById('boRefreshBtn');
+  const nowMs=Date.now(), wait=BO_COOLDOWN_MS-(nowMs-boLastRefreshMs);
+  if(boLastRefreshMs&&wait>0){ if(msg) msg.textContent=`请 ${Math.ceil(wait/1000)} 秒后再试`; return; }
+  boLiveBusy=true; if(btn) btn.disabled=true;
+  try{
+    if(!Array.isArray(DB.tx)){ if(msg) msg.textContent='等待交易明细加载…'; await loadTx(); }
+    const baseBlock=Number(DB._boLiveBlock)||(DB.summary&&DB.summary.newCut&&Number(DB.summary.newCut.block))||Number(DB.summary&&DB.summary.dataCutBlock)||0;
+    if(!baseBlock) throw new Error('缺少起始区块');
+    if(msg) msg.textContent='查询最新区块…';
+    const head=await boFetchHead();
+    const hm=TBJ(Math.floor(Date.now()/1000)).slice(11,19);
+    if(head<=baseBlock){
+      boLastRefreshMs=Date.now();
+      DB._boLiveBlock=Math.max(Number(DB._boLiveBlock)||0, baseBlock);
+      DB._boLiveAt=Math.floor(Date.now()/1000);
+      if(msg) msg.textContent=`已是最新（区块 ${baseBlock}，北京 ${hm}）`;
+      renderBuyOrders();
+      return;
+    }
+    const from=baseBlock+1;
+    if(head-from+1>BO_MAX_GAP) throw new Error(`落后 ${head-from+1} 块，请整页刷新获取最新快照`);
+    if(msg) msg.textContent=`拉取区块 ${from}–${head}…`;
+    const logs=await boFetchLogsChunk(from, head);
+    const blks=[...new Set(logs.map(l=>typeof l.blockNumber==='string'?parseInt(l.blockNumber,16):Number(l.blockNumber)).filter(Number.isFinite))];
+    const bt=blks.length?await boFetchBlockTimes(blks):{};
+    const res=applyBuyOrderLogs(DB, logs, bt, head);
+    _boCache=null; BUY_ENRICHED=null; OPENIDX=null;
+    boLastRefreshMs=Date.now();
+    renderBuyOrders();
+    if(view==='home') renderTx();
+    if(msg) msg.textContent=res.added?`已追平至区块 ${head}（新增 ${res.added} 条：挂单 ${res.createdN} / 成交 ${res.tradedN} / 取消 ${res.cancelledN}，北京 ${hm}）`:`已追平至区块 ${head}（无新变动，北京 ${hm}）`;
+  }catch(e){
+    if(msg) msg.textContent='刷新失败：'+(e&&e.message||e)+'（保留当前数据）';
+  }finally{
+    boLiveBusy=false; if(btn) btn.disabled=false;
+  }
+}
 let _boCache=null;
 function renderBuyOrders(){
   const s=DB.summary.buyOrderStats||{total:0,open:0,partial:0,filled:0,cancelled:0};
@@ -1101,8 +1354,10 @@ function renderBuyOrders(){
   const rows=_boCache.rows;
   const cards=[['全部订单',s.total],['未成交挂单',s.open],['部分成交仍挂单',s.partial],['已成交',s.filled],['已取消',s.cancelled]];
   document.getElementById('buyOrderStats').innerHTML=cards.map(([n,v])=>`<div class="card"><div class="mut">${n}</div><div class="v">${f(v,0)} 笔</div></div>`).join('');
-  document.getElementById('buyOrderNote').textContent=`截至新合约区块 ${DB.summary.dataCutBlock}。成交按 Traded 累计量，取消按 OrderCancelled 事件；部分成交但仍有效的订单计入部分成交挂单。`;
+  const boBlock=DB._boLiveBlock||(DB.summary&&DB.summary.newCut&&DB.summary.newCut.block)||DB.summary.dataCutBlock;
+  document.getElementById('buyOrderNote').textContent=`截至新合约区块 ${boBlock}${DB._boLiveAt?`（实时刷新 ${TBJ(DB._boLiveAt).slice(11,19)}）`:''}。成交按 Traded 累计量，取消按 OrderCancelled 事件；部分成交但仍有效的订单计入部分成交挂单。`;
   { const el=document.getElementById('boTitle'); if(el) el.textContent='求购订单状态（'+DS_CN+'）'; }
+  { const rb=document.getElementById('boRefreshBtn'); if(rb) rb.style.display=(DS==='all'&&!window.__DB__)?'':'none'; }
   // 全部页：加「卖方」列（谁把 TP 卖给了这张求购单）。成交记录在 tx.json 里，没加载完先显示「加载中」，加载后重画。
   const showSeller=DS==='all';
   let sellers=null;
