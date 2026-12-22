@@ -5,7 +5,8 @@
 import {chromium} from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import {shotDates, settleClips, airdropClip} from '../lib/daily-shots.mjs';
+import {shotDates, settleClips, airdropClip, waitSentMarks} from '../lib/daily-shots.mjs';
+import {createHash} from 'node:crypto';
 import {loginPanel} from '../lib/daily-shots-login.mjs';
 
 const BASE = (process.env.BASE_URL || 'https://tp-dashboard-aeg.pages.dev').replace(/\/$/, '');
@@ -189,6 +190,24 @@ async function shootAirdrop(browser) {
   return {ok: true, files: [p]};
 }
 
+// 结算截图发送前等内部汇总文字 + 结算文字已发（顺序：内部汇总 → 结算文字 → 结算截图 → 空投清单）。
+// 标记在 cf-tgagnes Worker（/tp/sent-status，只回两个布尔）；密钥由截图机器人 Token 派生现算，不另外保存。
+// 最多等 WAIT_SENT_MIN（默认 15）分钟，超时兜底照发，不丢截图；查不到标记也一样超时兜底。
+async function waitReportSettleSent() {
+  if (DRY || !TOKEN) return;
+  const key = createHash('sha256').update('tp-sent-status-v1:' + TOKEN).digest('hex');
+  const url = (process.env.SENT_STATUS_URL || 'https://cf-tgagnes.jiadiliu101.workers.dev/tp/sent-status') + '?date=' + SETTLE_DATE;
+  const r = await waitSentMarks({
+    timeoutMs: Number(process.env.WAIT_SENT_MIN || 15) * 60e3,
+    fetchStatus: async () => {
+      const res = await fetch(url, {headers: {'x-sent-key': key}, signal: AbortSignal.timeout(10e3)});
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
+  console.log(r.ready ? `顺序：内部汇总+结算文字已发，等了 ${Math.round(r.waitedMs / 1000)} 秒，发结算截图` : `顺序：等内部汇总/结算文字超时（${Math.round(r.waitedMs / 60000)} 分钟，标记 ${JSON.stringify(r.last)}），兜底照发结算截图`);
+}
+
 const browser = await chromium.launch();
 const problems = [];
 try {
@@ -203,6 +222,7 @@ try {
       const r = await fn(browser);
       if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
       if (r.skipped) continue;
+      if (name === '结算' && ONLY !== 'moore') await waitReportSettleSent();
       if (ONLY !== 'moore') { await sendPhotos(r.files, cap); console.log(`${name}：已发送 ${r.files.length} 张`); }
       // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
       if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }
