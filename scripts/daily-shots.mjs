@@ -5,7 +5,8 @@
 import {chromium} from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import {shotDates, settleClips, airdropClip} from '../lib/daily-shots.mjs';
+import {shotDates, settleClips, airdropClip, waitSentMarks, waitAirdropConfirm} from '../lib/daily-shots.mjs';
+import {createHash} from 'node:crypto';
 import {loginPanel} from '../lib/daily-shots-login.mjs';
 
 const BASE = (process.env.BASE_URL || 'https://tp-dashboard-aeg.pages.dev').replace(/\/$/, '');
@@ -159,17 +160,21 @@ async function shootAirdrop(browser) {
   await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
   const waitMin = Number(process.env.WAIT_CONFIRM_MIN || 0);
   if (waitMin > 0) {
-    // 等主人在空投面板点「确认已完成」：每 5 分钟重新加载一次，看到「已转账确认」就截图发送（2026-12-14 用户要求：点确认后自动截图）
-    const until = Date.now() + waitMin * 60e3;
-    let n = 0;
-    while (!(await page.evaluate(() => document.body.innerText.includes('已转账确认')))) {
-      if (Date.now() > until) { console.log(`空投：等了 ${waitMin} 分钟仍未确认，不发送（确认后可手动运行 Daily shots，only=airdrop）`); await ctx.close(); return {ok: true, files: [], skipped: true}; }
-      await sleep(5 * 60e3);
-      n += 5;
-      await page.reload({waitUntil: 'domcontentloaded'});
-      await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3}).catch(() => {});
-    }
-    console.log(`空投：已确认（等了 ${n} 分钟）`);
+    // 等主人在空投面板点「确认已完成」：每 30 秒刷新看一次，看到「已转账确认」就截图发送（2026-12-14 用户要求）。
+    // 检查/刷新抛错不退出、继续等到截止（2026-12-23 凌晨 #9 等待中抛错无 catch 整个失败，补发才成功）。
+    const r = await waitAirdropConfirm({
+      timeoutMs: waitMin * 60e3,
+      pollMs: 30e3,
+      logFn: (m) => console.log(m),
+      check: () => page.evaluate(() => document.body.innerText.includes('已转账确认')),
+      reload: async () => {
+        await page.reload({waitUntil: 'domcontentloaded', timeout: 60e3});
+        await page.selectOption('#day', AIRDROP_DATE).catch(() => {});
+        await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 30e3}).catch(() => {});
+      },
+    });
+    if (!r.confirmed) { console.log(`空投：等了 ${waitMin} 分钟仍未确认，不发送（确认后可手动运行 Daily shots，only=airdrop）`); await ctx.close(); return {ok: true, files: [], skipped: true}; }
+    console.log(`空投：已确认（等了 ${Math.round(r.waitedMs / 1000)} 秒${r.errors ? `，等待中出错 ${r.errors} 次已跳过` : ''}）`);
   }
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -189,6 +194,24 @@ async function shootAirdrop(browser) {
   return {ok: true, files: [p]};
 }
 
+// 结算截图发送前等内部汇总文字 + 结算文字已发（顺序：内部汇总 → 结算文字 → 结算截图 → 空投清单）。
+// 标记在 cf-tgagnes Worker（/tp/sent-status，只回两个布尔）；密钥由截图机器人 Token 派生现算，不另外保存。
+// 最多等 WAIT_SENT_MIN（默认 15）分钟，超时兜底照发，不丢截图；查不到标记也一样超时兜底。
+async function waitReportSettleSent() {
+  if (DRY || !TOKEN) return;
+  const key = createHash('sha256').update('tp-sent-status-v1:' + TOKEN).digest('hex');
+  const url = (process.env.SENT_STATUS_URL || 'https://cf-tgagnes.jiadiliu101.workers.dev/tp/sent-status') + '?date=' + SETTLE_DATE;
+  const r = await waitSentMarks({
+    timeoutMs: Number(process.env.WAIT_SENT_MIN || 15) * 60e3,
+    fetchStatus: async () => {
+      const res = await fetch(url, {headers: {'x-sent-key': key}, signal: AbortSignal.timeout(10e3)});
+      if (!res.ok) return null;
+      return res.json();
+    },
+  });
+  console.log(r.ready ? `顺序：内部汇总+结算文字已发，等了 ${Math.round(r.waitedMs / 1000)} 秒，发结算截图` : `顺序：等内部汇总/结算文字超时（${Math.round(r.waitedMs / 60000)} 分钟，标记 ${JSON.stringify(r.last)}），兜底照发结算截图`);
+}
+
 const browser = await chromium.launch();
 const problems = [];
 try {
@@ -203,6 +226,7 @@ try {
       const r = await fn(browser);
       if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
       if (r.skipped) continue;
+      if (name === '结算' && ONLY !== 'moore') await waitReportSettleSent();
       if (ONLY !== 'moore') { await sendPhotos(r.files, cap); console.log(`${name}：已发送 ${r.files.length} 张`); }
       // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
       if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }

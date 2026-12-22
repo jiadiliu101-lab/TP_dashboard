@@ -30,3 +30,49 @@ test('空投截图框：标题到卡片底部带边', () => {
   const c = airdropClip({x: 14, y: 18, width: 600, height: 24}, {x: 14, y: 120, width: 1070, height: 90}, 8);
   assert.deepEqual(c, {x: 6, y: 10, width: 1086, height: 208});
 });
+
+import {waitSentMarks} from '../lib/daily-shots.mjs';
+
+test('结算截图等内部汇总+结算文字标记齐了才发', async () => {
+  let t = 0; const seq = [{report: false, settle: false}, {report: true, settle: false}, {report: true, settle: true}];
+  const r = await waitSentMarks({fetchStatus: async () => seq.shift(), timeoutMs: 600e3, pollMs: 20e3, sleepFn: async (ms) => { t += ms; }, nowFn: () => t});
+  assert.equal(r.ready, true);
+  assert.equal(r.waitedMs, 40e3);
+});
+
+test('标记一直不齐时超时兜底照发，不无限等', async () => {
+  let t = 0;
+  const r = await waitSentMarks({fetchStatus: async () => ({report: true, settle: false}), timeoutMs: 60e3, pollMs: 20e3, sleepFn: async (ms) => { t += ms; }, nowFn: () => t});
+  assert.equal(r.ready, false);
+  assert.equal(r.waitedMs, 60e3);
+});
+
+test('查标记失败不崩，超时后兜底', async () => {
+  let t = 0;
+  const r = await waitSentMarks({fetchStatus: async () => { throw new Error('down'); }, timeoutMs: 40e3, pollMs: 20e3, sleepFn: async (ms) => { t += ms; }, nowFn: () => t});
+  assert.equal(r.ready, false);
+});
+
+import {waitAirdropConfirm} from '../lib/daily-shots.mjs';
+
+test('空投等待：检查/刷新抛错继续等，确认后返回', async () => {
+  let t = 0, checks = 0;
+  const r = await waitAirdropConfirm({
+    timeoutMs: 600e3, pollMs: 30e3, sleepFn: async (ms) => { t += ms; }, nowFn: () => t,
+    check: async () => { checks++; if (checks === 1) throw new Error('nav'); return checks >= 4; },
+    reload: async () => { if (checks === 2) throw new Error('reload fail'); },
+  });
+  assert.equal(r.confirmed, true);
+  assert.equal(r.errors, 2);
+  assert.equal(r.waitedMs, 90e3);
+});
+
+test('空投等待：一直未确认到截止返回未确认，不抛错', async () => {
+  let t = 0;
+  const r = await waitAirdropConfirm({
+    timeoutMs: 90e3, pollMs: 30e3, sleepFn: async (ms) => { t += ms; }, nowFn: () => t,
+    check: async () => false, reload: async () => {},
+  });
+  assert.equal(r.confirmed, false);
+  assert.equal(r.waitedMs, 90e3);
+});
