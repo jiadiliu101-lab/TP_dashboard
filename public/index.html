@@ -755,6 +755,7 @@ async function loadRows(){
     }
     indexRows();
     if(window.NetworkTree&&typeof NetworkTree.refreshMetrics==='function') NetworkTree.refreshMetrics();
+    if(DS==='all'&&PRESALE&&PRESALE.ok) renderPresale();
     return DB.rows;
   })();
   return rowsP;
@@ -847,14 +848,17 @@ function renderPresale(){
   if(meta) meta.textContent=`累计 ${f(Number(sum.totalAmountUsd||0))} U · ${f(sum.validOrders||0,0)} 笔 · ${f(sum.uniqueAddresses||0,0)} 个地址`+(PRESALE.updatedAt?` · ${PRESALE.updatedAt.slice(5,16)}`:'');
   const tbl=document.getElementById('presaleTable'); if(!tbl) return;
   if(!items.length){ tbl.innerHTML='<tr><td class="mut">暂无内排预售记录</td></tr>'; return; }
-  tbl.innerHTML='<thead><tr><th>单号</th><th>时间（北京）</th><th>会员地址</th><th>来源</th><th>金额 (U)</th><th>状态</th></tr></thead><tbody>'+
-    items.map(it=>`<tr><td>${esc(it.orderId||'—')}</td><td>${esc(it.time||'—')}</td><td><a href="#" onclick="document.getElementById('qa').value='${esc(it.address)}';lookup();return false">${esc(it.address)}</a></td><td>${esc(it.source||'—')}</td><td><b>${f(Number(it.amountUsd||0))}</b></td><td>${esc(it.status||'—')}</td></tr>`).join('')+
+  tbl.innerHTML='<thead><tr><th>单号</th><th>时间（北京）</th><th>会员地址</th><th>备注</th><th>来源</th><th>金额 (U)</th><th>状态</th></tr></thead><tbody>'+
+    items.map(it=>{
+      const addr=String(it.address||'').toLowerCase();
+      return `<tr><td>${esc(it.orderId||'—')}</td><td>${esc(it.time||'—')}</td><td><a href="#" onclick="document.getElementById('qa').value='${esc(addr)}';lookup();return false">${esc(it.address)}</a></td><td class="note" title="${esc((noteOf(addr)?noteShown(addr,noteOf(addr)):labelOf(addr))||'')}">${noteHtml(addr,'—')} <span class="edit" onclick="editNote('${esc(addr)}')">✎</span></td><td>${esc(it.source||'—')}</td><td><b>${f(Number(it.amountUsd||0))}</b></td><td>${esc(it.status||'—')}</td></tr>`;
+    }).join('')+
     '</tbody>';
 }
 function exportPresaleCsv(){
   if(!PRESALE||!PRESALE.items||!PRESALE.items.length) return;
   const escCsv=v=>{ const s=String(v==null?'':v); return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s; };
-  const rows=[['单号','时间(北京)','会员地址','来源','金额(U)','状态'],...PRESALE.items.map(it=>[it.orderId||'',it.time||'',it.address||'',it.source||'',it.amountUsd||'',it.status||''])];
+  const rows=[['单号','时间(北京)','会员地址','备注','来源','金额(U)','状态'],...PRESALE.items.map(it=>[it.orderId||'',it.time||'',it.address||'',exportNote(it.address),it.source||'',it.amountUsd||'',it.status||''])];
   const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(escCsv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8;'});
   const u=URL.createObjectURL(blob), a=document.createElement('a'); a.href=u; a.download='presale_records.csv'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
@@ -1678,6 +1682,7 @@ async function editNote(addr){
   if(view==='snap'){ renderSnapTables(); renderSnapL2(); }
   if(view==='regions') renderRegionTable();
   if(view==='tracked'||document.getElementById('trackedList')) renderTracked();
+  if(DS==='all'&&PRESALE&&PRESALE.ok) renderPresale();
   if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
 }
 
