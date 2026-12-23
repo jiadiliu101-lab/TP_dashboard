@@ -8,6 +8,7 @@
     "/api/config",
     "/api/notes",
     "/api/notes-ctl",
+    "/api/presale",
     "/api/refresh-status",
     "/api/rpcmode",
     "/api/session",

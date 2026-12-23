@@ -397,6 +397,7 @@ header{background:rgba(234,250,246,.95)}
   <section data-sec="chart"><h2>业绩走势 <select id="gran" onchange="drawChart()"><option value="hourly">按小时（北京时间 UTC+8）</option><option value="dailyBeijing">按天（北京时间 UTC+8）</option></select><span class="mut">柱：认购 USDT（黄）+ 购买股东（蓝）；线：累计</span></h2><svg id="chart"></svg></section>
   <section class="box" data-sec="lookup"><h2>地址查询（伞下统计）<input id="qa" placeholder="输入 0x 地址" size="42"><button class="btn" onclick="lookup()">查询</button></h2><div id="addrOut" class="note">输入或点击表格中的地址，查看上级链、直推、伞下人数/业绩、伞下1000U节点数量、提现/待领取/TP 到账。可为此地址添加备注（全站共享，需编辑密码）。</div></section>
   <section class="box" id="rewardSec" style="display:none"><h2>🎁 奖励明细 <input id="ra" placeholder="输入 0x 地址" size="42" onkeydown="if(event.key==='Enter')rewardLookup()"><button class="btn" onclick="rewardLookup()">查询</button></h2><div id="rewardOut" class="mut"></div></section>
+  <section class="box" id="presaleSec" style="display:none;margin-top:12px"><h2>内排预售 <span class="mut" id="presaleMeta"></span> <button class="btn" type="button" onclick="loadPresale(true)">刷新</button> <button class="btn" type="button" onclick="exportPresaleCsv()">CSV</button></h2><div class="tw"><table id="presaleTable"></table></div></section>
   <section data-sec="addresses"><h2>地址伞下分类表 <span class="mut" id="acount"></span><button class="btn" onclick="exportCsv('addresses')">CSV</button><button class="btn" onclick="exportX('addresses')">Excel</button></h2><div class="tw"><table id="ta"></table></div><div class="pager" id="pa"></div></section>
   <section data-sec="transactions"><h2>交易明细 <select id="ft" onchange="pg.tx=1;renderTx()"><option value="">全部类型</option><option value="subscribe">认购入金</option><option value="node">购买股东(1000U)</option><option value="bind">绑定注册</option><option value="buy_order">求购订单创建</option><option value="buy_order_trade">求购订单成交</option><option value="buy_order_cancel">求购订单取消</option><option value="tp_out">TP到账</option><option value="usdt_out">USDT提现</option><option value="foundation">转入基金会</option></select><span class="mut" id="tcount"></span><button class="btn" onclick="exportCsv('transactions')">CSV</button><button class="btn" onclick="exportX('transactions')">Excel</button></h2><div class="box" style="margin-bottom:10px"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px"><h2 id="boTitle" style="margin:0;flex:1">求购订单状态</h2><button class="btn" id="boRefreshBtn" type="button" onclick="boLiveRefresh()" style="display:none">刷新求购</button><span id="boRefreshMsg" class="mut"></span></div><div class="cards" id="buyOrderStats"></div><div class="note" id="buyOrderNote"></div><div class="tw" style="margin-top:8px"><table id="buyOrderTable"></table></div><div class="pager" id="pbo"></div></div><div class="tw"><table id="tt"></table></div><div class="pager" id="pt"></div></section>
   <section data-sec="daily"><h2>每日统计（北京时间 UTC+8）<button class="btn" onclick="exportCsv('daily')">CSV</button></h2><div class="tw"><table id="td"></table></div></section>
@@ -790,7 +791,43 @@ async function loadNotes(){
     if(!r) r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'}); if(r.status===401){await ensureSession(true); r=await fetch('/api/notes',{cache:'no-cache',credentials:'same-origin'});} if(!r.ok){applyNotes(NOTES); return;} const j=await r.json(); applyNotes(j.notes||j||{});}catch(e){applyNotes({})}
   if(window.NetworkTree&&typeof NetworkTree.refreshNotes==='function') NetworkTree.refreshNotes();
   if(DS==='all'&&SETTLE) loadSettle();
+  if(DS==='all') loadPresale(false);
   if(view==='snap'&&typeof renderSnapL2==='function') renderSnapL2();
+}
+let PRESALE=null, _presaleLoading=false;
+async function loadPresale(force){
+  if(DS!=='all'||_presaleLoading) return;
+  if(PRESALE&&!force) return;
+  _presaleLoading=true;
+  try{
+    const r=await fetch('/api/presale',{cache:'no-store',credentials:'same-origin'});
+    if(!r.ok){ PRESALE=null; renderPresale(); return; }
+    const j=await r.json();
+    PRESALE=(j&&j.ok)?j:null;
+  }catch(e){ PRESALE=null; }
+  finally{ _presaleLoading=false; }
+  renderPresale();
+  if(DB&&DB.summary) render();
+}
+function renderPresale(){
+  const sec=document.getElementById('presaleSec'); if(!sec) return;
+  if(DS!=='all'||!PRESALE||!PRESALE.ok){ sec.style.display='none'; return; }
+  sec.style.display='';
+  const sum=PRESALE.summary||{}, items=PRESALE.items||[];
+  const meta=document.getElementById('presaleMeta');
+  if(meta) meta.textContent=`累计 ${f(Number(sum.totalAmountUsd||0))} U · ${f(sum.validOrders||0,0)} 笔 · ${f(sum.uniqueAddresses||0,0)} 个地址`+(PRESALE.updatedAt?` · ${PRESALE.updatedAt.slice(5,16)}`:'');
+  const tbl=document.getElementById('presaleTable'); if(!tbl) return;
+  if(!items.length){ tbl.innerHTML='<tr><td class="mut">暂无内排预售记录</td></tr>'; return; }
+  tbl.innerHTML='<thead><tr><th>单号</th><th>时间（北京）</th><th>会员地址</th><th>来源</th><th>金额 (U)</th><th>状态</th></tr></thead><tbody>'+
+    items.map(it=>`<tr><td>${esc(it.orderId||'—')}</td><td>${esc(it.time||'—')}</td><td><a href="#" onclick="document.getElementById('qa').value='${esc(it.address)}';lookup();return false">${esc(it.address)}</a></td><td>${esc(it.source||'—')}</td><td><b>${f(Number(it.amountUsd||0))}</b></td><td>${esc(it.status||'—')}</td></tr>`).join('')+
+    '</tbody>';
+}
+function exportPresaleCsv(){
+  if(!PRESALE||!PRESALE.items||!PRESALE.items.length) return;
+  const escCsv=v=>{ const s=String(v==null?'':v); return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s; };
+  const rows=[['单号','时间(北京)','会员地址','来源','金额(U)','状态'],...PRESALE.items.map(it=>[it.orderId||'',it.time||'',it.address||'',it.source||'',it.amountUsd||'',it.status||''])];
+  const blob=new Blob(['\uFEFF'+rows.map(r=>r.map(escCsv).join(',')).join('\r\n')],{type:'text/csv;charset=utf-8;'});
+  const u=URL.createObjectURL(blob), a=document.createElement('a'); a.href=u; a.download='presale_records.csv'; document.body.appendChild(a); a.click(); document.body.removeChild(a); setTimeout(()=>URL.revokeObjectURL(u),1000);
 }
 async function loadSnapIndex(){
   try{const j=await fetchJson(SNAPBASE+'snapshots/index.json'); SNAPIDX=j.days||[]; fillSnapDates(); fillRegionSnapDates();}catch(e){}
@@ -1013,7 +1050,10 @@ function render(){
   const s=DB.summary, t=DB.todayBeijing||{};
   const host=location.hostname.endsWith('pages.dev')?'Cloudflare Pages 快照，约每10分钟自动更新':(window.__DB__?'离线嵌入版':'本地服务，约每10分钟刷新');
   document.getElementById('cut').innerHTML=(DS==='all'?`<b>${DS_CN}</b> · 旧合约截止 北京时间 ${TBJ(s.oldCut&&s.oldCut.time)}（区块 ${s.oldCut&&s.oldCut.block}）· 新合约截止 北京时间 ${TBJ(s.newCut&&s.newCut.time)}（区块 ${s.newCut&&s.newCut.block}）· ${host}`:`<b>${DS_CN}</b> · 数据更新至：北京时间 ${TBJ(s.dataCutTime)} · 区块 ${s.dataCutBlock} · ${host}`)
-  let C=[['total','总业绩 (USDT)',f(s.totalUsdt),`认购 ${f(s.subUsdt)} + 购买股东 ${f(s.nodeUsdt)}`],
+  const psSum=(DS==='all'&&PRESALE&&PRESALE.ok&&PRESALE.summary)?PRESALE.summary:null;
+  const psTotal=psSum?Number(psSum.totalAmountUsd||0):0;
+  const psToday=psSum?Number(psSum.todayAmountUsd||0):0;
+  let C=[['total','总业绩 (USDT)',f((s.totalUsdt||0)+psTotal),`认购 ${f(s.subUsdt)} + 购买股东 ${f(s.nodeUsdt)}`+(psSum?` + 内排预售 ${f(psTotal)}`:'')],
     ['sub','认购入金 (USDT)',f(s.subUsdt),`${f(s.subCount,0)} 笔 · ${f(s.subscribers,0)} 个地址`],
     ['node','购买股东 (USDT)',f(s.nodeUsdt),`${f(s.nodeCount,0)} 笔（每笔 1000U）`],
     ['tp','已领 TP',f(s.tpDelivered,4),`认购领取 ${f(s.tpDeliveredSub,4)} · 赠送领取 ${f(s.tpDeliveredBind,4)} · 求购市场 ${f((s.tpDelivered||0)-(s.tpDeliveredSub||0)-(s.tpDeliveredBind||0),4)}`],
@@ -1023,13 +1063,14 @@ function render(){
     ['pendingTp','TP 待领取',s.pendingTp==null?'—':f(s.pendingTp,4),`认购 ${f(s.pendingTpSub,4)} · 赠送可领 ${f(s.pendingTpGift,4)}`+(s.lockedTpGift?` · 尚未释放 ${f(s.lockedTpGift,4)}`:'')+(s.pendingTpDelta!=null?` · 较今日北京00:00 ${s.pendingTpDelta>0?'+':''}${f(s.pendingTpDelta,4)}`:'')],
     ['wdContract','提现合约转出',f(s.wdContractOutflows,0)+' 笔',(DS==='new'?'0xE2EF…3293':DS==='all'?'0x9f34… / 0xE2EF…3293':'0x9f34…')+' 尚无用户提现记录'],
     ['foundation','转入基金会 (USDT)',f(s.foundationUsdt),DS==='new'?'0xb17e…8d1b（新基金会）':DS==='all'?'旧 0x3a2b…115b + 新 0xb17e…8d1b':'0x3a2b…115b']];
+  if(psSum) C.splice(C.findIndex(c=>c[0]==='node')+1,0,['presale','内排预售 (USDT)',f(psTotal),`${f(psSum.validOrders||0,0)} 笔 · ${f(psSum.uniqueAddresses||0,0)} 个地址`]);
   if(DS==='all') C.splice(C.findIndex(c=>c[0]==='withdraw')+1,0,['withdrawRate','累计提现率',rateText(s.usdtWithdrawn,s.totalUsdt),'']);
   C=cfgList(C, SITECFG&&SITECFG.homeCards);
   document.getElementById('cards').innerHTML=C.map(c=>`<div class="card"><div class="mut">${esc(c[1])}</div><div class="v">${c[2]}</div><div class="s">${c[3]}</div></div>`).join('');
   document.getElementById('todayBox').innerHTML=`<h2 style="margin-top:0">今日（自 ${t.date||'—'} 00:00 北京时间 UTC+8）</h2>
     <div class="mut">截至本次刷新 ${TBJ(t.asOf)}（北京）· 区块 ${t.asOfBlock||''}</div>
     <div class="grid2">
-      <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f(t.totalUsdt)}</b><div class="mut">认购 ${f(t.subUsdt)} + 购买股东 ${f(t.nodeUsdt)}</div></div>
+      <div class="kv"><span class="mut">新增业绩 USDT</span><b>${f((t.totalUsdt||0)+psToday)}</b><div class="mut">认购 ${f(t.subUsdt)} + 购买股东 ${f(t.nodeUsdt)}${psSum?` + 内排预售 ${f(psToday)}`:''}</div></div>
       <div class="kv"><span class="mut">新增注册</span><b>${f(t.binds,0)}</b></div>
       ${(w=>`<div class="kv"><span class="mut">已领 U</span><b>${f(wdNet(t.usdtOut,w))}</b><div class="mut">${f(t.usdtOutCount,0)} 笔${w?' · '+wdLine(w):''}</div></div>`)(t.start?wdSum([...(window.byA?byA.keys():[])], t.start, Infinity):null)}
       ${DS==='all'?`<div class="kv"><span class="mut">今日提现率</span><b>${rateText(t.usdtOut,t.totalUsdt)}</b></div>`:''}
