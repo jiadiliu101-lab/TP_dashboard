@@ -447,7 +447,7 @@ header{background:rgba(234,250,246,.95)}
   </section>
   <div id="settleTotalBox"></div>
   <section class="box settle-filter">
-    <h2>按日查看 <select id="settleDate" onchange="renderSettleDay()"></select></h2>
+    <h2>按日查看 <select id="settleDate" onchange="renderSettleDay()"></select> <button class="btn" id="settleRelockBtn" type="button" onclick="relockSettle()">重锁结算</button> <span class="mut" id="settleRelockMsg"></span></h2>
   </section>
   <div id="settleBox"></div>
 </div>
@@ -2676,6 +2676,42 @@ function renderSettleDay(){
     ? ('北京时间 '+SETTLE_FIRST+' 00:00:00 至 '+SETTLE_FIRST_END+' 23:59:59 四日合计 · 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算')
     : '北京时间 00:00:00 至 23:59:59 已定格 · 仅计购买股东（1000U，含本人购买）· 旧合约+新合约 · 按三大区列示，公司账号不结算';
   box.innerHTML=settleCard(title, sub, cum.rows, cum.tot, {from:cum.from, to:cum.to});
+}
+// 重锁当前选中的结算日：补录/改备注后按最新定格快照重新生成。旧记录服务端自动备份，发放状态不动。
+// 写操作只认编辑令牌：先确认备注已解锁（右下角），令牌不在 sessionStorage 时弹窗输入（解锁流程会清掉它）。
+async function relockSettle(){
+  const btn=document.getElementById('settleRelockBtn'), msg=document.getElementById('settleRelockMsg');
+  const items=settleFilterItems(), sel=document.getElementById('settleDate');
+  const cur=items.find(it=>sel&&it.value===sel.value)||items[items.length-1];
+  if(!cur||!cur.dates.length){ alert('还没有已定格的结算日可重锁'); return; }
+  const dates=cur.dates.slice();
+  try{
+    const r=await apiFetch('/api/notes-ctl',{cache:'no-store'}), j=await r.json().catch(()=>null);
+    if(j&&j.locked){ alert('备注已锁定，请先点右下角「备注：已锁」解锁，再重锁结算'); return; }
+  }catch(e){}
+  const label=dates.length>1?(dates[0]+' 至 '+dates[dates.length-1]+' 共 '+dates.length+' 天'):dates[0];
+  if(!confirm('重锁 '+label+' 的结算？\n将按最新数据重新计算，旧记录自动备份，发放状态不动。')) return;
+  const token=getToken(); if(!token) return;
+  if(btn){ btn.disabled=true; btn.textContent='重锁中…'; }
+  if(msg) msg.textContent='';
+  try{
+    const out=[];
+    for(const date of dates){
+      const r=await fetch('/api/settle',{method:'POST',cache:'no-store',credentials:'same-origin',headers:{'content-type':'application/json','X-Edit-Token':token},body:JSON.stringify({op:'relock',date,confirm:'relock:'+date})});
+      const j=await r.json().catch(()=>null);
+      if(r.status===401){ sessionStorage.removeItem('tp_notes_token'); throw new Error('编辑密码错误'); }
+      if(!r.ok||!j||!j.ok) throw new Error((j&&j.error)||('重锁失败：'+r.status));
+      out.push(date+' 独立业绩 '+stM(j.before&&j.before.indep)+' → '+stM(j.after&&j.after.indep)+'，应结算 '+stM(j.before&&j.before.pay)+' → '+stM(j.after&&j.after.pay));
+    }
+    await loadSettle();
+    if(msg) msg.textContent='已重锁：'+out.join('；');
+    alert('重锁完成\n'+out.join('\n'));
+  }catch(e){
+    if(msg) msg.textContent='重锁失败：'+e.message;
+    alert('重锁失败：'+e.message);
+  }finally{
+    if(btn){ btn.disabled=false; btn.textContent='重锁结算'; }
+  }
 }
 
 // ---- 自动子备注：手动备注地址 X 的下级按层级自动显示 X1、X2…，遇到下级的手动备注即截断（该地址起用它自己的名字） ----
