@@ -53,10 +53,14 @@ test('验证码正确才发 cookie，cookie 能读备注；重放被拒', async 
   assert.equal((await post(env, code)).status, 401); // 同一个验证码不能再用
 });
 
-test('输错 5 次锁定，锁定期间正确验证码也不行', async () => {
+test('输错 5 次锁定（按 IP），锁定期间该 IP 正确验证码也不行，其他 IP 不受影响', async () => {
   const env = {NOTES_EDIT_TOKEN: 'tok', TOTP_SECRET: SECRET, NOTES: kv()};
-  for (let i = 0; i < 5; i++) assert.equal((await post(env, '000000')).status, 401);
-  assert.equal((await post(env, await totpAt(SECRET, step()))).status, 429);
+  const ipA = {...H, 'content-type': 'application/json', 'CF-Connecting-IP': '1.2.3.4'};
+  const ipB = {...H, 'content-type': 'application/json', 'CF-Connecting-IP': '5.6.7.8'};
+  for (let i = 0; i < 5; i++) assert.equal((await post(env, '000000', ipA)).status, 401);
+  const code = await totpAt(SECRET, step());
+  assert.equal((await post(env, code, ipA)).status, 429);
+  assert.equal((await post(env, code, ipB)).status, 200);
 });
 
 test('不是本站页面发来的请求被拒（curl 等）', async () => {

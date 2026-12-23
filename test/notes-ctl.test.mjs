@@ -69,3 +69,9 @@ test('新密码太短被拒；没配 TOTP 时 fail-closed，编辑令牌也不�
   assert.equal((await ctl(e2, {action: 'unlock'}, {'X-Edit-Token': 'botTok123'})).status, 503);
   assert.equal((await ctl(e2, {action: 'setpw', pw: 'newPass-12345'}, {'X-Edit-Token': 'botTok123'})).status, 503);
 });
+test('与 /api/session 共用 totp:last，防止跨接口重放', async () => {
+  const env = mkEnv();
+  const c = await code();
+  await env.NOTES.put('totp:last', JSON.stringify({step: Math.floor(Date.now() / 30000)}));
+  assert.equal((await ctl(env, {action: 'unlock', code: c})).status, 401);
+});

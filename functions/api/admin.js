@@ -3,10 +3,15 @@
 // publishes (wrangler pages deploy), then acks. Failed versions auto-revert.
 // Kill switch: KV admin:access = full | config | off (only 'full' allows source edits).
 // All requests need X-Admin-Token == ADMIN_EDIT_TOKEN.
-import {json, cors, authed, getAccess, setAccess, srcList, srcRead, srcSearch, srcEdit, srcWrite, srcDelete,
+import {authed, getAccess, setAccess, srcList, srcRead, srcSearch, srcEdit, srcWrite, srcDelete,
   srcVersions, srcRollback, srcUndo, srcActivateLayout, srcDeactivateToBuiltin, srcSeed, srcLocal, srcPending, srcBlob, srcAck} from '../../lib/kv-store.mjs';
+import {eq} from '../../lib/notes-auth.mjs';
 
-export async function onRequestOptions() { return new Response(null, {status: 204, headers: cors}); }
+const JSON_HEADERS = {'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-robots-tag': 'noindex'};
+const json = (data, status = 200) => new Response(JSON.stringify(data), {status, headers: JSON_HEADERS});
+const accessTokenOk = (request, env) => !!env.ADMIN_ACCESS_TOKEN && eq(request.headers.get('X-Access-Token') || '', env.ADMIN_ACCESS_TOKEN);
+
+export async function onRequestOptions() { return new Response(null, {status: 204, headers: {'x-robots-tag': 'noindex'}}); }
 
 export async function onRequestGet({request, env}) {
   if (!authed(request, env)) return json({error: 'unauthorized'}, 401);
@@ -30,7 +35,13 @@ export async function onRequestPost({request, env}) {
   try { b = await request.json(); } catch { return json({error: '无效 JSON'}, 400); }
   const op = String(b.op || '');
   const access = await getAccess(env);
-  if (op === 'set_access') return json(await setAccess(env, b.level, b.by || 'api'));
+  if (op === 'set_access') {
+    // 机器人（ADMIN_EDIT_TOKEN）只能降权（off/config），不能把自己提权回 full；提权必须独立密钥 X-Access-Token。
+    if (b.level === 'full' && !accessTokenOk(request, env)) {
+      return json({ok: false, errors: ['提权到 full 需要独立运维密钥（X-Access-Token），或请在 Cloudflare KV 手动修改 admin:access']}, 403);
+    }
+    return json(await setAccess(env, b.level, b.by || 'api'));
+  }
   if (!BOX_OPS.has(op) && access !== 'full') return json({ok: false, errors: [`完整修改权限已关闭（当前权限：${access}）`]}, 403);
   const meta = {request: b.request, summary: b.summary};
   switch (op) {

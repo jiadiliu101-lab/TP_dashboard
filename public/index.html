@@ -2252,7 +2252,7 @@ function dl(name,data,type){const b=new Blob([data],{type});const u=URL.createOb
 function rowsOf(kind){return kind=='addresses'?aRows():kind=='transactions'?tRows():dailyRows()}
 function exportCsv(kind){dl(`tp_${kind}_${DB.summary.dataCutBlock}.csv`,toCsv(TCOLS[kind],rowsOf(kind)),'text/csv;charset=utf-8')}
 async function exportX(kind){
-  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV 或预生成文件'));document.head.appendChild(s)})}
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.crossOrigin='anonymous';s.integrity='sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV 或预生成文件'));document.head.appendChild(s)})}
   const wb=XLSX.utils.book_new();
   const aoa=(k,r)=>[TCOLS[k].map(c=>c[1]),...r.map(x=>TCOLS[k].map(([c,,fn])=>c==='note'?exportNote(x.address):(fn?fn(x[c]):(x[c]??''))))];
   const s=DB.summary;
@@ -2534,7 +2534,7 @@ function exportRegionCsv(){
   dl(`tp_regions_${tag}.csv`,toCsv(cols,rows),'text/csv;charset=utf-8');
 }
 async function exportRegionX(){
-  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.crossOrigin='anonymous';s.integrity='sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const src=regionSource(); if(!src) return;
   const period=regionUsePeriod();
   const cols=regionCols(period,true);
@@ -3524,7 +3524,7 @@ function exportTrackedCsv(){
   })),'text/csv;charset=utf-8');
 }
 async function exportTrackedX(){
-  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
+  if(!window.XLSX){await new Promise((ok,no)=>{const s=document.createElement('script');s.crossOrigin='anonymous';s.integrity='sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';s.src='https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>no(alert('Excel 组件加载失败，请改用 CSV'));document.head.appendChild(s)})}
   const rows=trackedExportRows();
   const XC=trackedExportCols();
   const head=XC.map(c=>c[1]);

@@ -67,17 +67,17 @@ jobs:
       TP_SETTLE_TICK: ${{ github.ref_name == 'main' && '1' || '0' }}
     steps:
       - name: Check out the repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "22"
           cache: npm
 
       - name: Restore index cache
         id: index-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: index-state
           key: tp-index-${{ github.run_id }}-${{ github.run_attempt }}
@@ -188,14 +188,14 @@ jobs:
 
       - name: Save index cache
         if: always() && steps.state.outputs.ready == 'true' && github.ref_name == 'main'
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: index-state
           key: ${{ steps.index-cache.outputs.cache-primary-key }}
 
       - name: Upload index artifact
         if: always() && steps.state.outputs.ready == 'true' && github.ref_name == 'main'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tp-index-state
           path: index-state
