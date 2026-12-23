@@ -56,7 +56,7 @@ test('presale proxy returns sanitized records and never leaks upstream URL or to
     assert.equal(resp.headers.get('cache-control'), 'no-store');
     assert.equal(resp.headers.get('x-robots-tag'), 'noindex');
     const txt = await resp.text();
-    assert.equal(txt.includes(secretUrl), false);
+    assert.doesNotMatch(txt, /private-upstream/);
     assert.equal(txt.includes(secretTok), false);
     assert.equal(txt.includes('should-be-dropped'), false);
     const j = JSON.parse(txt);
@@ -79,7 +79,7 @@ test('presale proxy sanitizes upstream errors without leaking upstream details',
     });
     assert.equal(resp.status, 502);
     const txt = await resp.text();
-    assert.equal(txt.includes(secretUrl), false);
+    assert.doesNotMatch(txt, /private-upstream/);
     assert.equal(txt.includes('bad secret'), false);
   } finally {
     globalThis.fetch = origFetch;
