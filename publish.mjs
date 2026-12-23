@@ -464,7 +464,9 @@ async function lockSettlements() {
   const url = (process.env.TP_SETTLE_URL || 'https://tp-dashboard-aeg.pages.dev') + '/api/settle';
   try {
     for (let i = 0; i < 4; i++) {
-      const r = await fetch(url, {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({op: 'tick'}), signal: AbortSignal.timeout(60000)});
+      const headers = {'content-type': 'application/json'};
+      if (process.env.RPC_PIPELINE_TOKEN) headers['X-Pipeline-Token'] = process.env.RPC_PIPELINE_TOKEN;
+      const r = await fetch(url, {method: 'POST', headers, body: JSON.stringify({op: 'tick'}), signal: AbortSignal.timeout(60000)});
       const j = await r.json().catch(() => ({}));
       console.log('settle tick', r.status, JSON.stringify(j));
       if (!r.ok || !j.remaining) break;

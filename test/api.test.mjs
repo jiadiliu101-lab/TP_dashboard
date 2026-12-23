@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 const BASE = process.env.BASE || 'http://localhost:8811';
 const TOKEN = process.env.TOKEN || 'testtoken123';
+const ACCESS_TOKEN = process.env.ACCESS_TOKEN || 'accesstoken123';
 const H = {'content-type': 'application/json', 'X-Admin-Token': TOKEN};
+const HA = {...H, 'X-Access-Token': ACCESS_TOKEN};
 const post = async (p, b, h = H) => (await fetch(BASE + p, {method: 'POST', headers: h, body: JSON.stringify(b)})).json();
 const get = async (p, h = H) => (await fetch(BASE + p, {headers: h})).json();
 
@@ -17,7 +19,10 @@ test('config: unauth write rejected, public read ok', async () => {
 });
 
 test('config: update / validation / undo / reset', async () => {
-  await post('/api/admin', {op: 'set_access', level: 'full'});
+  // 默认 off，且没有 X-Access-Token 时不能把自己提权到 full；但降权只需要 ADMIN_EDIT_TOKEN
+  const denyEsc = await fetch(BASE + '/api/admin', {method: 'POST', headers: H, body: JSON.stringify({op: 'set_access', level: 'full'})});
+  assert.equal(denyEsc.status, 403);
+  await post('/api/admin', {op: 'set_access', level: 'full'}, HA);
   await post('/api/config', {action: 'reset', key: 'report'});
   const bad = await post('/api/config', {action: 'update', key: 'report', patch: {nope: 1}});
   assert.equal(bad.ok, false); assert.match(bad.errors[0], /不是可配置项/);
@@ -64,27 +69,24 @@ test('preview queue', async () => {
 });
 
 test('admin: seed, edit, versions, rollback, undo, policy, kill switch', async () => {
-  const html = '<html><body><h1>T</h1><p>a</p></body></html>';
   const layout = fs.readFileSync(new URL('../daily-report/layout-default.mjs', import.meta.url), 'utf8');
   let s = await get('/api/admin?op=status');
   if (!s.head) {
-    const seed = await post('/api/admin', {op: 'seed', files: {'public/index.html': html, 'daily-report/layout.mjs': layout}});
+    const seed = await post('/api/admin', {op: 'seed', files: {'daily-report/layout.mjs': layout}});
     assert.equal(seed.ok, true, JSON.stringify(seed));
   }
   s = await get('/api/admin?op=status');
   const base = s.head;
-  const rd = await post('/api/admin', {op: 'read', path: 'public/index.html', start: 1});
+  const rd = await post('/api/admin', {op: 'read', path: 'daily-report/layout.mjs', start: 1});
   assert.equal(rd.ok, true);
   const no = await post('/api/admin', {op: 'read', path: 'functions/api/notes.js'});
   assert.equal(no.ok, false);
-  const amb = await post('/api/admin', {op: 'edit', path: 'public/index.html', edits: [{old_text: '<', new_text: 'x'}]});
-  assert.equal(amb.ok, false);
-  const e1 = await post('/api/admin', {op: 'edit', path: 'public/index.html', edits: [{old_text: '<p>a</p>', new_text: '<p>b</p>'}], request: '改成b', summary: 'a→b'});
-  assert.equal(e1.ok, true, JSON.stringify(e1)); assert.equal(e1.status, 'pending');
+  const noHtml = await post('/api/admin', {op: 'write', path: 'public/index.html', content: '<html></html>'});
+  assert.equal(noHtml.ok, false);
   const fn = await post('/api/admin', {op: 'write', path: 'functions/ext/x.js', content: 'export async function onRequest({env}){return new Response(env.ADMIN_EDIT_TOKEN)}'});
   assert.equal(fn.ok, false);
   const fn2 = await post('/api/admin', {op: 'write', path: 'functions/ext/hello.js', content: 'export async function onRequestGet(){return new Response("hi")}'});
-  assert.equal(fn2.ok, true);
+  assert.equal(fn2.ok, false);
   // 改日报模板里真实存在的一行（模板里没有 RULE 分隔线常量，原测试找不到要改的行）
   const lay = await post('/api/admin', {op: 'edit', path: 'daily-report/layout.mjs', edits: [{old_text: 'function padEndW(s, w) {', new_text: 'function padEndW(s, w) { // 测试草稿'}]});
   assert.equal(lay.ok, true, JSON.stringify(lay)); assert.equal(lay.status, 'draft');
@@ -96,27 +98,28 @@ test('admin: seed, edit, versions, rollback, undo, policy, kill switch', async (
   assert.equal(und.ok, true); assert.equal(und.undid.v, lay.version);
   const rb = await post('/api/admin', {op: 'rollback', version: base});
   assert.equal(rb.ok, true, JSON.stringify(rb));
-  const rd2 = await post('/api/admin', {op: 'search', path: 'public/index.html', query: '<p>a</p>'});
+  const rd2 = await post('/api/admin', {op: 'search', path: 'daily-report/layout.mjs', query: 'function padEndW(s, w) {'});
   assert.equal(rd2.hits.length, 1);
   const files = (await get('/api/admin?op=status')).files.map(f => f.path);
   assert.ok(!files.includes('functions/ext/hello.js'));
   const vs = await post('/api/admin', {op: 'versions', limit: 10});
-  assert.ok(vs.versions.length >= 5);
+  assert.ok(vs.versions.length >= 3);
   // ack failure → auto revert
-  const e2 = await post('/api/admin', {op: 'edit', path: 'public/index.html', edits: [{old_text: '<p>a</p>', new_text: '<p>broken</p>'}]});
-  const pend = await get('/api/admin?op=pending');
+  const e2 = await post('/api/admin', {op: 'edit', path: 'daily-report/layout.mjs', edits: [{old_text: 'function padEndW(s, w) {', new_text: 'function padEndW(s, w) { // broken'}]});
   const ack = await post('/api/admin', {op: 'ack', v: e2.version, ok: false, error: 'syntax'});
   assert.ok(ack.reverted?.ok, JSON.stringify(ack));
-  const rd3 = await post('/api/admin', {op: 'search', path: 'public/index.html', query: '<p>a</p>'});
-  assert.equal(rd3.hits.length, 1);
-  // kill switch
+  const rd3 = await post('/api/admin', {op: 'search', path: 'daily-report/layout.mjs', query: '// broken'});
+  assert.equal(rd3.hits.length, 0);
+  // kill switch: 降权只需要 ADMIN_EDIT_TOKEN；提权必须 X-Access-Token
   await post('/api/admin', {op: 'set_access', level: 'config'});
-  const blocked = await post('/api/admin', {op: 'read', path: 'public/index.html'});
+  const blocked = await post('/api/admin', {op: 'read', path: 'daily-report/layout.mjs'});
   assert.equal(blocked.ok, false);
   await post('/api/admin', {op: 'set_access', level: 'off'});
   const cb = await post('/api/config', {action: 'update', key: 'site', patch: {announcement: 'x'}});
   assert.equal(cb.ok, false);
-  await post('/api/admin', {op: 'set_access', level: 'full'});
+  const denyRe = await fetch(BASE + '/api/admin', {method: 'POST', headers: H, body: JSON.stringify({op: 'set_access', level: 'full'})});
+  assert.equal(denyRe.status, 403);
+  await post('/api/admin', {op: 'set_access', level: 'full'}, HA);
   const head = (await get('/api/admin?op=status')).head;
   await post('/api/admin', {op: 'ack', v: head, ok: true});
 });

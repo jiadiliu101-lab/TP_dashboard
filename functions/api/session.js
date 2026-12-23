@@ -33,17 +33,19 @@ export async function onRequestPost({request, env}) {
   if (!env.TOTP_SECRET) return totpMissing();
   let body; try { body = await request.json(); } catch { return json({error: 'bad json'}, 400); }
   const now = Date.now();
-  const lock = (await kvJson(env, 'totp:lock')) || {};
+  const ip = (request.headers.get('CF-Connecting-IP') || 'na').slice(0, 64);
+  const lockKey = 'totp:lock:' + ip;
+  const lock = (await kvJson(env, lockKey)) || {};
   if (lock.until && lock.until > now) return json({error: '输错次数过多，已锁定', retryAfterSec: Math.ceil((lock.until - now) / 1000)}, 429);
   const step = await totpVerify(env.TOTP_SECRET, body && body.code, now);
   const last = await kvJson(env, 'totp:last');
   if (step === null || (last && Number(last.step) >= step)) {
     const fails = (Number(lock.fails) || 0) + 1;
-    await env.NOTES.put('totp:lock', JSON.stringify(fails >= MAX_FAILS ? {fails: 0, until: now + LOCK_MS} : {fails}));
+    await env.NOTES.put(lockKey, JSON.stringify(fails >= MAX_FAILS ? {fails: 0, until: now + LOCK_MS} : {fails}));
     return json({error: '验证码不对'}, 401);
   }
   await env.NOTES.put('totp:last', JSON.stringify({step}));
-  await env.NOTES.put('totp:lock', JSON.stringify({fails: 0}));
+  await env.NOTES.put(lockKey, JSON.stringify({fails: 0}));
   const c = await sessionCookie(env, SESSION_TTL_TOTP);
   if (!c) return json({error: 'not configured'}, 500);
   return json({ok: true}, 200, {'set-cookie': c});

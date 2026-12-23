@@ -81,3 +81,14 @@ test('writeGate：编辑放行、只读 403、无令牌 401', () => {
   assert.equal(writeGate(req(READ), env).status, 403);
   assert.equal(writeGate(req({}), env).status, 401);
 });
+
+test('settle op=tick 需要 X-Pipeline-Token（无令牌/错令牌 401，正确 200）', async () => {
+  const env = {...mkEnv(), RPC_PIPELINE_TOKEN: 'pipeTok'};
+  const tick = (headers = {}) => settle.onRequestPost({
+    request: new Request('https://x.test/api/settle', {method: 'POST', headers: {'content-type': 'application/json', ...headers}, body: JSON.stringify({op: 'tick'})}),
+    env,
+  });
+  assert.equal((await tick()).status, 401);
+  assert.equal((await tick({'X-Pipeline-Token': 'wrong'})).status, 401);
+  assert.equal((await tick({'X-Pipeline-Token': 'pipeTok'})).status, 200);
+});

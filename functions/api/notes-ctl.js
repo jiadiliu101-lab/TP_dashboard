@@ -12,7 +12,9 @@ const kv = async (env, k) => { try { return await env.NOTES.get(k, {type: 'json'
 
 async function verify(env, request, body) {
   const now = Date.now();
-  const lock = (await kv(env, 'ctl:lock')) || {};
+  const ip = (request.headers.get('CF-Connecting-IP') || 'na').slice(0, 64);
+  const lockKey = 'ctl:lock:' + ip;
+  const lock = (await kv(env, lockKey)) || {};
   if (lock.until && lock.until > now) return {err: json({error: '输错次数过多，已锁定', retryAfterSec: Math.ceil((lock.until - now) / 1000)}, 429)};
   if (!env.TOTP_SECRET) {
     console.error('[ALERT] TOTP_SECRET not configured: refusing notes unlock/setpw (fail-closed).');
@@ -20,15 +22,16 @@ async function verify(env, request, body) {
   }
   let ok = false, step = null;
   step = await totpVerify(env.TOTP_SECRET, body.code, now);
-  const last = await kv(env, 'ctl:last');
+  // 与 /api/session 共用 totp:last，防止同一时间步的验证码跨接口重放
+  const last = await kv(env, 'totp:last');
   ok = step !== null && !(last && Number(last.step) >= step);
   if (!ok) {
     const fails = (Number(lock.fails) || 0) + 1;
-    await env.NOTES.put('ctl:lock', JSON.stringify(fails >= MAX_FAILS ? {fails: 0, until: now + LOCK_MS} : {fails}));
+    await env.NOTES.put(lockKey, JSON.stringify(fails >= MAX_FAILS ? {fails: 0, until: now + LOCK_MS} : {fails}));
     return {err: json({error: '验证码不对'}, 401)};
   }
-  if (step !== null) await env.NOTES.put('ctl:last', JSON.stringify({step}));
-  await env.NOTES.put('ctl:lock', JSON.stringify({fails: 0}));
+  if (step !== null) await env.NOTES.put('totp:last', JSON.stringify({step}));
+  await env.NOTES.put(lockKey, JSON.stringify({fails: 0}));
   return {ok: true};
 }
 
