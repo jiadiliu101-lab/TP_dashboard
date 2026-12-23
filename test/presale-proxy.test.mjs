@@ -39,14 +39,22 @@ test('presale proxy returns sanitized records and never leaks upstream URL or to
   const secretTok = 'super-secret-bot-token-xyz';
   try {
     globalThis.fetch = async (url, opts) => {
-      assert.equal(url, `${secretUrl}/api/deposits?all=1`);
       assert.equal(opts.headers['X-Finance-Bot-Token'], secretTok);
-      return new Response(JSON.stringify({
-        ok: true,
-        updatedAt: '2026-12-24 01:17:00',
-        summary: {validOrders: 1, totalAmountUsd: '100.0000', uniqueAddresses: 1, todayOrders: 0, todayAmountUsd: '0.0000'},
-        items: [{orderId: 'DEP-64', address: '0x1111111111111111111111111111111111111111', amountUsd: '100.0000', time: '2026-12-23 23:11:13', date: '2026-12-23', source: '预售包·pkg_100', status: '释放中', internalDebug: 'should-be-dropped'}],
-      }), {status: 200, headers: {'content-type': 'application/json'}});
+      if (url === `${secretUrl}/api/deposits?all=1`) {
+        return new Response(JSON.stringify({
+          ok: true,
+          updatedAt: '2026-12-24 01:17:00',
+          summary: {validOrders: 1, totalAmountUsd: '100.0000', uniqueAddresses: 1, todayOrders: 0, todayAmountUsd: '0.0000'},
+          items: [{orderId: 'DEP-64', address: '0x1111111111111111111111111111111111111111', amountUsd: '100.0000', time: '2026-12-23 23:11:13', date: '2026-12-23', source: '预售包·pkg_100', status: '释放中', internalDebug: 'should-be-dropped'}],
+        }), {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      if (url === `${secretUrl}/api/member-areas?page=1&size=500&only_with_perf=1&order_by=line_desc`) {
+        return new Response(JSON.stringify({
+          ok: true,
+          items: [{address: '0x1111111111111111111111111111111111111111', personal_invest_usd: '100.0000', team_perf_usd: '0.0000', line_perf_usd: '100.0000', big_area_perf_usd: '0.0000', small_area_perf_usd: '0.0000'}],
+        }), {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      throw new Error('unexpected url');
     };
     const resp = await onRequestGet({
       request: new Request('https://dash.invalid/api/presale', {headers: {'X-Notes-Key': READ_KEY}}),
@@ -63,6 +71,7 @@ test('presale proxy returns sanitized records and never leaks upstream URL or to
     assert.equal(j.ok, true);
     assert.equal(j.summary.totalAmountUsd, '100.0000');
     assert.equal(j.items.length, 1);
+    assert.equal(j.byAddress['0x1111111111111111111111111111111111111111'].lineUsd, 100);
   } finally {
     globalThis.fetch = origFetch;
   }
