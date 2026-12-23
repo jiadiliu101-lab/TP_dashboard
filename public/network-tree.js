@@ -33,9 +33,7 @@
     return (typeof g.presaleAddr === 'function' && addr) ? (g.presaleAddr(addr) || null) : null;
   }
   function selfTeam(row) {
-    const ps = row && row.address ? presaleOf(row.address) : null;
-    const psLine = ps ? (Number(ps.lineUsd) || 0) : 0;
-    return (Number(row && row.personalUsdt) || 0) + (Number(row && row.teamUsdt) || 0) + psLine;
+    return (Number(row && row.personalUsdt) || 0) + (Number(row && row.teamUsdt) || 0);
   }
   function siblingCmp(a, b, by) {
     const va = selfTeam(by.get(a) || {}), vb = selfTeam(by.get(b) || {});
@@ -401,8 +399,8 @@
     const ps = presaleOf(a);
     const psPers = ps ? (Number(ps.personalUsd) || 0) : 0;
     const psTeam = ps ? (Number(ps.teamUsd) || 0) : 0;
-    const personal = (Number(row.personalUsdt) || 0) + psPers;
-    const team = (Number(row.teamUsdt) || 0) + psTeam;
+    const personal = Number(row.personalUsdt) || 0;
+    const team = Number(row.teamUsdt) || 0;
     const teamCount = Number(row.teamCount) || 0;
     const p = nodeCountParts(row, addr);
     const psHtml = (psPers > 0 || psTeam > 0)
