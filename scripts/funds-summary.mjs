@@ -87,7 +87,7 @@ async function main() {
     line('雄鹰', 114, exp('雄鹰体系')),
     line('蓝海（含少帅开销）', 116, exp('蓝海体系') + exp('少帅体系')),
     line('山河股东号', 111), line('薛总股东号', 112), line('OWEN', 117),
-    line('TED', 122), line('崔总', 118), line('金姐', 120),
+    line('ted哥', 122), line('二小姐', 123), line('崔总', 118), line('金姐', 120),
     ['Moore（含 Moore1–8）', mooreIds.reduce((s, i) => s + rows[i].indepUsdt, 0), null,
       mooreIds.reduce((s, i) => s + rows[i].indepWithdraw, 0)],
     line('老许', 119), line('可可', 121),
@@ -95,7 +95,7 @@ async function main() {
     ['海外系统（Moore运营）', 0, exp('海外系统'), 0],
   ];
   // 新出现的一级体系（indepUsdt>0 且不在已知名单）单独列出，不漏
-  const known = new Set([2, 3, 4, 5, 6, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, ...mooreIds]);
+  const known = new Set([2, 3, 4, 5, 6, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, ...mooreIds]);
   const fresh = reg.rows.filter((r) => r.indepUsdt > 0 && !known.has(r.id) && r.segmentId !== 'company');
   for (const r of fresh) (r.segmentId === 'tp' ? tp : moore).push([`新体系 id${r.id}（待确认）`, r.indepUsdt, null, r.indepWithdraw]);
 
