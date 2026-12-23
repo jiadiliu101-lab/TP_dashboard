@@ -33,6 +33,11 @@ function parseCsv(text) {
 }
 
 async function expenses() {
+  // 财务表已改私有：Muse 用主人 Google 邮箱读表后把各段开销 JSON 传入
+  if (process.env.EXP_JSON) {
+    const segs = JSON.parse(process.env.EXP_JSON);
+    return {segs, exp: (n) => segs[n] || 0};
+  }
   const r = await fetch(SHEET);
   if (!r.ok) throw new Error(`财务表读取失败 ${r.status}`);
   const rows = parseCsv(await r.text());
@@ -87,7 +92,7 @@ async function main() {
     line('雄鹰', 114, exp('雄鹰体系')),
     line('蓝海（含少帅开销）', 116, exp('蓝海体系') + exp('少帅体系')),
     line('山河股东号', 111), line('薛总股东号', 112), line('OWEN', 117),
-    line('ted哥', 122), line('二小姐', 123), line('崔总', 118), line('金姐', 120),
+    line('ted哥', 122, exp('深圳Ted哥体系')), line('二小姐', 123, exp('深圳二小姐1566体系')), line('崔总', 118), line('金姐', 120),
     ['Moore（含 Moore1–8）', mooreIds.reduce((s, i) => s + rows[i].indepUsdt, 0), null,
       mooreIds.reduce((s, i) => s + rows[i].indepWithdraw, 0)],
     line('老许', 119), line('可可', 121),
@@ -103,7 +108,7 @@ async function main() {
   const tot = (ls) => [ls.reduce((s, x) => s + x[1], 0), ls.reduce((s, x) => s + (x[2] || 0), 0), ls.reduce((s, x) => s + x[3], 0)];
   const tpT = tot(tp), moT = tot(moore);
   const common = exp('项目总运营支出');
-  const knownSegs = new Set(['项目总运营支出', '商学院', '中国系统', '天总体系', '海外系统', '1949体系', '正心体系', '雄鹰体系', '少帅体系', '蓝海体系', '胡姐团队', '亮总', '冯姐体系', '村长']);
+  const knownSegs = new Set(['项目总运营支出', '商学院', '中国系统', '天总体系', '海外系统', '1949体系', '正心体系', '雄鹰体系', '少帅体系', '蓝海体系', '胡姐团队', '亮总', '冯姐体系', '村长', '深圳Ted哥体系', '深圳二小姐1566体系']);
   const otherExp = Object.keys(segs).filter((k) => !knownSegs.has(k)).map((k) => [`${k}开销（待归类）`, 0, exp(k), 0]);
   const oi = seg.tp.indepUsdt + seg.moore.indepUsdt + seg.company.indepUsdt + reg.outsideSum.usdt;
   const ow = seg.tp.indepWithdraw + seg.moore.indepWithdraw + seg.company.indepWithdraw + reg.outsideSum.withdraw;
