@@ -9,6 +9,10 @@ on:
         description: 只生成不发送（1 = 是）
         required: false
         default: ""
+      exp_json:
+        description: 各段开销JSON（财务表私有，Muse读表传入）
+        required: false
+        default: ""
 
 concurrency:
   group: funds-summary
@@ -36,5 +40,6 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_AIRDROP_BOT_TOKEN }}
           WAIT_UNTIL_BJ: ${{ github.event_name == 'schedule' && '1' || '' }}
           DRY: ${{ inputs.dry }}
+          EXP_JSON: ${{ inputs.exp_json }}
           OUT_DIR: ${{ github.workspace }}/funds-out
         run: node scripts/funds-summary.mjs
