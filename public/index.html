@@ -808,7 +808,9 @@ async function loadPresale(force){
   finally{ _presaleLoading=false; }
   renderPresale();
   if(DB&&DB.summary) render();
+  if(view==='home'&&Array.isArray(DB?.rows)) renderAddr();
   if(view==='regions'&&typeof renderRegions==='function') renderRegions();
+  if(window.NetworkTree&&typeof NetworkTree.refreshMetrics==='function') NetworkTree.refreshMetrics();
   if(Array.isArray(DB?.rows)&&window.byA&&document.getElementById('qa')?.value.trim()&&document.getElementById('addrOut')?.querySelector('.grid2')) lookup();
 }
 function presaleAddr(a){
@@ -1156,6 +1158,10 @@ function renderAddr(){
       if(k==='bindTime') return `<td>${TBJ(x[k])}</td>`;
       if(k==='umbrellaNodeCount') return `<td>${f(umbrellaNodeN(x),0)}<div class="mut">本人 ${f(selfNodeN(x),0)}</div></td>`;
       if(k==='personalNodeCount'||k==='selfNodeCount'||k==='teamNodeCount') return `<td>${f(x[k],0)}</td>`;
+      if((k==='personalUsdt'||k==='teamUsdt')&&DS==='all'&&PRESALE&&PRESALE.ok){
+        const xp=presaleAddr(x.address), xv=xp?Number(k==='personalUsdt'?xp.personalUsd:xp.teamUsd)||0:0;
+        return `<td>${f((Number(x[k])||0)+xv,4)}${xv>0?`<div class="mut">含预售 ${f(xv)}</div>`:''}</td>`;
+      }
       return `<td>${f(x[k],4)}</td>`;
     }).join('')}</tr>`).join('');
   pager('pa',r.length,'addresses','renderAddr');

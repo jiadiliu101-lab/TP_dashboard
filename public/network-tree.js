@@ -29,8 +29,13 @@
     }
     return by;
   }
+  function presaleOf(addr) {
+    return (typeof g.presaleAddr === 'function' && addr) ? (g.presaleAddr(addr) || null) : null;
+  }
   function selfTeam(row) {
-    return (Number(row && row.personalUsdt) || 0) + (Number(row && row.teamUsdt) || 0);
+    const ps = row && row.address ? presaleOf(row.address) : null;
+    const psLine = ps ? (Number(ps.lineUsd) || 0) : 0;
+    return (Number(row && row.personalUsdt) || 0) + (Number(row && row.teamUsdt) || 0) + psLine;
   }
   function siblingCmp(a, b, by) {
     const va = selfTeam(by.get(a) || {}), vb = selfTeam(by.get(b) || {});
@@ -392,11 +397,18 @@
     return {self: self, team: team, n: self + team};
   }
   function metricsHtml(row, addr) {
-    const personal = Number(row.personalUsdt) || 0;
-    const team = Number(row.teamUsdt) || 0;
+    const a = addr || (row && row.address) || '';
+    const ps = presaleOf(a);
+    const psPers = ps ? (Number(ps.personalUsd) || 0) : 0;
+    const psTeam = ps ? (Number(ps.teamUsd) || 0) : 0;
+    const personal = (Number(row.personalUsdt) || 0) + psPers;
+    const team = (Number(row.teamUsdt) || 0) + psTeam;
     const teamCount = Number(row.teamCount) || 0;
     const p = nodeCountParts(row, addr);
-    return `<span><em>个人</em> ${fmt(personal)}</span><span><em>伞下</em> ${fmt(team)}<small class="mut"> ${fmt(teamCount, 0)} 人</small></span><span><em>1000U节点</em> ${fmt(p.n, 0)} 个<small class="mut"> 本人 ${fmt(p.self, 0)}</small></span>`;
+    const psHtml = (psPers > 0 || psTeam > 0)
+      ? `<span><em>预售理财</em> ${fmt(psPers)} / ${fmt(psTeam)}</span>`
+      : '';
+    return `<span><em>个人</em> ${fmt(personal)}</span><span><em>伞下</em> ${fmt(team)}<small class="mut"> ${fmt(teamCount, 0)} 人</small></span><span><em>1000U节点</em> ${fmt(p.n, 0)} 个<small class="mut"> 本人 ${fmt(p.self, 0)}</small></span>${psHtml}`;
   }
   function refreshMetrics() {
     const box = document.getElementById('treeBox');
