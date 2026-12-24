@@ -144,9 +144,11 @@ async function main() {
     `<tr><td>${name}</td><td>${fmt(a)}</td><td>${fmt(preAmt, 2)}</td><td>${fmt(e)}</td><td>${fmt(w, 2)}</td>` +
     `<td class="${sink(a, e, w) < 0 ? 'neg' : ''}">${fmt(sink(a, e, w), 2)}</td></tr>`;
   const bar = (t) => `<div class="bar">${t}</div>`;
-  const teamBar = (name, t) => bar(`${name}　入金 ${fmt(t[0])} | 开销 ${fmt(t[1])} | 提现 ${fmt(t[2], 2)} | 沉淀 ${fmt(sink(...t), 2)}`);
+  // 大区标题入金公式（主人 2026-12-25）：总入金 = 链上 + 预售理财，如 10,000=8,000+2,000
+  const teamBar = (name, t, preAmt) => bar(`${name}　入金 ${fmt(t[0])}=${fmt(t[0] - preAmt)}+${fmt(preAmt)} | 开销 ${fmt(t[1])} | 提现 ${fmt(t[2], 2)} | 沉淀 ${fmt(sink(...t), 2)}`);
   const colHead = `<tr class="colhead"><td>体系</td><td>入金</td><td>预售理财</td><td>开销</td><td>提现</td><td>沉淀</td></tr>`;
-  const overallRows = [['总入金', fmt(oi)], ['总开销', fmt(oe)], ['总提现', fmt(ow, 2)],
+  // 整体总入金公式（主人 2026-12-25）：总入金 = 链上 + 预售理财，与大区标题同口径
+  const overallRows = [['总入金', `${fmt(oi)}=${fmt(oi - pre.total)}+${fmt(pre.total)}`], ['总开销', fmt(oe)], ['总提现', fmt(ow, 2)],
     ['总沉淀', `<span class="${sink(oi, oe, ow) < 0 ? 'neg' : ''}">${fmt(sink(oi, oe, ow), 2)}</span>`]]
     .map(([k, v]) => `<div class="orow"><span>${k}</span><span>${v}</span></div>`).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
@@ -154,7 +156,7 @@ async function main() {
     .wrap{padding:40px 48px;width:1144px;box-sizing:border-box}
     h1{color:#2de6c8;font-size:46px;margin:0 0 8px}
     .sub{color:#9fc6c1;font-size:25px;margin-bottom:22px}
-    .bar{background:#0a4a52;color:#2de6c8;font-weight:700;font-size:27px;white-space:nowrap;padding:12px 18px;border-radius:10px;margin:20px 0 6px}
+    .bar{background:#0a4a52;color:#2de6c8;font-weight:700;font-size:24px;white-space:nowrap;padding:12px 18px;border-radius:10px;margin:20px 0 6px}
     .orow{display:flex;justify-content:space-between;font-size:29px;padding:10px 18px;border-bottom:1px solid #145a60}
     table{width:100%;border-collapse:collapse;font-size:28px}
     td{padding:9px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid #0d3d44}
@@ -164,10 +166,10 @@ async function main() {
     .company{font-size:28px;padding:16px 18px 2px}
     .common{display:flex;justify-content:space-between;font-size:29px;padding:12px 18px}
   </style><div class="wrap"><h1>TP 体系资金汇总</h1>
-  <div class="sub">单位 U | 入金含预售理财 | 沉淀 = 入金 - 开销 - 提现 | ${cut.slice(0, 10)} 北京时间 ${cut.slice(11)}</div>
+  <div class="sub">单位 U | 入金 = 链上 + 预售理财 | 沉淀 = 入金 - 开销 - 提现 | ${cut.slice(0, 10)} 北京时间 ${cut.slice(11)}</div>
   ${bar('整体账目')}${overallRows}
-  ${teamBar('TP团队', tpT)}<table>${colHead}${tp.map(tr).join('')}</table>
-  ${teamBar('Moore团队', moT)}<table>${colHead}${moore.map(tr).join('')}</table>
+  ${teamBar('TP团队', tpT, pre.teams.tp.amt)}<table>${colHead}${tp.map(tr).join('')}</table>
+  ${teamBar('Moore团队', moT, pre.teams.moore.amt)}<table>${colHead}${moore.map(tr).join('')}</table>
   <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
   ${bar(`共同开支　合计 ${fmt(common + otherExp.reduce((s, x) => s + x[2], 0))}`)}
   <div class="common"><span>项目总运营</span><span>${fmt(common)}</span></div>
