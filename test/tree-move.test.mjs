@@ -7,7 +7,7 @@ const src = fs.readFileSync(new URL('../public/tree-move.js', import.meta.url), 
 const ctx = { window: {}, console };
 ctx.globalThis = ctx;
 vm.runInNewContext(src, ctx);
-const { simulateTreeMoves, DEFAULT_MOVES } = ctx.window.TreeMovePreview;
+const { simulateFinanceTreeMoves, DEFAULT_MOVES } = ctx.window.TreeMovePreview;
 
 const ROOT = '0x91af615af7eb28370b1e419cce75ab55f1094437';
 const A = '0x1111111111111111111111111111111111111111';
@@ -25,13 +25,13 @@ test('DEFAULT_MOVES contains 6 valid unique enabled moves', () => {
   }
 });
 
-test('simulateTreeMoves preserves totals and indep performance on linear swap', () => {
+test('simulateFinanceTreeMoves recalculates ONLY finance deposits while ignoring on-chain personalUsdt', () => {
   const rows = [
     { address: ROOT, referrer: null, personalUsdt: 0 },
-    { address: A, referrer: ROOT, personalUsdt: 100 },
-    { address: B, referrer: A, personalUsdt: 200 },
-    { address: C, referrer: B, personalUsdt: 300 },
-    { address: D, referrer: C, personalUsdt: 400 },
+    { address: A, referrer: ROOT, personalUsdt: 99999 },
+    { address: B, referrer: A, personalUsdt: 88888 },
+    { address: C, referrer: B, personalUsdt: 77777 },
+    { address: D, referrer: C, personalUsdt: 66666 },
   ];
   const regions = {
     root: ROOT,
@@ -42,20 +42,29 @@ test('simulateTreeMoves preserves totals and indep performance on linear swap', 
       { id: 4, addressLc: D, segmentName: '公司账号' },
     ],
   };
-  // Move B under ROOT, A under C -> ROOT -> B -> C -> A -> D
+  const presale = {
+    ok: true,
+    items: [
+      { address: A, amountUsd: '100', status: '释放中' },
+      { address: B, amountUsd: '200', status: '释放中' },
+      { address: C, amountUsd: '300', status: '释放中' },
+      { address: D, amountUsd: '400', status: '释放中' },
+      { address: D, amountUsd: '500', status: '已作废' },
+    ],
+  };
+  // Move B under ROOT, A under C, D under A -> ROOT -> B -> C -> A -> D
   const moves = [
     { parent: ROOT, child: B, enabled: true },
     { parent: C, child: A, enabled: true },
     { parent: A, child: D, enabled: true },
   ];
-  const sim = simulateTreeMoves({ rows, regions, moves, root: ROOT });
+  const sim = simulateFinanceTreeMoves({ rows, regions, presale, moves, root: ROOT });
   assert.equal(sim.ok, true);
   assert.equal(sim.cycles.length, 0);
   assert.equal(sim.branches, 0);
   assert.equal(sim.chainCount, 5);
-  assert.equal(sim.totalPersonalBefore, 1000);
-  assert.equal(sim.totalPersonalAfter, 1000);
-  assert.equal(sim.totalPersonalDiff, 0);
+  assert.equal(sim.totalFinance, 1000);
+  assert.equal(sim.totalFinanceOrders, 4);
   assert.equal(sim.indepChangedCount, 0);
   assert.equal(sim.after.memo.get(B).lineU, 1000);
   assert.equal(sim.after.memo.get(C).lineU, 800);
@@ -63,14 +72,14 @@ test('simulateTreeMoves preserves totals and indep performance on linear swap', 
   assert.equal(sim.after.memo.get(D).lineU, 400);
 });
 
-test('simulateTreeMoves detects cycles cleanly', () => {
+test('simulateFinanceTreeMoves detects cycles cleanly', () => {
   const rows = [
     { address: ROOT, referrer: null, personalUsdt: 0 },
     { address: A, referrer: ROOT, personalUsdt: 100 },
     { address: B, referrer: A, personalUsdt: 200 },
   ];
   const regions = { root: ROOT, rows: [{ id: 1, addressLc: A, segmentName: 'TP团队' }, { id: 2, addressLc: B, segmentName: 'Moore团队' }] };
-  const sim = simulateTreeMoves({ rows, regions, moves: [{ parent: B, child: A, enabled: true }], root: ROOT });
+  const sim = simulateFinanceTreeMoves({ rows, regions, presale: { items: [] }, moves: [{ parent: B, child: A, enabled: true }], root: ROOT });
   assert.equal(sim.ok, false);
   assert.ok(sim.cycles.length > 0);
   assert.match(sim.errors.join(' '), /环路/);

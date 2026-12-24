@@ -514,8 +514,8 @@ header{background:rgba(234,250,246,.95)}
 
 <div id="view-treemove" class="view">
   <section class="box">
-    <h2>🧪 移网体测试预览（只读沙盘）</h2>
-    <div class="note">仅用于模拟调整 221/222 主干账号上下级后的业绩变化（默认预置 6 处调整方案）。<strong>不会修改链上数据、不会改动历史定格快照、不会影响大区/结算/机器人。</strong>所有规则改动仅保存在当前浏览器。</div>
+    <h2>🧪 理财移网体测试预览（链上不变）</h2>
+    <div class="note"><strong>链上数据（认购 + 1000U 股东）保持 100% 不变</strong>；本页仅按新网体（默认预置 6 处调整）重新计算并对比 <strong>预售理财业绩</strong>（整线 / 伞下 / 大区 / 小区 / 独立）。所有规则仅保存在当前浏览器，不影响现有大区、结算和机器人。</div>
   </section>
   <div id="treeMoveBody" style="margin-top:12px"></div>
 </div>
@@ -824,6 +824,7 @@ async function loadPresale(force){
   if(DB&&DB.summary) render();
   if(view==='home'&&Array.isArray(DB?.rows)) renderAddr();
   if(view==='regions'&&typeof renderRegions==='function') renderRegions();
+  if(view==='treemove'&&window.TreeMovePreview&&typeof TreeMovePreview.render==='function') TreeMovePreview.render();
   if(window.NetworkTree&&typeof NetworkTree.refreshMetrics==='function') NetworkTree.refreshMetrics();
   if(Array.isArray(DB?.rows)&&window.byA&&document.getElementById('qa')?.value.trim()&&document.getElementById('addrOut')?.querySelector('.grid2')) lookup();
 }

@@ -1,8 +1,8 @@
-/* 移网体测试预览（只读沙盘）。不改链上数据、不改历史定格快照、不写服务端。 */
+/* 理财板块移网体测试预览（只读沙盘）。链上数据完全保持不变；仅按新网体重排预售理财业绩。 */
 (function (g) {
   const LC = (a) => String(a || '').trim().toLowerCase();
   const ADDR_RE = /^0x[0-9a-f]{40}$/;
-  const STORE_KEY = 'tp_treemove_draft_v1';
+  const STORE_KEY = 'tp_treemove_fin_draft_v1';
   const DEFAULT_ROOT = '0x91af615af7eb28370b1e419cce75ab55f1094437';
 
   const DEFAULT_MOVES = [
@@ -43,11 +43,12 @@
     const s = LC(a);
     return s.length >= 12 ? s.slice(0, 6) + '…' + s.slice(-4) : (s || '—');
   }
-
+  function isVoidStatus(s) {
+    return /作废|撤销|取消|void|cancel|refund/i.test(String(s || ''));
+  }
   function cloneDefaults() {
     return DEFAULT_MOVES.map((m) => ({ parent: m.parent, child: m.child, enabled: true }));
   }
-
   function loadMoves() {
     try {
       const raw = g.localStorage && g.localStorage.getItem(STORE_KEY);
@@ -61,20 +62,61 @@
       return cloneDefaults();
     }
   }
-
   function saveMoves(moves) {
     try {
       if (g.localStorage) g.localStorage.setItem(STORE_KEY, JSON.stringify(moves));
     } catch { /* ignore */ }
   }
 
-  function computeTreeStats(rows, byAddr, refMap, spineSet) {
+  /**
+   * Builds per-address personal finance deposit map from PRESALE.items (and fallback to PRESALE.byAddress).
+   */
+  function buildFinancePersonalMap(presale) {
+    const pers = new Map();
+    const orders = new Map();
+    let totalOrders = 0;
+    const seenAny = new Set();
+
+    if (presale && Array.isArray(presale.items) && presale.items.length > 0) {
+      for (let i = 0; i < presale.items.length; i++) {
+        const it = presale.items[i];
+        if (!it || isVoidStatus(it.status)) continue;
+        const a = LC(it.address);
+        const amt = Number(it.amountUsd != null ? it.amountUsd : it.amount_usd);
+        if (!ADDR_RE.test(a) || !Number.isFinite(amt) || amt <= 0) continue;
+        pers.set(a, +(Number(pers.get(a) || 0) + amt).toFixed(4));
+        orders.set(a, (orders.get(a) || 0) + 1);
+        totalOrders++;
+        seenAny.add(a);
+      }
+    } else if (presale && presale.byAddress && typeof presale.byAddress === 'object') {
+      for (const [k, v] of Object.entries(presale.byAddress)) {
+        const a = LC(k);
+        const amt = Number(v && v.personalUsd || 0);
+        if (!ADDR_RE.test(a) || !Number.isFinite(amt) || amt <= 0) continue;
+        pers.set(a, +amt.toFixed(4));
+        seenAny.add(a);
+      }
+    }
+
+    let totalPersonal = 0;
+    for (const v of pers.values()) totalPersonal += v;
+    return {
+      pers,
+      orders,
+      totalPersonal: +totalPersonal.toFixed(4),
+      totalOrders,
+      activeAddresses: seenAny.size,
+    };
+  }
+
+  function computeFinanceStats(allAddrs, refMap, spineSet, finPers) {
     const kids = new Map();
     const roots = [];
-    for (const r of rows) {
-      const a = LC(r.address);
+    for (let i = 0; i < allAddrs.length; i++) {
+      const a = allAddrs[i];
       const p = refMap.get(a);
-      if (p && byAddr.has(p)) {
+      if (p && refMap.has(p)) {
         let list = kids.get(p);
         if (!list) { list = []; kids.set(p, list); }
         list.push(a);
@@ -93,34 +135,33 @@
       const ks = kids.get(a);
       if (ks) for (let i = 0; i < ks.length; i++) st.push(ks[i]);
     }
-    const memo = new Map();
-    let totalPersonal = 0;
-    for (let i = 0; i < rows.length; i++) totalPersonal += Number(rows[i].personalUsdt || 0);
 
+    const memo = new Map();
     for (let i = order.length - 1; i >= 0; i--) {
       const a = order[i];
-      const r = byAddr.get(a);
-      const pU = Number(r && r.personalUsdt || 0);
-      const pNodeU = Number(r && r.personalNodeUsdt || 0);
-      const pNodeN = Number((r && r.personalNodeCount != null) ? r.personalNodeCount : Math.round(pNodeU / 1000)) || 0;
-      let tU = 0, tNodeN = 0, teamCnt = 0, bigU = 0, bigAddr = null;
+      const pU = Number(finPers.pers.get(a) || 0);
+      const pOrd = Number(finPers.orders.get(a) || 0);
+      let tU = 0, tOrd = 0, tActive = 0, teamCnt = 0, bigU = 0, bigAddr = null;
       const ks = kids.get(a) || [];
       for (let j = 0; j < ks.length; j++) {
         const c = ks[j];
         const cs = memo.get(c);
         if (!cs) continue;
         tU += cs.lineU;
-        tNodeN += cs.lineNodeN;
+        tOrd += cs.lineOrd;
+        tActive += cs.lineActive;
         teamCnt += 1 + cs.teamCnt;
         if (cs.lineU > bigU) { bigU = cs.lineU; bigAddr = c; }
       }
+      const lineU = +(pU + tU).toFixed(4);
+      const selfActive = pU > 0 ? 1 : 0;
       memo.set(a, {
-        pU,
-        tU,
-        lineU: +(pU + tU).toFixed(4),
-        pNodeN,
-        tNodeN,
-        lineNodeN: pNodeN + tNodeN,
+        pU: +pU.toFixed(4),
+        tU: +tU.toFixed(4),
+        lineU,
+        pOrd,
+        lineOrd: pOrd + tOrd,
+        lineActive: selfActive + tActive,
         teamCnt,
         directCnt: ks.length,
         bigU: +bigU.toFixed(4),
@@ -129,23 +170,22 @@
       });
     }
 
-    // Exact tree-cut independent performance per spine address (stops at any other spine node).
+    // Exact tree-cut independent FINANCE performance per spine node (stops at any other spine node).
     const indep = new Map();
     for (const sAddr of spineSet) {
-      let iU = 0, iNodeN = 0, iRegs = 0;
+      let iU = 0, iOrd = 0, iActive = 0;
       const dfs = [sAddr];
       const seen = new Set();
       while (dfs.length) {
         const cur = dfs.pop();
         if (seen.has(cur)) continue;
         seen.add(cur);
-        const r = byAddr.get(cur);
-        if (r) {
-          iU += Number(r.personalUsdt || 0);
-          const pnu = Number(r.personalNodeUsdt || 0);
-          iNodeN += Number(r.personalNodeCount != null ? r.personalNodeCount : Math.round(pnu / 1000)) || 0;
-          if (cur !== sAddr) iRegs++;
+        const amt = Number(finPers.pers.get(cur) || 0);
+        if (amt > 0) {
+          iU += amt;
+          iActive++;
         }
+        iOrd += Number(finPers.orders.get(cur) || 0);
         const ks = kids.get(cur);
         if (ks) {
           for (let j = 0; j < ks.length; j++) {
@@ -154,24 +194,38 @@
           }
         }
       }
-      indep.set(sAddr, { iU: +iU.toFixed(4), iNodeN, iRegs });
+      indep.set(sAddr, { iU: +iU.toFixed(4), iOrd, iActive });
     }
-    return { memo, indep, kids, totalPersonal: +totalPersonal.toFixed(4) };
+    return { memo, indep, kids };
   }
 
-  function simulateTreeMoves({ rows, regions, moves, root }) {
+  function simulateFinanceTreeMoves({ rows, regions, presale, moves, root }) {
     const list = Array.isArray(rows) ? rows : [];
     const regRows = (regions && Array.isArray(regions.rows)) ? regions.rows : [];
     const rootAddr = LC(root || (regions && regions.root) || DEFAULT_ROOT);
+
     const byAddr = new Map();
     const oldRef = new Map();
+    const allAddrSet = new Set();
     for (let i = 0; i < list.length; i++) {
       const r = list[i];
       const a = LC(r && r.address);
       if (!a) continue;
       byAddr.set(a, r);
       oldRef.set(a, r.referrer ? LC(r.referrer) : null);
+      allAddrSet.add(a);
     }
+
+    const finPers = buildFinancePersonalMap(presale);
+    // Include presale-only addresses (not yet bound on-chain) so total never drops a penny.
+    for (const a of finPers.pers.keys()) {
+      if (!allAddrSet.has(a)) {
+        allAddrSet.add(a);
+        oldRef.set(a, null);
+      }
+    }
+    const allAddrs = [...allAddrSet];
+
     const regByAddr = new Map();
     const spineSet = new Set();
     for (let i = 0; i < regRows.length; i++) {
@@ -197,9 +251,9 @@
         errors.push(`第 ${i + 1} 条不能把自己挂到自己下面（${sh(c)}）`);
         continue;
       }
-      if (!byAddr.has(p)) errors.push(`第 ${i + 1} 条新上级不在地址列表里：${sh(p)}`);
-      if (!byAddr.has(c)) errors.push(`第 ${i + 1} 条被移动账号不在地址列表里：${sh(c)}`);
-      if (byAddr.has(p) && byAddr.has(c)) {
+      if (!allAddrSet.has(p)) errors.push(`第 ${i + 1} 条新上级不在地址列表里：${sh(p)}`);
+      if (!allAddrSet.has(c)) errors.push(`第 ${i + 1} 条被移动账号不在地址列表里：${sh(c)}`);
+      if (allAddrSet.has(p) && allAddrSet.has(c)) {
         newRef.set(c, p);
         appliedMoves.push({ parent: p, child: c, oldParent: oldRef.get(c) || null });
       }
@@ -207,14 +261,12 @@
 
     // Cycle detection
     const cycles = [];
-    for (const a of byAddr.keys()) {
+    for (let i = 0; i < allAddrs.length; i++) {
+      const a = allAddrs[i];
       const seen = new Set();
       let cur = a;
       while (cur) {
-        if (seen.has(cur)) {
-          cycles.push(cur);
-          break;
-        }
+        if (seen.has(cur)) { cycles.push(cur); break; }
         seen.add(cur);
         cur = newRef.get(cur) || null;
       }
@@ -230,13 +282,13 @@
         path.push(rr ? `#${rr.id}(${sh(cur)})` : sh(cur));
         cur = newRef.get(cur) || null;
       }
-      return { ok: false, errors: [...errors, '检测到环路：' + path.join(' → ') + ' → ' + sh(cur)], cycles, appliedMoves };
+      return { ok: false, errors: [...errors, '检测到环路：' + path.join(' → ') + ' → ' + sh(cur)], cycles, appliedMoves, oldRef, regByAddr, rootAddr };
     }
 
-    const before = computeTreeStats(list, byAddr, oldRef, spineSet);
-    const after = computeTreeStats(list, byAddr, newRef, spineSet);
+    const before = computeFinanceStats(allAddrs, oldRef, spineSet, finPers);
+    const after = computeFinanceStats(allAddrs, newRef, spineSet, finPers);
 
-    // Check spine branching & build compressed order runs
+    // Check spine branching & compressed linear order
     let branches = 0;
     const spineKids = new Map();
     const walkList = [rootAddr, ...spineSet];
@@ -277,20 +329,20 @@
       }
     }
 
-    // Segments rollup (exact tree-cut)
+    // Segments rollup (exact tree-cut, FINANCE ONLY)
     const segNames = ['TP团队', 'Moore团队', '公司账号'];
     const segments = segNames.map((seg) => {
-      let bU = 0, aU = 0, bNode = 0, aNode = 0, bRegs = 0, aRegs = 0;
+      let bU = 0, aU = 0, bOrd = 0, aOrd = 0, bAct = 0, aAct = 0;
       for (const [a, rr] of regByAddr.entries()) {
         if (rr.segmentName !== seg) continue;
-        const b = before.indep.get(a) || { iU: 0, iNodeN: 0, iRegs: 0 };
-        const f = after.indep.get(a) || { iU: 0, iNodeN: 0, iRegs: 0 };
-        bU += b.iU; aU += f.iU; bNode += b.iNodeN; aNode += f.iNodeN; bRegs += b.iRegs; aRegs += f.iRegs;
+        const b = before.indep.get(a) || { iU: 0, iOrd: 0, iActive: 0 };
+        const f = after.indep.get(a) || { iU: 0, iOrd: 0, iActive: 0 };
+        bU += b.iU; aU += f.iU; bOrd += b.iOrd; aOrd += f.iOrd; bAct += b.iActive; aAct += f.iActive;
       }
-      return { name: seg, beforeU: +bU.toFixed(4), afterU: +aU.toFixed(4), diffU: +(aU - bU).toFixed(4), beforeNode: bNode, afterNode: aNode, beforeRegs: bRegs, afterRegs: aRegs };
+      return { name: seg, beforeU: +bU.toFixed(4), afterU: +aU.toFixed(4), diffU: +(aU - bU).toFixed(4), beforeOrd: bOrd, afterOrd: aOrd, beforeActive: bAct, afterActive: aAct };
     });
 
-    // Changed spine rows
+    // Changed spine rows (finance only)
     const changedSpine = [];
     let indepChangedCount = 0;
     for (const [a, rr] of regByAddr.entries()) {
@@ -301,8 +353,8 @@
       const lineDiff = +(f.lineU - b.lineU).toFixed(4);
       const bigDiff = +(f.bigU - b.bigU).toFixed(4);
       const smallDiff = +(f.smallU - b.smallU).toFixed(4);
-      if (Math.abs(indepDiff) > 0.0001 || bi.iRegs !== fi.iRegs) indepChangedCount++;
-      if (Math.abs(lineDiff) > 0.0001 || Math.abs(bigDiff) > 0.0001 || Math.abs(smallDiff) > 0.0001 || Math.abs(indepDiff) > 0.0001 || b.teamCnt !== f.teamCnt) {
+      if (Math.abs(indepDiff) > 0.0001) indepChangedCount++;
+      if (Math.abs(lineDiff) > 0.0001 || Math.abs(bigDiff) > 0.0001 || Math.abs(smallDiff) > 0.0001 || Math.abs(indepDiff) > 0.0001) {
         changedSpine.push({
           id: Number(rr.id),
           addr: a,
@@ -321,8 +373,7 @@
     }
     changedSpine.sort((x, y) => Math.abs(y.smallDiff) - Math.abs(x.smallDiff) || Math.abs(y.lineDiff) - Math.abs(x.lineDiff) || x.id - y.id);
 
-    const rootBefore = before.memo.get(rootAddr) || { lineU: 0, teamCnt: 0 };
-    const rootAfter = after.memo.get(rootAddr) || { lineU: 0, teamCnt: 0 };
+    const rootAfter = after.memo.get(rootAddr) || { lineU: 0, lineOrd: 0 };
     return {
       ok: true,
       errors,
@@ -333,11 +384,10 @@
       chainCount: chain.length,
       spineTotal: spineSet.size + 1,
       runs,
-      totalPersonalBefore: before.totalPersonal,
-      totalPersonalAfter: after.totalPersonal,
-      totalPersonalDiff: +(after.totalPersonal - before.totalPersonal).toFixed(4),
-      rootTeamCountBefore: rootBefore.teamCnt,
-      rootTeamCountAfter: rootAfter.teamCnt,
+      totalFinance: finPers.totalPersonal,
+      totalFinanceOrders: finPers.totalOrders,
+      activeFinanceAddresses: finPers.activeAddresses,
+      rootFinanceAfter: rootAfter.lineU,
       indepChangedCount,
       segments,
       changedSpine,
@@ -375,12 +425,20 @@
     if (!host) return;
     const rows = g.DB && Array.isArray(g.DB.rows) ? g.DB.rows : null;
     const regions = g.DB && g.DB.regions ? g.DB.regions : null;
+    const presale = g.PRESALE && g.PRESALE.ok ? g.PRESALE : null;
     if (!rows || !regions) {
-      host.innerHTML = '<div class="box note">正在加载全量地址与主干数据，请稍候…</div>';
+      host.innerHTML = '<div class="box note">正在加载地址与主干数据，请稍候…</div>';
+      return;
+    }
+    if (!presale) {
+      host.innerHTML = `<div class="box note">
+        <b>尚未加载预售理财数据</b>（需先验证 6 位谷歌验证码登录会话，链上数据保持不变）。
+        <button class="btn" type="button" style="margin-left:8px" onclick="TreeMovePreview.loginAndLoad()">登录并加载理财数据</button>
+      </div>`;
       return;
     }
 
-    const sim = simulateTreeMoves({ rows, regions, moves });
+    const sim = simulateFinanceTreeMoves({ rows, regions, presale, moves });
     lastSim = sim;
 
     const movesRows = moves.map((m, i) => {
@@ -393,12 +451,12 @@
         <td class="mono mut">${op ? esc(sh(op)) + '<div>' + esc(tagOf(op, sim)) + '</div>' : '—'}</td>
         <td><button class="btn" type="button" onclick="TreeMovePreview.remove(${i})">删除</button></td>
       </tr>`;
-    }).join('') || '<tr><td colspan="6" class="mut">暂无调整规则（当前等同链上原状）</td></tr>';
+    }).join('') || '<tr><td colspan="6" class="mut">暂无调整规则（当前按原关系计算理财业绩）</td></tr>';
 
     if (!sim.ok) {
       host.innerHTML = `
         <section class="box">
-          <h2>调整规则（共 ${moves.length} 条）
+          <h2>理财移网体规则（共 ${moves.length} 条）
             <button class="btn" type="button" onclick="TreeMovePreview.resetDefaults()">恢复默认 6 条</button>
             <button class="btn" type="button" onclick="TreeMovePreview.clearAll()">清空</button>
           </h2>
@@ -414,9 +472,9 @@
     }).join('<span class="mut">→</span>');
 
     const segCards = sim.segments.map((s) => `<div class="card">
-      <div class="mut">${esc(s.name)}（按树切割）</div>
+      <div class="mut">${esc(s.name)} · 独立理财（按树切割）</div>
       <div class="v">${fmt(s.afterU)}</div>
-      <div class="s">前 ${fmt(s.beforeU)} · 差 ${signedFmt(s.diffU)} · 节点 ${s.afterNode} · 注册 ${s.afterRegs}</div>
+      <div class="s">前 ${fmt(s.beforeU)} · 差 ${signedFmt(s.diffU)} · ${s.afterActive} 人 / ${s.afterOrd} 单</div>
     </div>`).join('');
 
     const q = LC(searchAddr);
@@ -429,15 +487,16 @@
       } else {
         const op = sim.oldRef.get(q), np = sim.newRef.get(q);
         cmpHtml = `<div class="tw" style="margin-top:8px"><table>
-          <thead><tr><th>指标</th><th>调整前（链上）</th><th>调整后（模拟）</th><th>变化</th></tr></thead>
+          <thead><tr><th>理财指标（链上不变）</th><th>原网体</th><th>新网体（模拟）</th><th>变化</th></tr></thead>
           <tbody>
-            <tr><td>上级</td><td class="mono">${op ? esc(sh(op)) + ' · ' + esc(tagOf(op, sim)) : 'ROOT'}</td><td class="mono">${np ? esc(sh(np)) + ' · ' + esc(tagOf(np, sim)) : 'ROOT'}</td><td>${op === np ? '不变' : '<b>已变更</b>'}</td></tr>
-            <tr><td>整线业绩 (U)</td><td>${fmt(b.lineU)}</td><td><b>${fmt(f.lineU)}</b></td><td>${signedFmt(f.lineU - b.lineU)}</td></tr>
-            <tr><td>伞下业绩 (U)</td><td>${fmt(b.tU)}</td><td><b>${fmt(f.tU)}</b></td><td>${signedFmt(f.tU - b.tU)}</td></tr>
-            <tr><td>大区业绩 (U)</td><td>${fmt(b.bigU)}</td><td><b>${fmt(f.bigU)}</b></td><td>${signedFmt(f.bigU - b.bigU)}</td></tr>
-            <tr><td>小区业绩 (U)</td><td>${fmt(b.smallU)}</td><td><b>${fmt(f.smallU)}</b></td><td><b>${signedFmt(f.smallU - b.smallU)}</b></td></tr>
-            <tr><td>独立业绩 (U · 仅主干)</td><td>${sim.regByAddr.has(q) ? fmt(bi.iU) : '—'}</td><td>${sim.regByAddr.has(q) ? fmt(fi.iU) : '—'}</td><td>${sim.regByAddr.has(q) ? signedFmt(fi.iU - bi.iU) : '—'}</td></tr>
-            <tr><td>伞下人数</td><td>${fmt(b.teamCnt, 0)}</td><td><b>${fmt(f.teamCnt, 0)}</b></td><td>${signedFmt(f.teamCnt - b.teamCnt)}</td></tr>
+            <tr><td>上级关系</td><td class="mono">${op ? esc(sh(op)) + ' · ' + esc(tagOf(op, sim)) : 'ROOT'}</td><td class="mono">${np ? esc(sh(np)) + ' · ' + esc(tagOf(np, sim)) : 'ROOT'}</td><td>${op === np ? '不变' : '<b>已变更</b>'}</td></tr>
+            <tr><td>个人理财入金 (U)</td><td>${fmt(b.pU)}</td><td>${fmt(f.pU)}</td><td>0</td></tr>
+            <tr><td>整线理财业绩 (U)</td><td>${fmt(b.lineU)}</td><td><b>${fmt(f.lineU)}</b></td><td>${signedFmt(f.lineU - b.lineU)}</td></tr>
+            <tr><td>伞下理财业绩 (U)</td><td>${fmt(b.tU)}</td><td><b>${fmt(f.tU)}</b></td><td>${signedFmt(f.tU - b.tU)}</td></tr>
+            <tr><td>理财大区业绩 (U)</td><td>${fmt(b.bigU)}</td><td><b>${fmt(f.bigU)}</b></td><td>${signedFmt(f.bigU - b.bigU)}</td></tr>
+            <tr><td>理财小区业绩 (U)</td><td>${fmt(b.smallU)}</td><td><b>${fmt(f.smallU)}</b></td><td><b>${signedFmt(f.smallU - b.smallU)}</b></td></tr>
+            <tr><td>独立理财业绩 (U · 仅主干)</td><td>${sim.regByAddr.has(q) ? fmt(bi.iU) : '—'}</td><td>${sim.regByAddr.has(q) ? fmt(fi.iU) : '—'}</td><td>${sim.regByAddr.has(q) ? signedFmt(fi.iU - bi.iU) : '—'}</td></tr>
+            <tr><td>整线有效理财人数</td><td>${fmt(b.lineActive, 0)}</td><td><b>${fmt(f.lineActive, 0)}</b></td><td>${signedFmt(f.lineActive - b.lineActive)}</td></tr>
           </tbody>
         </table></div>`;
       }
@@ -457,8 +516,7 @@
       <td>${fmt(r.before.bigU)} → <b>${fmt(r.after.bigU)}</b><div class="mut">${signedFmt(r.bigDiff)}</div></td>
       <td>${fmt(r.before.smallU)} → <b>${fmt(r.after.smallU)}</b><div class="mut" style="${Math.abs(r.smallDiff) > 0.0001 ? 'color:#10b981;font-weight:600' : ''}">${signedFmt(r.smallDiff)}</div></td>
       <td>${fmt(r.before.iU)} → ${fmt(r.after.iU)}<div class="mut">${signedFmt(r.indepDiff)}</div></td>
-      <td>${fmt(r.before.teamCnt, 0)} → ${fmt(r.after.teamCnt, 0)}</td>
-    </tr>`).join('') || '<tr><td colspan="8" class="mut">当前筛选下没有变化</td></tr>';
+    </tr>`).join('') || '<tr><td colspan="7" class="mut">当前筛选下没有理财业绩变化</td></tr>';
 
     const quickChips = KEY_FOCUS_ADDRS.map((a) => {
       const rr = sim.regByAddr.get(a);
@@ -470,17 +528,16 @@
       ${sim.errors.length ? `<div class="box note" style="color:#f59e0b;margin-bottom:10px">⚠ ${sim.errors.map(esc).join('<br>')}</div>` : ''}
       <div class="cards">
         <div class="card"><div class="mut">环路 / 分叉校验</div><div class="v">${sim.cycles.length} 环 · ${sim.branches} 分叉</div><div class="s">新主干 ${sim.chainCount} / ${sim.spineTotal}</div></div>
-        <div class="card"><div class="mut">全站总个人业绩</div><div class="v">${fmt(sim.totalPersonalAfter)}</div><div class="s">调整前 ${fmt(sim.totalPersonalBefore)} · 差 ${signedFmt(sim.totalPersonalDiff)}</div></div>
-        <div class="card"><div class="mut">根地址总人数</div><div class="v">${fmt(sim.rootTeamCountAfter, 0)}</div><div class="s">调整前 ${fmt(sim.rootTeamCountBefore, 0)}</div></div>
-        <div class="card"><div class="mut">221 独立业绩变化数</div><div class="v">${sim.indepChangedCount}</div><div class="s">整线/大区/小区变化 ${sim.changedSpine.length} 个</div></div>
+        <div class="card"><div class="mut">全站预售理财总额</div><div class="v">${fmt(sim.totalFinance)}</div><div class="s">${sim.totalFinanceOrders} 笔 · ${sim.activeFinanceAddresses} 人（链上数据保持不变）</div></div>
+        <div class="card"><div class="mut">221 独立理财变化数</div><div class="v">${sim.indepChangedCount}</div><div class="s">理财整线/大区/小区变化 ${sim.changedSpine.length} 个</div></div>
         ${segCards}
       </div>
       <section class="box" style="margin-top:12px">
-        <h2>新网体主干顺序（按连续区间压缩）</h2>
+        <h2>新理财网体主干顺序（按连续区间压缩）</h2>
         <div style="line-height:2;flex-wrap:wrap">${runsHtml}</div>
       </section>
       <section class="box" style="margin-top:12px">
-        <h2>调整规则（${sim.appliedMoves.length} / ${moves.length} 条启用 · 仅保存在当前浏览器）
+        <h2>理财移网体规则（${sim.appliedMoves.length} / ${moves.length} 条启用 · 仅保存在当前浏览器）
           <button class="btn" type="button" onclick="TreeMovePreview.resetDefaults()">恢复默认 6 条</button>
           <button class="btn" type="button" onclick="TreeMovePreview.clearAll()">清空</button>
         </h2>
@@ -492,22 +549,28 @@
         <div class="tw"><table><thead><tr><th>启用</th><th>新上级（推）</th><th></th><th>被移动账号</th><th>原上级</th><th></th></tr></thead><tbody>${movesRows}</tbody></table></div>
       </section>
       <section class="box" style="margin-top:12px">
-        <h2>任意地址「调整前 vs 调整后」对比
+        <h2>任意地址「原网体 vs 新理财网体」对比
           <input id="tmSearch" value="${esc(searchAddr)}" placeholder="输入 0x 地址对比" size="42" onkeydown="if(event.key==='Enter')TreeMovePreview.inspect(this.value)">
           <button class="btn" type="button" onclick="TreeMovePreview.inspect(document.getElementById('tmSearch').value)">对比</button>
         </h2>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px">${quickChips}</div>
-        ${cmpHtml || '<div class="mut">点上方节点按钮或输入任意 0x 地址查看调整前后详细对比。</div>'}
+        ${cmpHtml || '<div class="mut">点上方节点按钮或输入任意 0x 地址查看该地址在新理财网体下的前后对比。</div>'}
       </section>
       <section class="box" style="margin-top:12px">
-        <h2>主干变化明细（共 ${filtered.length} 个）
+        <h2>主干理财业绩变化明细（共 ${filtered.length} 个）
           <button class="btn${filterMode === 'all' ? ' active' : ''}" type="button" onclick="TreeMovePreview.setFilter('all')">全部变化 (${sim.changedSpine.length})</button>
           <button class="btn${filterMode === 'small' ? ' active' : ''}" type="button" onclick="TreeMovePreview.setFilter('small')">只看小区变化</button>
           <button class="btn${filterMode === 'indep' ? ' active' : ''}" type="button" onclick="TreeMovePreview.setFilter('indep')">只看独立变化</button>
           <button class="btn" type="button" onclick="TreeMovePreview.exportCsv()">导出 CSV</button>
         </h2>
-        <div class="tw"><table><thead><tr><th>#ID</th><th>团队</th><th>地址</th><th>整线 (前→后)</th><th>大区 (前→后)</th><th>小区 (前→后)</th><th>独立 (前→后)</th><th>伞下人数</th></tr></thead><tbody>${diffRows}</tbody></table></div>
+        <div class="tw"><table><thead><tr><th>#ID</th><th>团队</th><th>地址</th><th>理财整线 (前→后)</th><th>理财大区 (前→后)</th><th>理财小区 (前→后)</th><th>独立理财 (前→后)</th></tr></thead><tbody>${diffRows}</tbody></table></div>
       </section>`;
+  }
+
+  async function loginAndLoad() {
+    if (typeof g.ensureSession === 'function') await g.ensureSession(true);
+    if (typeof g.loadPresale === 'function') await g.loadPresale(true);
+    renderHtml();
   }
 
   async function show() {
@@ -516,8 +579,9 @@
     const tasks = [];
     if (!(g.DB && Array.isArray(g.DB.rows)) && typeof g.loadRows === 'function') tasks.push(g.loadRows());
     if (!(g.DB && g.DB.regions) && typeof g.loadRegions === 'function') tasks.push(g.loadRegions());
+    if (!(g.PRESALE && g.PRESALE.ok) && typeof g.loadPresale === 'function') tasks.push(g.loadPresale(false));
     if (tasks.length) {
-      host.innerHTML = '<div class="box note">正在加载全量地址与主干数据…</div>';
+      host.innerHTML = '<div class="box note">正在加载地址、主干与预售理财数据…</div>';
       await Promise.all(tasks);
     }
     renderHtml();
@@ -529,25 +593,26 @@
       const s = String(v == null ? '' : v);
       return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
     };
-    const header = ['ID', '团队', '地址', '备注', '调整前整线', '调整后整线', '整线变化', '调整前大区', '调整后大区', '大区变化', '调整前小区', '调整后小区', '小区变化', '调整前独立', '调整后独立', '独立变化', '调整前伞下人数', '调整后伞下人数'];
+    const header = ['ID', '团队', '地址', '备注', '原理财整线', '新理财整线', '整线变化', '原理财大区', '新理财大区', '大区变化', '原理财小区', '新理财小区', '小区变化', '原独立理财', '新独立理财', '独立变化'];
     const lines = [header, ...lastSim.changedSpine.map((r) => [
       r.id, r.seg, r.addr, noteOfAddr(r.addr) || r.label || '',
       r.before.lineU, r.after.lineU, r.lineDiff,
       r.before.bigU, r.after.bigU, r.bigDiff,
       r.before.smallU, r.after.smallU, r.smallDiff,
       r.before.iU, r.after.iU, r.indepDiff,
-      r.before.teamCnt, r.after.teamCnt,
     ])];
     const blob = new Blob(['\uFEFF' + lines.map((r) => r.map(escCsv).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8;' });
     const u = URL.createObjectURL(blob), a = document.createElement('a');
-    a.href = u; a.download = 'tree_move_preview.csv'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    a.href = u; a.download = 'finance_tree_move_preview.csv'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(u), 1000);
   }
 
   g.TreeMovePreview = {
     DEFAULT_MOVES,
-    simulateTreeMoves,
+    buildFinancePersonalMap,
+    simulateFinanceTreeMoves,
     show,
+    loginAndLoad,
     render: renderHtml,
     toggle(i, on) { if (moves[i]) { moves[i].enabled = !!on; saveMoves(moves); renderHtml(); } },
     remove(i) { moves.splice(i, 1); saveMoves(moves); renderHtml(); },
