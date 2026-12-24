@@ -1,6 +1,6 @@
 // 每日截图：北京 00:00 定格后，把看板「每日结算」（前一天）和「空投发放」（当天快照）截成几张图，私聊发给主人。
 // 用无头浏览器打开正式站。2026-12-18 起面板要谷歌验证器验证码：仓库密钥 RPC_PIPELINE_TOKEN（刷新任务本来就有）放进 X-Pipeline-Token 换 1 小时会话 cookie；换不到就直接发提醒，不傻等；日志只打印日期、张数、尺寸，不打印名字和金额。
-// 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、
+// 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、NOTES_READ_TOKEN（可选，只读；不配则用面板会话 cookie 读预售理财）、
 //   ONLY（settle / airdrop / moore：只做其中一项，moore = 只重发 Moore 展开图）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
 import {chromium} from 'playwright';
 import fs from 'node:fs';
@@ -8,6 +8,7 @@ import path from 'node:path';
 import {shotDates, settleClips, airdropClip, waitSentMarks, waitAirdropConfirm} from '../lib/daily-shots.mjs';
 import {createHash} from 'node:crypto';
 import {loginPanel} from '../lib/daily-shots-login.mjs';
+import {summarizePresale} from '../lib/presale-summary.mjs';
 
 const BASE = (process.env.BASE_URL || 'https://tp-dashboard-aeg.pages.dev').replace(/\/$/, '');
 const OUT = process.env.OUT_DIR || 'shots-out';
@@ -21,6 +22,7 @@ const AIRDROP_DATE = process.env.AIRDROP_DATE || dates.airdrop;
 const WAIT_SETTLE = Number(process.env.WAIT_SETTLE_MIN || 45) * 60e3;
 const WAIT_AIRDROP = Number(process.env.WAIT_AIRDROP_MIN || 100) * 60e3;
 const PIPE_TOKEN = process.env.RPC_PIPELINE_TOKEN || '';
+const NOTES_KEY = process.env.NOTES_READ_TOKEN || '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, {recursive: true});
 
@@ -77,6 +79,68 @@ async function openUntil(page, url, cond, arg, deadline, label) {
       await sleep(60e3);
     }
   }
+}
+
+
+const fmtU = (v) => Number(v || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+/**
+ * 预售理财独立附页（主人 2026-12-24 要求：结算截图也要带理财，独立不混结算金额）。
+ * 数据：/api/presale —— 配了 NOTES_READ_TOKEN 就带只读头直读；没配就用已登录面板的会话 cookie 同源读。
+ * 归属/大区/体系拆分与资金图共用 lib/presale-summary.mjs；为 0 明说 0；对不上账抛错，调用方报警但不挡结算图。
+ */
+async function shootPresaleAppendix(ctx, page) {
+  let presale;
+  if (NOTES_KEY) {
+    const r = await fetch(`${BASE}/api/presale`, {headers: {'X-Notes-Key': NOTES_KEY}});
+    presale = await r.json().catch(() => ({}));
+    if (!r.ok || !presale.ok) throw new Error(`预售理财读取失败 ${r.status}`);
+  } else {
+    presale = await page.evaluate(async () => {
+      const r = await fetch('/api/presale');
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(`预售理财读取失败 ${r.status}`);
+      return j;
+    });
+  }
+  const [reg, allRows] = await Promise.all([
+    fetch(`${BASE}/all/regions.json`).then((r) => r.json()),
+    fetch(`${BASE}/all/rows.json`).then((r) => r.json()),
+  ]);
+  const pre = summarizePresale({presale, regionRows: reg.rows, allRows, day: SETTLE_DATE});
+  const row = (name, v, cls = '') =>
+    `<tr class="${cls}"><td>${name}</td><td>${fmtU(v.amt)}</td><td>${v.n}</td><td>${fmtU(v.dayAmt)}</td><td>${v.dayN}</td></tr>`;
+  const html = `<!doctype html><meta charset="utf-8"><style>
+    body{margin:0;background:#042024;color:#e8f4f2;font-family:"Noto Sans CJK SC","PingFang SC",sans-serif}
+    .wrap{padding:32px 36px;width:828px;box-sizing:border-box}
+    h1{color:#2de6c8;font-size:36px;margin:0 0 8px}
+    .sub{color:#9fc6c1;font-size:21px;line-height:1.5;margin-bottom:16px}
+    .bar{background:#0a4a52;color:#2de6c8;font-weight:700;font-size:23px;padding:10px 14px;border-radius:10px;margin:16px 0 6px}
+    table{width:100%;border-collapse:collapse;font-size:23px}
+    td{padding:7px 8px;text-align:right;white-space:nowrap;border-bottom:1px solid #0d3d44}
+    td:first-child{text-align:left}
+    .colhead td{color:#9fc6c1;border-bottom:1px solid #145a60}
+    tr.subtotal td{color:#2de6c8;font-weight:700}
+  </style><div class="wrap"><h1>预售理财（独立统计）</h1>
+  <div class="sub">${SETTLE_DATE} 每日结算附页 · 单位 U<br>不计入每日结算金额与业绩总额；累计为截至截图时，结算日按订单日期 ${SETTLE_DATE} 计算</div>
+  <div class="bar">累计 ${fmtU(pre.total)}（${pre.validOrders} 笔） | 结算日 ${fmtU(pre.dayTotal)}（${pre.dayOrders} 笔）</div>
+  <table><tr class="colhead"><td>大区 / 体系</td><td>累计入金</td><td>笔数</td><td>结算日入金</td><td>笔数</td></tr>
+  ${row('TP团队合计', pre.teams.tp, 'subtotal')}
+  ${pre.teams.tp.systems.map((x) => row(`　${x.name}`, x)).join('')}
+  ${row('Moore团队合计', pre.teams.moore, 'subtotal')}
+  ${pre.teams.moore.systems.map((x) => row(`　${x.name}`, x)).join('')}
+  ${row('公司账号', pre.company)}
+  ${row('未归属（名单外）', pre.unassigned)}
+  </table></div>`;
+  const p2 = await ctx.newPage();
+  try {
+    await p2.setViewportSize({width: 900, height: 1000});
+    await p2.setContent(html, {waitUntil: 'load'});
+    const file = path.join(OUT, `settle-${SETTLE_DATE}-presale.png`);
+    await p2.screenshot({path: file, fullPage: true});
+    console.log(`预售理财附页：累计 ${fmtU(pre.total)}（TP ${fmtU(pre.teams.tp.amt)} / Moore ${fmtU(pre.teams.moore.amt)}），结算日 ${fmtU(pre.dayTotal)}`);
+    return file;
+  } finally { await p2.close(); }
 }
 
 async function shootSettle(browser) {
@@ -144,8 +208,14 @@ async function shootSettle(browser) {
       console.log(`Moore 全部展开图：${Math.round(clip.width)}×${Math.round(clip.height)}`);
     } else console.log('没找到 Moore 团队分组，跳过展开图');
   } catch (e) { console.log('展开图失败：' + e.message); }
+  // 预售理财独立附页：跟在结算图最后一张（ONLY=moore 单独重发时不带）；失败只报警，不挡结算图发送。
+  let presaleFile = null, presaleError = '';
+  if (ONLY !== 'moore') {
+    try { presaleFile = await shootPresaleAppendix(ctx, page); }
+    catch (e) { presaleError = e.message; console.log('预售理财附页失败：' + e.message); }
+  }
   await ctx.close();
-  return {ok: true, files, moore};
+  return {ok: true, files, moore, presaleFile, presaleError};
 }
 
 async function shootAirdrop(browser) {
@@ -226,8 +296,13 @@ try {
       const r = await fn(browser);
       if (!r.ok) { problems.push(`${name}：${r.why}`); continue; }
       if (r.skipped) continue;
+      if (name === '结算' && r.presaleError) problems.push(`预售理财附页没有生成：${r.presaleError}（结算图照常发送）`);
       if (name === '结算' && ONLY !== 'moore') await waitReportSettleSent();
-      if (ONLY !== 'moore') { await sendPhotos(r.files, cap); console.log(`${name}：已发送 ${r.files.length} 张`); }
+      if (ONLY !== 'moore') {
+        const files = r.presaleFile ? [...r.files, r.presaleFile] : r.files;
+        const caption = r.presaleFile ? `${cap} · 最后一张为预售理财独立附页（不计入结算）` : cap;
+        await sendPhotos(files, caption); console.log(`${name}：已发送 ${files.length} 张`);
+      }
       // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
       if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }
       else if (name === '结算' && ONLY === 'moore') problems.push('Moore 展开图没有生成');
