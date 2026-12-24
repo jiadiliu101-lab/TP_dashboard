@@ -190,13 +190,31 @@ async function main() {
   console.log(`已生成 ${file} 整体入金 ${fmt(oi)} 开销 ${fmt(oe)} 提现 ${fmt(ow, 2)} 沉淀 ${fmt(sink(oi, oe, ow), 2)} 预售理财累计 ${fmt(pre.total, 2)}（TP ${fmt(pre.teams.tp.amt, 2)} / Moore ${fmt(pre.teams.moore.amt, 2)}）`);
   if (DRY) { console.log('DRY：不发送'); return; }
   if (!TOKEN) throw new Error('没有配置 Telegram 机器人密钥');
-  const f = new FormData();
-  f.append('chat_id', CHAT);
-  f.append('caption', `TP 体系资金汇总 ${date}（北京时间）\n整体入金 ${fmt(oi)} · 开销 ${fmt(oe)} · 提现 ${fmt(ow, 2)} · 沉淀 ${fmt(sink(oi, oe, ow), 2)} U\n预售理财（独立，不计入沉淀）累计 ${fmt(pre.total, 2)} · TP团队 ${fmt(pre.teams.tp.amt, 2)} · Moore团队 ${fmt(pre.teams.moore.amt, 2)} U`);
-  f.append('photo', new Blob([fs.readFileSync(file)], {type: 'image/png'}), path.basename(file));
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/sendPhoto`, {method: 'POST', body: f});
-  const j = await r.json().catch(() => ({}));
-  if (!j.ok) throw new Error(`Telegram sendPhoto 失败：${j.error_code || r.status} ${j.description || ''}`);
+  const caption = `TP 体系资金汇总 ${date}（北京时间）\n整体入金 ${fmt(oi)} · 开销 ${fmt(oe)} · 提现 ${fmt(ow, 2)} · 沉淀 ${fmt(sink(oi, oe, ow), 2)} U\n预售理财（独立，不计入沉淀）累计 ${fmt(pre.total, 2)} · TP团队 ${fmt(pre.teams.tp.amt, 2)} · Moore团队 ${fmt(pre.teams.moore.amt, 2)} U`;
+  const buf = fs.readFileSync(file);
+  // Telegram sendPhoto 限制：宽+高 ≤ 10000、长宽比 ≤ 20，超限报 PHOTO_INVALID_DIMENSIONS。
+  // 加预售理财表后图变高可能超限；超限改 sendDocument 发原图（不缩放、清晰度不降），
+  // sendPhoto 被拒 PHOTO_INVALID_DIMENSIONS 时也自动改 document 重发一次。
+  const w = buf.length > 24 ? buf.readUInt32BE(16) : 0;
+  const h = buf.length > 24 ? buf.readUInt32BE(20) : 0;
+  console.log(`图片尺寸 ${w}x${h}`);
+  const send = async (method) => {
+    const f = new FormData();
+    f.append('chat_id', CHAT);
+    f.append('caption', caption);
+    f.append(method === 'sendPhoto' ? 'photo' : 'document',
+      new Blob([buf], {type: 'image/png'}), path.basename(file));
+    const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {method: 'POST', body: f});
+    const j = await r.json().catch(() => ({}));
+    return {r, j};
+  };
+  const photoOk = w > 0 && h > 0 && w + h <= 10000 && Math.max(w, h) / Math.min(w, h) <= 20;
+  let {r, j} = await send(photoOk ? 'sendPhoto' : 'sendDocument');
+  if (!j.ok && photoOk && String(j.description || '').includes('PHOTO_INVALID_DIMENSIONS')) {
+    console.log('sendPhoto 尺寸被拒，改 sendDocument 重发');
+    ({r, j} = await send('sendDocument'));
+  }
+  if (!j.ok) throw new Error(`Telegram 发送失败：${j.error_code || r.status} ${j.description || ''}`);
   console.log('已发送到主人私聊');
 }
 main().catch((e) => { console.error(e.message); process.exit(1); });
