@@ -109,14 +109,22 @@ async function main() {
     ['商学院', 0, exp('商学院'), 0],
     ['海外系统（Moore运营）', 0, exp('海外系统'), 0],
   ];
-  // 新出现的一级体系（indepUsdt>0 且不在已知名单）单独列出，不漏
-  const known = new Set([2, 3, 4, 5, 6, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, ...mooreIds]);
-  const fresh = reg.rows.filter((r) => r.indepUsdt > 0 && !known.has(r.id) && r.segmentId !== 'company');
-  for (const r of fresh) (r.segmentId === 'tp' ? tp : moore).push([`新体系 id${r.id}（待确认）`, r.indepUsdt, null, r.indepWithdraw]);
-
-  // 预售理财合并进各体系入金列（主人 2026-12-25 确认）：按上级链归一级体系后直接加到
-  // 该体系入金，沉淀随之计算；不加独立板块/长表，保持原图版式。拆分对不上抛错不发送。
+  // 预售理财合并进各体系入金列（主人 2026-12-25 确认）：按理财网体面板口径算
+  // 各一级地址独立业绩后直接加到该体系入金，沉淀随之计算；不加独立板块/长表，
+  // 保持原图版式。拆分对不上抛错不发送。理财网体已重新排列，不能按链上上级链归。
   const pre = summarizePresale({presale, regionRows: reg.rows, allRows});
+  // 新出现的一级体系单独列出，不漏：链上独立入金>0，或理财独立业绩>0（链上为 0 也要列，
+  // 否则大区理财合计与体系行之和对不上）。
+  const known = new Set([2, 3, 4, 5, 6, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120, 121, 122, 123, ...mooreIds]);
+  const preById = new Map();
+  for (const segName of ['tp', 'moore']) {
+    for (const sys of pre.teams[segName].systems) {
+      for (const id of sys.ids || []) preById.set(id, (preById.get(id) || 0) + sys.amt);
+    }
+  }
+  const fresh = reg.rows.filter((r) => !known.has(r.id) && r.segmentId !== 'company'
+    && (r.indepUsdt > 0 || (preById.get(r.id) || 0) > 0));
+  for (const r of fresh) (r.segmentId === 'tp' ? tp : moore).push([`新体系 id${r.id}（待确认）`, r.indepUsdt, null, r.indepWithdraw]);
   const mergePre = (ls, systems) => ls.forEach((x) => {
     const sys = systems.find((y) => y.name === x[0]);
     x[4] = sys ? sys.amt : 0; // 预售理财单列明示
@@ -170,7 +178,7 @@ async function main() {
   ${bar('整体账目')}${overallRows}
   ${teamBar('TP团队', tpT, pre.teams.tp.amt)}<table>${colHead}${tp.map(tr).join('')}</table>
   ${teamBar('Moore团队', moT, pre.teams.moore.amt)}<table>${colHead}${moore.map(tr).join('')}</table>
-  <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
+  <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt)}=${fmt(seg.company.indepUsdt + reg.outsideSum.usdt)}+${fmt(pre.company.amt + pre.unassigned.amt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
   ${bar(`共同开支　合计 ${fmt(common + otherExp.reduce((s, x) => s + x[2], 0))}`)}
   <div class="common"><span>项目总运营</span><span>${fmt(common)}</span></div>
   ${otherExp.map(([n, , e]) => `<div class="common"><span>${n}</span><span>${fmt(e)}</span></div>`).join('')}
@@ -182,10 +190,10 @@ async function main() {
   await page.setContent(html, {waitUntil: 'load'});
   await page.screenshot({path: file, fullPage: true});
   await browser.close();
-  console.log(`已生成 ${file} 整体入金 ${fmt(oi)} 开销 ${fmt(oe)} 提现 ${fmt(ow, 2)} 沉淀 ${fmt(sink(oi, oe, ow), 2)} 预售理财累计 ${fmt(pre.total, 2)}（TP ${fmt(pre.teams.tp.amt, 2)} / Moore ${fmt(pre.teams.moore.amt, 2)}）`);
+  console.log(`已生成 ${file} 整体入金 ${fmt(oi)} 开销 ${fmt(oe)} 提现 ${fmt(ow, 2)} 沉淀 ${fmt(sink(oi, oe, ow), 2)} 预售理财累计 ${fmt(pre.total, 2)}（TP ${fmt(pre.teams.tp.amt, 2)} / Moore ${fmt(pre.teams.moore.amt, 2)} / 公司 ${fmt(pre.company.amt, 2)} / 未归属 ${fmt(pre.unassigned.amt, 2)}）`);
   if (DRY) { console.log('DRY：不发送'); return; }
   if (!TOKEN) throw new Error('没有配置 Telegram 机器人密钥');
-  const caption = `TP 体系资金汇总 ${date}（北京时间）\n整体入金 ${fmt(oi)} · 开销 ${fmt(oe)} · 提现 ${fmt(ow, 2)} · 沉淀 ${fmt(sink(oi, oe, ow), 2)} U\n入金含预售理财累计 ${fmt(pre.total, 2)} · TP团队 ${fmt(pre.teams.tp.amt, 2)} · Moore团队 ${fmt(pre.teams.moore.amt, 2)} U`;
+  const caption = `TP 体系资金汇总 ${date}（北京时间）\n整体入金 ${fmt(oi)} · 开销 ${fmt(oe)} · 提现 ${fmt(ow, 2)} · 沉淀 ${fmt(sink(oi, oe, ow), 2)} U\n入金含预售理财累计 ${fmt(pre.total, 2)} · TP团队 ${fmt(pre.teams.tp.amt, 2)} · Moore团队 ${fmt(pre.teams.moore.amt, 2)} · 公司/未归属 ${fmt(pre.company.amt + pre.unassigned.amt, 2)} U`;
   const buf = fs.readFileSync(file);
   // Telegram sendPhoto 限制：宽+高 ≤ 10000、长宽比 ≤ 20，超限报 PHOTO_INVALID_DIMENSIONS。
   // 加预售理财表后图变高可能超限；超限改 sendDocument 发原图（不缩放、清晰度不降），

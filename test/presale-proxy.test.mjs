@@ -94,3 +94,83 @@ test('presale proxy sanitizes upstream errors without leaking upstream details',
     globalThis.fetch = origFetch;
   }
 });
+
+test('presale proxy paginates member-areas so byAddress is complete', async () => {
+  const origFetch = globalThis.fetch;
+  const secretUrl = 'https://private-upstream.invalid';
+  const addr = (n) => '0x' + n.toString(16).padStart(40, '0');
+  const seen = [];
+  try {
+    globalThis.fetch = async (url) => {
+      seen.push(url);
+      if (url === `${secretUrl}/api/deposits?all=1`) {
+        return new Response(JSON.stringify({
+          ok: true, summary: {validOrders: 1, totalAmountUsd: '16500', uniqueAddresses: 1, todayOrders: 0, todayAmountUsd: '0'},
+          items: [],
+        }), {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      if (url.includes('/api/member-areas?page=1&')) {
+        const items = Array.from({length: 500}, (_, i) => ({
+          address: addr(i + 1), personal_invest_usd: '0', team_perf_usd: '0', line_perf_usd: '1',
+          big_area_perf_usd: '0', small_area_perf_usd: '0',
+        }));
+        return new Response(JSON.stringify({ok: true, items, total: 501}),
+          {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      if (url.includes('/api/member-areas?page=2&')) {
+        return new Response(JSON.stringify({
+          ok: true, total: 501,
+          items: [{address: addr(501), personal_invest_usd: '0', team_perf_usd: '0', line_perf_usd: '7200',
+            big_area_perf_usd: '0', small_area_perf_usd: '0'}],
+        }), {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      throw new Error('unexpected url');
+    };
+    const resp = await onRequestGet({
+      request: new Request('https://dash.invalid/api/presale', {headers: {'X-Notes-Key': READ_KEY}}),
+      env: {NOTES_READ_TOKEN: READ_KEY, PRESALE_SOURCE_URL: secretUrl, PRESALE_SOURCE_TOKEN: 'tok'},
+    });
+    assert.equal(resp.status, 200);
+    const j = await resp.json();
+    assert.equal(Object.keys(j.byAddress).length, 501);
+    assert.equal(j.byAddress[addr(501)].lineUsd, 7200);
+    assert.ok(seen.some((u) => u.includes('page=2')));
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});
+
+test('presale proxy returns empty byAddress when a later member-areas page fails', async () => {
+  const origFetch = globalThis.fetch;
+  const secretUrl = 'https://private-upstream.invalid';
+  const addr = (n) => '0x' + n.toString(16).padStart(40, '0');
+  try {
+    globalThis.fetch = async (url) => {
+      if (url === `${secretUrl}/api/deposits?all=1`) {
+        return new Response(JSON.stringify({
+          ok: true, summary: {validOrders: 1, totalAmountUsd: '16500', uniqueAddresses: 1, todayOrders: 0, todayAmountUsd: '0'},
+          items: [],
+        }), {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      if (url.includes('/api/member-areas?page=1&')) {
+        const items = Array.from({length: 500}, (_, i) => ({
+          address: addr(i + 1), personal_invest_usd: '0', team_perf_usd: '0', line_perf_usd: '1',
+          big_area_perf_usd: '0', small_area_perf_usd: '0',
+        }));
+        return new Response(JSON.stringify({ok: true, items, total: 501}),
+          {status: 200, headers: {'content-type': 'application/json'}});
+      }
+      return new Response('boom', {status: 500});
+    };
+    const resp = await onRequestGet({
+      request: new Request('https://dash.invalid/api/presale', {headers: {'X-Notes-Key': READ_KEY}}),
+      env: {NOTES_READ_TOKEN: READ_KEY, PRESALE_SOURCE_URL: secretUrl, PRESALE_SOURCE_TOKEN: 'tok'},
+    });
+    assert.equal(resp.status, 200);
+    const j = await resp.json();
+    // 残缺 byAddress 会算错独立业绩：宁可为空，让资金图抛错不发送。
+    assert.deepEqual(j.byAddress, {});
+  } finally {
+    globalThis.fetch = origFetch;
+  }
+});

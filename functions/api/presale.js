@@ -39,17 +39,42 @@ export async function onRequestGet({request, env}) {
     return json({ok: false, need: 'config', error: '未配置预售理财数据源'}, 503);
   }
 
-  let depositsUrl, areasUrl;
+  let depositsUrl;
   try {
     depositsUrl = new URL('/api/deposits?all=1', baseUrl).toString();
-    areasUrl = new URL('/api/member-areas?page=1&size=500&only_with_perf=1&order_by=line_desc', baseUrl).toString();
+    // 校验 baseUrl 格式（member-areas 分页 URL 在 fetchMemberAreas 里拼）。
+    new URL('/api/member-areas', baseUrl);
   } catch {
     return json({ok: false, need: 'config', error: '数据源配置格式无效'}, 503);
   }
 
+  // member-areas 必须分页拉全：只拉第一页 500 条时，排在 500 名之后的一级地址
+  // line 缺失，理财网体独立业绩会算错（资金图归属靠 byAddress）。
+  // 任一页取不到就整边判失败（byAddress 为空，调用方抛错不发送），不给残缺数据。
+  const fetchMemberAreas = async () => {
+    const size = 500;
+    const items = [];
+    let first = null;
+    for (let page = 1; page <= 20; page++) {
+      const url = new URL(
+        `/api/member-areas?page=${page}&size=${size}&only_with_perf=1&order_by=line_desc`, baseUrl).toString();
+      const res = await fetchJson(url, token);
+      if (!res.ok || !res.data || !Array.isArray(res.data.items)) return {ok: false, data: null};
+      if (!first) first = res.data;
+      items.push(...res.data.items);
+      const total = Number(res.data.total ?? res.data.meta?.total ?? res.data.summary?.perf_members) || 0;
+      if (total > 0 && items.length >= total) break;
+      if (res.data.has_next === false || res.data.hasNext === false) break;
+      const pageSize = Number(res.data.size ?? res.data.meta?.size ?? res.data.per_page) || size;
+      if (res.data.items.length < pageSize && res.data.has_next !== true && res.data.hasNext !== true) break;
+      if (page === 20) return {ok: false, data: null}; // 超过 10000 条仍没拉完：不完整
+    }
+    return {ok: true, data: {...first, items}};
+  };
+
   const [depRes, areasRes] = await Promise.all([
     fetchJson(depositsUrl, token),
-    fetchJson(areasUrl, token),
+    fetchMemberAreas(),
   ]);
 
   if (!depRes.ok || !depRes.data) {
