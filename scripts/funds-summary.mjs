@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const TOKEN = process.env.TG_BOT_TOKEN || '';
+const NOTES_KEY = process.env.NOTES_READ_TOKEN || '';
 const CHAT = process.env.TG_CHAT_ID || '6911005579';
 const DRY = process.env.DRY === '1';
 const OUT = process.env.OUT_DIR || 'funds-out';
@@ -71,9 +72,17 @@ async function waitUntilBeijing22() {
 }
 async function main() {
   await waitUntilBeijing22();
-  const [reg, core, {segs, exp}] = await Promise.all([
+  const [reg, core, allRows, presale, {segs, exp}] = await Promise.all([
     fetch('https://tp-dashboard-aeg.pages.dev/all/regions.json').then((r) => r.json()),
     fetch('https://tp-dashboard-aeg.pages.dev/all/data-core.json').then((r) => r.json()),
+    fetch('https://tp-dashboard-aeg.pages.dev/all/rows.json').then((r) => r.json()),
+    (async () => {
+      if (!NOTES_KEY) throw new Error('未配置 NOTES_READ_TOKEN，预售理财无法汇总，不发送');
+      const r = await fetch('https://tp-dashboard-aeg.pages.dev/api/presale', {headers: {'X-Notes-Key': NOTES_KEY}});
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.ok) throw new Error(`预售理财读取失败 ${r.status}，不发送`);
+      return j;
+    })(),
     expenses(),
   ]);
   const rows = Object.fromEntries(reg.rows.map((r) => [r.id, r]));
@@ -104,6 +113,28 @@ async function main() {
   const fresh = reg.rows.filter((r) => r.indepUsdt > 0 && !known.has(r.id) && r.segmentId !== 'company');
   for (const r of fresh) (r.segmentId === 'tp' ? tp : moore).push([`新体系 id${r.id}（待确认）`, r.indepUsdt, null, r.indepWithdraw]);
 
+  // 预售理财独立板块：按地址上级链归到一级体系，不计入上面入金/沉淀
+  const rowByAddr = new Map((allRows.rows || allRows).map((r) => [String(r.address).toLowerCase(), r]));
+  const l1ByAddr = new Map(reg.rows.map((r) => [String(r.address).toLowerCase(), r.id]));
+  const nameById = new Map([...tp, ...moore].map((x) => [x[0], x[0]]));
+  const idName = {4:'天总',2:'杨总（含胡姐、冯姐、中国）',3:'亮总（阿亮）',5:'老孙',6:'胡维',115:'1949',113:'正心',114:'雄鹰',116:'蓝海（含少帅开销）',111:'山河股东号',112:'薛总股东号',117:'OWEN',122:'ted哥',123:'二小姐',118:'崔总',120:'金姐',119:'老许',121:'可可'};
+  const preBy = new Map(); let preUn = 0, preUnN = 0;
+  for (const it of presale.items || []) {
+    const amt = Number(it.amountUsd) || 0;
+    let a = String(it.address || '').toLowerCase(), id = null;
+    for (let i = 0; i < 50 && a; i++) {
+      if (l1ByAddr.has(a)) { id = l1ByAddr.get(a); break; }
+      const row = rowByAddr.get(a); a = row ? String(row.referrer || '').toLowerCase() : '';
+    }
+    if (id == null) { preUn += amt; preUnN++; continue; }
+    const cur = preBy.get(id) || {amt: 0, n: 0}; cur.amt += amt; cur.n++; preBy.set(id, cur);
+  }
+  const preTotal = Number(presale.summary?.totalAmountUsd) || 0;
+  const preSum = [...preBy.values()].reduce((s, x) => s + x.amt, 0) + preUn;
+  if (Math.abs(preSum - preTotal) > 0.01) throw new Error(`预售理财拆分 ${preSum} 与总额 ${preTotal} 对不上，不发送`);
+  const preRows = [...preBy.entries()].sort((a, b) => b[1].amt - a[1].amt)
+    .map(([id, v]) => [idName[id] || `体系 id${id}`, v.amt, v.n]);
+  if (preUn) preRows.push(['未归属（名单外）', preUn, preUnN]);
   const seg = Object.fromEntries(reg.segments.map((s) => [s.id, s.live]));
   const tot = (ls) => [ls.reduce((s, x) => s + x[1], 0), ls.reduce((s, x) => s + (x[2] || 0), 0), ls.reduce((s, x) => s + x[3], 0)];
   const tpT = tot(tp), moT = tot(moore);
@@ -148,6 +179,9 @@ async function main() {
   ${bar('整体账目')}${overallRows}
   ${teamBar('TP团队', tpT)}<table>${colHead}${tp.map(tr).join('')}</table>
   ${teamBar('Moore团队', moT)}<table>${colHead}${moore.map(tr).join('')}</table>
+  ${bar(`预售理财（独立统计，不计入沉淀）　累计 ${fmt(preTotal, 2)} | 今日 ${fmt(Number(presale.summary?.todayAmountUsd) || 0, 2)} | ${presale.summary?.validOrders || 0} 笔`)}
+  <table><tr class="colhead"><td>体系</td><td>预售理财入金</td><td>笔数</td></tr>
+  ${preRows.map(([n, a, c]) => `<tr><td>${n}</td><td>${fmt(a, 2)}</td><td>${c}</td></tr>`).join('')}</table>
   <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
   ${bar(`共同开支　合计 ${fmt(common + otherExp.reduce((s, x) => s + x[2], 0))}`)}
   <div class="common"><span>项目总运营</span><span>${fmt(common)}</span></div>
