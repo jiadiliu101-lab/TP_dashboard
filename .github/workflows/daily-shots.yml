@@ -52,5 +52,7 @@ jobs:
           AIRDROP_DATE: ${{ inputs.airdrop_date }}
           DRY: ${{ inputs.dry }}
           ONLY: ${{ inputs.only }}
+          
+          NOTES_READ_TOKEN: ${{ secrets.NOTES_READ_TOKEN }}
           OUT_DIR: ${{ github.workspace }}/shots-out
         run: node scripts/daily-shots.mjs
