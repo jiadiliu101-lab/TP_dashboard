@@ -373,7 +373,6 @@ header{background:rgba(234,250,246,.95)}
       <button class="btn" id="nav-regions" onclick="showView('regions')">大区</button>
       <button class="btn" id="nav-tracked" onclick="showView('tracked')">重点地址</button>
       <button class="btn" id="nav-tree" onclick="showView('tree')">网体图</button>
-      <button class="btn" id="nav-treemove" onclick="showView('treemove')">移网体预览</button>
       <button class="btn" id="nav-snap" onclick="showView('snap')">定格数据</button>
       <button class="btn" id="nav-settle" onclick="showView('settle')">结算</button>
       <button class="btn" id="nav-airdrop" onclick="showView('airdrop')">空投</button>
@@ -511,20 +510,11 @@ header{background:rgba(234,250,246,.95)}
   </section>
   <div id="treeBox" class="tree-box"></div>
 </div>
-
-<div id="view-treemove" class="view">
-  <section class="box">
-    <h2>🧪 理财移网体测试预览（链上不变）</h2>
-    <div class="note"><strong>链上数据（认购 + 1000U 股东）保持 100% 不变</strong>；本页仅按新网体（默认预置 6 处调整）重新计算并对比 <strong>预售理财业绩</strong>（整线 / 伞下 / 大区 / 小区 / 独立）。所有规则仅保存在当前浏览器，不影响现有大区、结算和机器人。</div>
-  </section>
-  <div id="treeMoveBody" style="margin-top:12px"></div>
-</div>
 </main>
 <div id="tpBar" role="status" aria-live="polite"></div>
 <script id="embed"></script>
 <script src="./note-level.js"></script>
 <script src="./network-tree.js"></script>
-<script src="./tree-move.js"></script>
 <script src="./l2-frozen.js"></script>
 <script>
 let DB,NOTES={},SNAPIDX=[],SNAP=null,view='home',REGION_SNAP=null,regionMode='live';
@@ -698,8 +688,6 @@ function applyTreeNav(){
     const cfgHidden=SITECFG&&SITECFG.nav&&(SITECFG.nav.hidden||[]).includes('tree');
     b.style.display=(DS==='all'&&!cfgHidden)?'':'none';
   }
-  const tm=document.getElementById('nav-treemove');
-  if(tm) tm.style.display=DS==='all'?'':'none';
 }
 const fn0=v=>v==null?'-':f(v,0);
 function dsBanner(s){
@@ -824,7 +812,6 @@ async function loadPresale(force){
   if(DB&&DB.summary) render();
   if(view==='home'&&Array.isArray(DB?.rows)) renderAddr();
   if(view==='regions'&&typeof renderRegions==='function') renderRegions();
-  if(view==='treemove'&&window.TreeMovePreview&&typeof TreeMovePreview.render==='function') TreeMovePreview.render();
   if(window.NetworkTree&&typeof NetworkTree.refreshMetrics==='function') NetworkTree.refreshMetrics();
   if(Array.isArray(DB?.rows)&&window.byA&&document.getElementById('qa')?.value.trim()&&document.getElementById('addrOut')?.querySelector('.grid2')) lookup();
 }
@@ -993,7 +980,7 @@ async function init(){
     await Promise.all([loadNotes(), loadSiteConfig().then(()=>applySiteConfig()), loadSnapIndex()]);
     const hash=location.hash.replace('#','');
     const dv=(SITECFG&&SITECFG.defaultView)||'home';
-    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':hash==='treemove'&&DS==='all'?'treemove':(hash==='settle'&&DS==='all')?'settle':(hash==='airdrop'&&DS==='all')?'airdrop':(hash==='finance'&&DS==='all')?'fin':dv;
+    const dest=hash==='snapshot'||hash==='snap'?'snap':hash==='regions'||hash==='daqu'?'regions':hash==='tracked'||hash==='notes'?'tracked':(hash==='tree'||hash==='wangti')&&DS==='all'?'tree':(hash==='settle'&&DS==='all')?'settle':(hash==='airdrop'&&DS==='all')?'airdrop':(hash==='finance'&&DS==='all')?'fin':dv;
     const wantTree=dest==='tree'&&DS==='all';
     const rowsReady=wantTree?null:loadRows();
     const txReady=wantTree?null:(dest==='home'
@@ -1020,7 +1007,6 @@ function showView(v){
   if(v==='settle'&&DS!=='all') v='home';
   if(v==='fin'&&DS!=='all') v='home';
   if(v==='tree'&&DS!=='all') v='home';
-  if(v==='treemove'&&DS!=='all') v='home';
   if(v==='airdrop'&&DS!=='all') v='home';
   view=v;
   document.getElementById('view-home').classList.toggle('on',v==='home');
@@ -1028,7 +1014,6 @@ function showView(v){
   document.getElementById('view-regions').classList.toggle('on',v==='regions');
   document.getElementById('view-tracked').classList.toggle('on',v==='tracked');
   document.getElementById('view-tree').classList.toggle('on',v==='tree');
-  document.getElementById('view-treemove').classList.toggle('on',v==='treemove');
   document.getElementById('view-settle').classList.toggle('on',v==='settle');
   document.getElementById('view-fin').classList.toggle('on',v==='fin');
   document.getElementById('view-airdrop').classList.toggle('on',v==='airdrop');
@@ -1040,7 +1025,6 @@ function showView(v){
   document.getElementById('nav-regions').classList.toggle('active',v==='regions');
   document.getElementById('nav-tracked').classList.toggle('active',v==='tracked');
   document.getElementById('nav-tree').classList.toggle('active',v==='tree');
-  document.getElementById('nav-treemove').classList.toggle('active',v==='treemove');
   if(v==='home') render();
   else if(v==='regions'){
     if(DB.regions) renderRegions();
@@ -1054,15 +1038,12 @@ function showView(v){
   else if(v==='tree'){
     if(window.NetworkTree) NetworkTree.show();
   }
-  else if(v==='treemove'){
-    if(window.TreeMovePreview) TreeMovePreview.show();
-  }
   else if(v==='settle'){ if(SETTLE) renderSettle(); loadSettle(); }
   else if(v==='fin'){ renderFinance(); }
   else if(v==='airdrop'){ const f=document.getElementById('airdropFrame'); if(f&&!f.getAttribute('src')) f.setAttribute('src','/airdrop.html'); }
   else { if(!SNAP && SNAPIDX.length) loadSnap(); else renderSnap(); }
   try{ const b=document.getElementById('nav-'+v), n=b.parentNode; if(n.scrollWidth>n.clientWidth) n.scrollTo({left:b.offsetLeft-(n.clientWidth-b.offsetWidth)/2,behavior:'smooth'}); }catch(e){}
-  history.replaceState(null,'', v==='fin'?'#finance':v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':v==='tree'?'#tree':v==='treemove'?'#treemove':v==='airdrop'?'#airdrop':'#');
+  history.replaceState(null,'', v==='fin'?'#finance':v==='settle'?'#settle':v==='snap'?'#snapshot':v==='regions'?'#regions':v==='tracked'?'#tracked':v==='tree'?'#tree':v==='airdrop'?'#airdrop':'#');
 }
 let searchTimer=null;
 function onGlobalSearch(){
