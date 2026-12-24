@@ -114,41 +114,38 @@ async function main() {
   const fresh = reg.rows.filter((r) => r.indepUsdt > 0 && !known.has(r.id) && r.segmentId !== 'company');
   for (const r of fresh) (r.segmentId === 'tp' ? tp : moore).push([`新体系 id${r.id}（待确认）`, r.indepUsdt, null, r.indepWithdraw]);
 
-  // 预售理财独立板块：按上级链归一级体系 + TP/Moore 大区汇总，不计入上面入金/沉淀；
-  // 每个体系都列、为 0 明说 0；拆分与总额对不上抛错不发送（lib/presale-summary.mjs）。
+  // 预售理财合并进各体系入金列（主人 2026-12-25 确认）：按上级链归一级体系后直接加到
+  // 该体系入金，沉淀随之计算；不加独立板块/长表，保持原图版式。拆分对不上抛错不发送。
   const pre = summarizePresale({presale, regionRows: reg.rows, allRows});
+  const mergePre = (ls, systems) => ls.forEach((x) => {
+    const sys = systems.find((y) => y.name === x[0]);
+    x[4] = sys ? sys.amt : 0; // 预售理财单列明示
+    if (sys) x[1] += sys.amt; // 同时合并进入金，沉淀随之计算
+  });
+  mergePre(tp, pre.teams.tp.systems);
+  mergePre(moore, pre.teams.moore.systems);
   const seg = Object.fromEntries(reg.segments.map((s) => [s.id, s.live]));
   const tot = (ls) => [ls.reduce((s, x) => s + x[1], 0), ls.reduce((s, x) => s + (x[2] || 0), 0), ls.reduce((s, x) => s + x[3], 0)];
   const tpT = tot(tp), moT = tot(moore);
   const common = exp('项目总运营支出');
   const knownSegs = new Set(['项目总运营支出', '商学院', '中国系统', '天总体系', '海外系统', '1949体系', '正心体系', '雄鹰体系', '少帅体系', '蓝海体系', '胡姐团队', '亮总', '冯姐体系', '村长', '深圳Ted哥体系', '深圳二小姐1566体系']);
   const otherExp = Object.keys(segs).filter((k) => !knownSegs.has(k)).map((k) => [`${k}开销（待归类）`, 0, exp(k), 0]);
-  const oi = seg.tp.indepUsdt + seg.moore.indepUsdt + seg.company.indepUsdt + reg.outsideSum.usdt;
+  const oi = seg.tp.indepUsdt + seg.moore.indepUsdt + seg.company.indepUsdt + reg.outsideSum.usdt + pre.total;
   const ow = seg.tp.indepWithdraw + seg.moore.indepWithdraw + seg.company.indepWithdraw + reg.outsideSum.withdraw;
   const oe = tpT[1] + moT[1] + common + otherExp.reduce((s, x) => s + x[2], 0);
   // 核对：体系之和 = 大区总数
-  for (const [name, t, s] of [['TP', tpT, seg.tp], ['Moore', moT, seg.moore]]) {
-    if (Math.abs(t[0] - s.indepUsdt) > 0.01 || Math.abs(t[2] - s.indepWithdraw) > 0.01)
+  for (const [name, t, s, p] of [['TP', tpT, seg.tp, pre.teams.tp], ['Moore', moT, seg.moore, pre.teams.moore]]) {
+    if (Math.abs(t[0] - s.indepUsdt - p.amt) > 0.01 || Math.abs(t[2] - s.indepWithdraw) > 0.01)
       throw new Error(`${name} 体系之和与大区总数对不上，不发送`);
   }
   const cut = core.summary.oldCut.timeUtc8.slice(0, 16);
   const sink = (a, e, w) => a - (e || 0) - w;
-  const tr = ([name, a, e, w]) =>
-    `<tr><td>${name}</td><td>${fmt(a)}</td><td>${fmt(e)}</td><td>${fmt(w, 2)}</td>` +
+  const tr = ([name, a, e, w, preAmt = 0]) =>
+    `<tr><td>${name}</td><td>${fmt(a)}</td><td>${fmt(preAmt, 2)}</td><td>${fmt(e)}</td><td>${fmt(w, 2)}</td>` +
     `<td class="${sink(a, e, w) < 0 ? 'neg' : ''}">${fmt(sink(a, e, w), 2)}</td></tr>`;
   const bar = (t) => `<div class="bar">${t}</div>`;
-  const teamBar = (name, t, p) => bar(`${name}　入金 ${fmt(t[0])} | 开销 ${fmt(t[1])} | 提现 ${fmt(t[2], 2)} | 沉淀 ${fmt(sink(...t), 2)}`)
-    + `<div class="preline">${name}预售理财入金（独立统计，不计入沉淀）：${fmt(p.amt, 2)}（${p.n} 笔）</div>`;
-  const preTr = (name, v, cls = '') => `<tr class="${cls}"><td>${name}</td><td>${fmt(v.amt, 2)}</td><td>${v.n}</td></tr>`;
-  const preTable = `<table><tr class="colhead"><td>大区 / 体系</td><td>预售理财入金</td><td>笔数</td></tr>`
-    + preTr('TP团队合计', pre.teams.tp, 'subtotal')
-    + pre.teams.tp.systems.map((x) => preTr(`　${x.name}`, x)).join('')
-    + preTr('Moore团队合计', pre.teams.moore, 'subtotal')
-    + pre.teams.moore.systems.map((x) => preTr(`　${x.name}`, x)).join('')
-    + preTr('公司账号', pre.company)
-    + preTr('未归属（名单外）', pre.unassigned)
-    + `</table>`;
-  const colHead = `<tr class="colhead"><td>体系</td><td>入金</td><td>开销</td><td>提现</td><td>沉淀</td></tr>`;
+  const teamBar = (name, t) => bar(`${name}　入金 ${fmt(t[0])} | 开销 ${fmt(t[1])} | 提现 ${fmt(t[2], 2)} | 沉淀 ${fmt(sink(...t), 2)}`);
+  const colHead = `<tr class="colhead"><td>体系</td><td>入金</td><td>预售理财</td><td>开销</td><td>提现</td><td>沉淀</td></tr>`;
   const overallRows = [['总入金', fmt(oi)], ['总开销', fmt(oe)], ['总提现', fmt(ow, 2)],
     ['总沉淀', `<span class="${sink(oi, oe, ow) < 0 ? 'neg' : ''}">${fmt(sink(oi, oe, ow), 2)}</span>`]]
     .map(([k, v]) => `<div class="orow"><span>${k}</span><span>${v}</span></div>`).join('');
@@ -166,16 +163,12 @@ async function main() {
     .neg{color:#ff6b6b}
     .company{font-size:28px;padding:16px 18px 2px}
     .common{display:flex;justify-content:space-between;font-size:29px;padding:12px 18px}
-    .preline{font-size:26px;color:#9fc6c1;padding:8px 18px 2px}
-    tr.subtotal td{color:#2de6c8;font-weight:700}
   </style><div class="wrap"><h1>TP 体系资金汇总</h1>
-  <div class="sub">单位 U | 沉淀 = 入金 - 开销 - 提现 | ${cut.slice(0, 10)} 北京时间 ${cut.slice(11)}</div>
+  <div class="sub">单位 U | 入金含预售理财 | 沉淀 = 入金 - 开销 - 提现 | ${cut.slice(0, 10)} 北京时间 ${cut.slice(11)}</div>
   ${bar('整体账目')}${overallRows}
-  ${teamBar('TP团队', tpT, pre.teams.tp)}<table>${colHead}${tp.map(tr).join('')}</table>
-  ${teamBar('Moore团队', moT, pre.teams.moore)}<table>${colHead}${moore.map(tr).join('')}</table>
-  ${bar(`预售理财（独立统计，不计入沉淀） 累计 ${fmt(pre.total, 2)} | 今日 ${fmt(pre.today, 2)} | ${pre.validOrders} 笔`)}
-  ${preTable}
-  <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
+  ${teamBar('TP团队', tpT)}<table>${colHead}${tp.map(tr).join('')}</table>
+  ${teamBar('Moore团队', moT)}<table>${colHead}${moore.map(tr).join('')}</table>
+  <div class="company">公司账号+名单外：入金 ${fmt(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt)} | 提现 ${fmt(seg.company.indepWithdraw + reg.outsideSum.withdraw, 2)} | 沉淀 ${fmt(sink(seg.company.indepUsdt + reg.outsideSum.usdt + pre.company.amt + pre.unassigned.amt, 0, seg.company.indepWithdraw + reg.outsideSum.withdraw), 2)}</div>
   ${bar(`共同开支　合计 ${fmt(common + otherExp.reduce((s, x) => s + x[2], 0))}`)}
   <div class="common"><span>项目总运营</span><span>${fmt(common)}</span></div>
   ${otherExp.map(([n, , e]) => `<div class="common"><span>${n}</span><span>${fmt(e)}</span></div>`).join('')}
@@ -190,7 +183,7 @@ async function main() {
   console.log(`已生成 ${file} 整体入金 ${fmt(oi)} 开销 ${fmt(oe)} 提现 ${fmt(ow, 2)} 沉淀 ${fmt(sink(oi, oe, ow), 2)} 预售理财累计 ${fmt(pre.total, 2)}（TP ${fmt(pre.teams.tp.amt, 2)} / Moore ${fmt(pre.teams.moore.amt, 2)}）`);
   if (DRY) { console.log('DRY：不发送'); return; }
   if (!TOKEN) throw new Error('没有配置 Telegram 机器人密钥');
-  const caption = `TP 体系资金汇总 ${date}（北京时间）\n整体入金 ${fmt(oi)} · 开销 ${fmt(oe)} · 提现 ${fmt(ow, 2)} · 沉淀 ${fmt(sink(oi, oe, ow), 2)} U\n预售理财（独立，不计入沉淀）累计 ${fmt(pre.total, 2)} · TP团队 ${fmt(pre.teams.tp.amt, 2)} · Moore团队 ${fmt(pre.teams.moore.amt, 2)} U`;
+  const caption = `TP 体系资金汇总 ${date}（北京时间）\n整体入金 ${fmt(oi)} · 开销 ${fmt(oe)} · 提现 ${fmt(ow, 2)} · 沉淀 ${fmt(sink(oi, oe, ow), 2)} U\n入金含预售理财累计 ${fmt(pre.total, 2)} · TP团队 ${fmt(pre.teams.tp.amt, 2)} · Moore团队 ${fmt(pre.teams.moore.amt, 2)} U`;
   const buf = fs.readFileSync(file);
   // Telegram sendPhoto 限制：宽+高 ≤ 10000、长宽比 ≤ 20，超限报 PHOTO_INVALID_DIMENSIONS。
   // 加预售理财表后图变高可能超限；超限改 sendDocument 发原图（不缩放、清晰度不降），
