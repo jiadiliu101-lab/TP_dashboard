@@ -41,5 +41,7 @@ jobs:
           WAIT_UNTIL_BJ: ${{ github.event_name == 'schedule' && '1' || '' }}
           DRY: ${{ inputs.dry }}
           EXP_JSON: ${{ inputs.exp_json }}
+          
+          NOTES_READ_TOKEN: ${{ secrets.NOTES_READ_TOKEN }}
           OUT_DIR: ${{ github.workspace }}/funds-out
         run: node scripts/funds-summary.mjs
