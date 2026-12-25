@@ -108,7 +108,7 @@ const fmtU = (v) => Number(v || 0).toLocaleString('en-US', {minimumFractionDigit
 /**
  * 预售理财独立附页（主人 2026-12-24 要求：结算截图也要带理财，独立不混结算金额）。
  * 数据：/api/presale —— 配了 NOTES_READ_TOKEN 就带只读头直读；没配就用已登录面板的会话 cookie 同源读。
- * 归属/大区/体系拆分与资金图共用 lib/presale-summary.mjs；为 0 明说 0；对不上账抛错，调用方报警但不挡结算图。
+ * 归属/大区/体系拆分与资金图共用 lib/presale-summary.mjs；只列有数据体系行，全 0 体系不列（图太长看不清，主人 2026-12-25 要求），大区合计保留；对不上账抛错，调用方报警但不挡结算图。
  */
 async function shootPresaleAppendix(ctx, page) {
   let presale;
@@ -131,6 +131,8 @@ async function shootPresaleAppendix(ctx, page) {
   const pre = summarizePresale({presale, regionRows: reg.rows, allRows, day: SETTLE_DATE});
   const row = (name, v, cls = '') =>
     `<tr class="${cls}"><td>${name}</td><td>${fmtU(v.amt)}</td><td>${v.n}</td><td>${fmtU(v.dayAmt)}</td><td>${v.dayN}</td></tr>`;
+  const hasData = (v) => !!(v.amt || v.n || v.dayAmt || v.dayN);
+  const systemRows = (team) => team.systems.filter(hasData).map((x) => row(`　${x.name}`, x)).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
     body{margin:0;background:#042024;color:#e8f4f2;font-family:"Noto Sans CJK SC","PingFang SC",sans-serif}
     .wrap{padding:32px 36px;width:828px;box-sizing:border-box}
@@ -147,11 +149,11 @@ async function shootPresaleAppendix(ctx, page) {
   <div class="bar">累计 ${fmtU(pre.total)}（${pre.validOrders} 笔） | 结算日 ${fmtU(pre.dayTotal)}（${pre.dayOrders} 笔）</div>
   <table><tr class="colhead"><td>大区 / 体系</td><td>累计入金</td><td>笔数</td><td>结算日入金</td><td>笔数</td></tr>
   ${row('TP团队合计', pre.teams.tp, 'subtotal')}
-  ${pre.teams.tp.systems.map((x) => row(`　${x.name}`, x)).join('')}
+  ${systemRows(pre.teams.tp)}
   ${row('Moore团队合计', pre.teams.moore, 'subtotal')}
-  ${pre.teams.moore.systems.map((x) => row(`　${x.name}`, x)).join('')}
-  ${row('公司账号', pre.company)}
-  ${row('未归属（名单外）', pre.unassigned)}
+  ${systemRows(pre.teams.moore)}
+  ${hasData(pre.company) ? row('公司账号', pre.company) : ''}
+  ${hasData(pre.unassigned) ? row('未归属（名单外）', pre.unassigned) : ''}
   </table></div>`;
   const p2 = await ctx.newPage();
   try {
