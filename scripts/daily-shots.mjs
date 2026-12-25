@@ -37,29 +37,50 @@ async function sendText(text) {
   const f = new FormData(); f.append('chat_id', CHAT); f.append('text', text);
   await tg('sendMessage', f);
 }
+// Telegram sendPhoto 限制：宽+高 ≤ 10000、长宽比 ≤ 20，超限报 PHOTO_INVALID_DIMENSIONS
+// （结算图加预售理财附页/分支变多后变高会超限，同资金图兜底）：
+// 超限改 sendDocument 发原图（不缩放、清晰度不降），sendPhoto 被拒时也自动改 document 重发一次。
+function photoOk(buf) {
+  const w = buf.length > 24 ? buf.readUInt32BE(16) : 0;
+  const h = buf.length > 24 ? buf.readUInt32BE(20) : 0;
+  return w > 0 && h > 0 && w + h <= 10000 && Math.max(w, h) / Math.min(w, h) <= 20;
+}
+async function sendOne(file, caption) {
+  const buf = fs.readFileSync(file);
+  const send = async (method) => {
+    const f = new FormData(); f.append('chat_id', CHAT);
+    if (caption) f.append('caption', caption);
+    f.append(method === 'sendPhoto' ? 'photo' : 'document',
+      new Blob([buf], {type: 'image/png'}), path.basename(file));
+    await tg(method, f);
+  };
+  if (!photoOk(buf)) { console.log(`${path.basename(file)} 尺寸超 sendPhoto 限制，改 sendDocument 发送`); await send('sendDocument'); return; }
+  try { await send('sendPhoto'); }
+  catch (e) {
+    if (!String(e.message).includes('PHOTO_INVALID_DIMENSIONS')) throw e;
+    console.log('sendPhoto 尺寸被拒，改 sendDocument 重发');
+    await send('sendDocument');
+  }
+}
 async function sendPhotos(files, caption) {
   if (DRY) { console.log(`DRY：不发送 ${files.length} 张`); return; }
   if (!TOKEN) throw new Error('没有配置 Telegram 机器人密钥');
-  const f = new FormData(); f.append('chat_id', CHAT);
-  if (files.length === 1) {
-    f.append('caption', caption);
-    f.append('photo', new Blob([fs.readFileSync(files[0])], {type: 'image/png'}), path.basename(files[0]));
-    await tg('sendPhoto', f);
+  if (files.length === 1) { await sendOne(files[0], caption); return; }
+  // 多图里只要有一张超尺寸，整组会被拒，改为逐张发（超限的那张自动走 document）
+  if (files.some((p) => !photoOk(fs.readFileSync(p)))) {
+    console.log('多图中有超尺寸图，改为逐张发送');
+    for (let i = 0; i < files.length; i++) await sendOne(files[i], i === 0 ? caption : '');
     return;
   }
+  const f = new FormData(); f.append('chat_id', CHAT);
   const media = files.map((p, i) => ({type: 'photo', media: `attach://p${i}`, ...(i === 0 ? {caption} : {})}));
   f.append('media', JSON.stringify(media));
   files.forEach((p, i) => f.append(`p${i}`, new Blob([fs.readFileSync(p)], {type: 'image/png'}), path.basename(p)));
   try { await tg('sendMediaGroup', f); }
   catch (e) {
-    // 多图一次发送在网络层失败（fetch failed）时，改成逐张发，第一张带说明
+    // 多图一次发送失败（网络层 fetch failed 或尺寸被拒）时，改成逐张发，第一张带说明
     console.log(`多图发送失败（${e.message}${e.cause ? '：' + (e.cause.code || e.cause.message) : ''}），改为逐张发送`);
-    for (let i = 0; i < files.length; i++) {
-      const g = new FormData(); g.append('chat_id', CHAT);
-      if (i === 0) g.append('caption', caption);
-      g.append('photo', new Blob([fs.readFileSync(files[i])], {type: 'image/png'}), path.basename(files[i]));
-      await tg('sendPhoto', g);
-    }
+    for (let i = 0; i < files.length; i++) await sendOne(files[i], i === 0 ? caption : '');
   }
 }
 
