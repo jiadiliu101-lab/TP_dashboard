@@ -3,6 +3,7 @@
 // 规则：每晚北京时间 00:00 的链上持仓快照；持币 >= 600 TP 才参与；空投 = 持币 / 600，
 //       保留 3 位小数，第 4 位四舍五入；每天独立核算，不去重。
 // 排除：项目方根地址、基金会地址、公司账号（TP看板大区名单「公司账号」分组）、所有合约地址（认购/绑定/质押/交易池等，链上有代码即视为合约）。
+// 例外：INCLUDE 白名单地址（如智能钱包代理）即使链上有代码也放行参与；手动排除/公司账号仍优先。
 //
 // 用法：
 //   BSC_RPC_PRIMARY=<付费节点URL> node airdrop-snapshot.mjs            # 快照 = 最近一次北京时间 00:00
@@ -33,6 +34,9 @@ const EXCLUDE = {                                              // 手动排除�
   '0x0000000000000000000000000000000000000000': '零地址',
   '0x000000000000000000000000000000000000dead': '销毁地址',
 };
+const INCLUDE = new Set([                                      // 手动放行（小写）：合约型钱包，And 2026-12-26 确认放出
+  '0x2e3a8c713a551d2404fa8159a17e12b7d1e67ac1',
+]);
 // 公司账号：优先读取 TP 看板的大区名单（「公司账号」分组 = 起始地址到名单末尾），读不到就用本目录的 company-addresses.json
 function loadCompany() {
   const dash = [process.env.TP_DASHBOARD_DIR, path.join(HERE, '..'), path.join(process.env.HOME || '', 'Projects', 'TP_dashboard')]
@@ -173,9 +177,9 @@ async function main() {
   let total = 0n, n = 0, rank = 0;
   for (const [a, v] of holders) {
     rank++;
-    const ex = EXCLUDE[a] || (COMPANY.set.has(a) ? '公司账号' : '') || (isContract.get(a) ? '合约地址' : '');
+    const ex = EXCLUDE[a] || (COMPANY.set.has(a) ? '公司账号' : '') || (!INCLUDE.has(a) && isContract.get(a) ? '合约地址' : '');
     const ok = !ex && v >= MIN_HOLD;
-    const note = ex ? `排除：${ex}` : ok ? '' : '不满 600 TP';
+    const note = ex ? `排除：${ex}` : ok ? (INCLUDE.has(a) ? '白名单放行（合约型钱包）' : '') : '不满 600 TP';
     snapRows.push([rank, a, fmtWei(v), isContract.get(a) ? '合约' : is7702.get(a) ? '钱包(7702智能钱包)' : '钱包', ok ? '是' : '否', note]);
     if (ok) { const m = airdropMilli(v); total += m; dropRows.push([++n, a, fmtWei(v), fmtMilli(m)]); }
   }
