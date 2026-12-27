@@ -135,6 +135,9 @@ const HEADERS = `/*
 /tx.json
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=30, stale-while-revalidate=300
+/tx-*
+  Access-Control-Allow-Origin: *
+  Cache-Control: public, max-age=30, stale-while-revalidate=300
 /summary.json
   Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=30, stale-while-revalidate=300
@@ -296,7 +299,7 @@ export function limitWarning(files, near = []) {
 }
 
 // Cloudflare Pages 单个文件最大 25 MiB（12-10 00:20 起 all/data.json 达到 25 MiB，部署全部失败）。
-// 完整 data.json 只是兼容用：页面先读 data-core.json + rows.json + tx.json，只有这些读失败才退回 data.json，
+// 完整 data.json 只是兼容用：页面先读 data-core.json + rows.json + tx 分片（tx-index.json + tx-N.json，tx.json 只是存根），只有这些读失败才退回 data.json，
 // 机器人 / 查询服务器都不读它。所以超限时，有拆分文件的目录就不部署它的 data.json。
 export const PAGES_FILE_LIMIT = 25 * 1024 * 1024;
 export const DROP_FULL_JSON_AT = 24 * 1024 * 1024;
