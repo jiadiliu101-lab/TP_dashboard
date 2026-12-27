@@ -766,8 +766,18 @@ async function loadTx(){
   if(txP) return txP;
   txP=(async()=>{
     try{
-      const j=await fetchJson(BASE+'tx.json');
-      DB.tx=j.tx||j||[];
+      // tx 分片（tx-index.json + tx-N.json，每片 ≤8MiB，避开 Pages 单文件 25MiB 上限）；没有索引的旧部署退回整包 tx.json。
+      let tx=null;
+      try{
+        const idx=await fetchJson(BASE+'tx-index.json');
+        if(idx&&Array.isArray(idx.shards)&&idx.shards.length){
+          const parts=await Promise.all(idx.shards.map(n=>fetchJson(BASE+n)));
+          tx=[]; for(const j of parts) for(const t of (j.tx||[])) tx.push(t);
+          if(idx.count!=null&&tx.length!==idx.count) throw new Error('tx shard count mismatch');
+        }
+      }catch(e0){ tx=null; }
+      if(!tx){ const j=await fetchJson(BASE+'tx.json'); tx=j.tx||j||[]; }
+      DB.tx=tx;
     }catch(e){
       try{
         const j=await fetchJson(BASE+'data.json');
@@ -985,7 +995,7 @@ async function init(){
     const rowsReady=wantTree?null:loadRows();
     const txReady=wantTree?null:(dest==='home'
       ? rowsReady.then(()=>new Promise(r=>{ const go=()=>loadTx().then(r,r); if(typeof requestAnimationFrame==='function') requestAnimationFrame(()=>setTimeout(go,0)); else setTimeout(go,0); }))
-      : rowsReady.then(()=>loadTx()));   // defer 15 MB tx.json parse until after home address table paints
+      : rowsReady.then(()=>loadTx()));   // defer tx shard parse until after home address table paints
     showView(dest);
     if(wantTree){
       if(window.NetworkTree) await NetworkTree.show();

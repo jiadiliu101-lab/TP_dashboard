@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import {splitDashboard, writeDashboardSplit, writeSnapshotSidecarsInDir} from '../lib/split-payload.mjs';
+import {splitDashboard, writeDashboardSplit, writeSnapshotSidecarsInDir, readTxPayload} from '../lib/split-payload.mjs';
 
 test('splitDashboard keeps summary numbers and drops heavy fields from core', () => {
   const db = {
@@ -47,11 +47,14 @@ test('writeDashboardSplit and snapshot sidecars are readable back', () => {
   writeDashboardSplit(dir, db);
   const core = JSON.parse(fs.readFileSync(path.join(dir, 'data-core.json')));
   const rows = JSON.parse(fs.readFileSync(path.join(dir, 'rows.json')));
-  const tx = JSON.parse(fs.readFileSync(path.join(dir, 'tx.json')));
+  const txStub = JSON.parse(fs.readFileSync(path.join(dir, 'tx.json')));
+  const tx = readTxPayload(dir);
   const full = JSON.parse(fs.readFileSync(path.join(dir, 'data.json')));
   assert.equal(core.summary.totalUsdt, 20);
   assert.ok(!('rows' in core) && !('tx' in core));
   assert.equal(rows.rows[0].address, '0x1');
+  assert.deepEqual(txStub.tx, []); // tx.json 只是存根，明细在分片里
+  assert.deepEqual(txStub.shards, ['tx-0.json']);
   assert.equal(tx.tx[0].type, 'bind');
   assert.equal(full.tx.length, 1);
   assert.equal(full.summary.totalUsdt, 20);
@@ -79,4 +82,31 @@ test('推荐奖励按推荐人地址第一位分 16 份，合起来等于全部�
   assert.deepEqual(s.a.map((x) => x.amount), [1, 2]);
   assert.equal(s['1'].length, 1); assert.equal(s.f.length, 1); assert.equal(s['0'].length, 0);
   assert.equal(Object.values(s).flat().length, list.length);
+});
+
+test('tx 分片：每片不超上限、按序拼回等于原数组、存根不带明细', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-txshard-'));
+  const tx = Array.from({length: 50}, (_, i) => ({type: 'subscribe', i, address: '0x' + 'a'.repeat(40), amount: i}));
+  const db = {generatedAt: 300, summary: {}, contracts: {}, rows: [], children: {}, buyOrders: [], tx, daily: [], hourly: [], todayBeijing: {}, dailyBeijing: []};
+  writeDashboardSplit(dir, db, {txShardBytes: 600});
+  const idx = JSON.parse(fs.readFileSync(path.join(dir, 'tx-index.json')));
+  assert.ok(idx.shards.length > 1);
+  assert.equal(idx.count, 50);
+  for (const name of idx.shards) {
+    const raw = fs.readFileSync(path.join(dir, name), 'utf8');
+    assert.ok(Buffer.byteLength(raw) <= 600 + 200, name + ' too big: ' + Buffer.byteLength(raw));
+  }
+  const back = readTxPayload(dir);
+  assert.deepEqual(back.tx, tx);
+  const stub = JSON.parse(fs.readFileSync(path.join(dir, 'tx.json')));
+  assert.deepEqual(stub.tx, []);
+  assert.deepEqual(stub.shards, idx.shards);
+  fs.rmSync(dir, {recursive: true, force: true});
+});
+
+test('readTxPayload 退回旧整包 tx.json（没有分片索引时）', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tp-txlegacy-'));
+  fs.writeFileSync(path.join(dir, 'tx.json'), JSON.stringify({generatedAt: 1, tx: [{type: 'bind'}]}));
+  assert.equal(readTxPayload(dir).tx[0].type, 'bind');
+  fs.rmSync(dir, {recursive: true, force: true});
 });
