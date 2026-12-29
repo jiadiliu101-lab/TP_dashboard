@@ -2,7 +2,7 @@
 // GET  需要看板会话（同 /api/notes）。
 // POST 需要 X-Edit-Token（同备注修改密码）；body {date, action:'confirm'|'undo'}。
 // 金额以仓库里 airdrop/days/<date>.json 为准（服务器自己去读），不信任浏览器传来的数字。
-import {authorized, writeGate, deny} from '../../lib/notes-auth.mjs';
+import {authorized, writeGate, deny, pipelineRead, hasEditToken, hasReadToken} from '../../lib/notes-auth.mjs';
 
 const KEY = 'airdrop:confirmed';
 const RAW = 'https://raw.githubusercontent.com/jiadiliu101-lab/TP_dashboard/main/airdrop/days/';
@@ -23,7 +23,7 @@ function view(store) {
   for (const [a, m] of Object.entries(t)) out[a] = fmt(m);
   const days = {};
   for (const [k, d] of Object.entries(store.days || {})) days[k] = {at: d.at, count: d.count, total: fmt(d.total)};
-  return {days, totals: out};
+  return {days, totals: out, shots: store.shots || {}};
 }
 
 export async function onRequestGet({request, env}) {
@@ -32,10 +32,23 @@ export async function onRequestGet({request, env}) {
 }
 
 export async function onRequestPost({request, env}) {
-  { const g = writeGate(request, env); if (g) return g; } // 确认/撤销只认编辑令牌；只读令牌 403
   let b; try { b = await request.json(); } catch { return json({error: '无效 JSON'}, 400); }
   const date = String(b.date || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return json({error: '日期无效'}, 400);
+  if (b.action === 'shot-sent') {
+    // 截图任务发完后写「已发标记」，补发/重启动时据此跳过，防重复发同一张。
+    // 只认刷新令牌或编辑令牌；只读令牌 403，其余 401。这个动作不能确认/撤销空投。
+    if (!pipelineRead(request, env) && !hasEditToken(request, env)) {
+      if (hasReadToken(request, env)) return json({error: '只读令牌不能写入'}, 403);
+      return deny();
+    }
+    const store = (await env.NOTES.get(KEY, {type: 'json'})) || {days: {}};
+    store.shots = store.shots || {};
+    if (!store.shots[date]) store.shots[date] = Math.floor(Date.now() / 1000);
+    await env.NOTES.put(KEY, JSON.stringify(store));
+    return json(view(store));
+  }
+  { const g = writeGate(request, env); if (g) return g; } // 确认/撤销只认编辑令牌；只读令牌 403
   const store = (await env.NOTES.get(KEY, {type: 'json'})) || {days: {}};
   if (b.action === 'undo') {
     delete store.days[date];
