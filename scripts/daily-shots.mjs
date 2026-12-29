@@ -5,7 +5,7 @@
 import {chromium} from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import {shotDates, settleClips, airdropClip, waitSentMarks, waitAirdropConfirm} from '../lib/daily-shots.mjs';
+import {shotDates, settleClips, airdropClip, waitSentMarks, waitAirdropConfirm, airdropState} from '../lib/daily-shots.mjs';
 import {createHash} from 'node:crypto';
 import {loginPanel} from '../lib/daily-shots-login.mjs';
 import {summarizePresale} from '../lib/presale-summary.mjs';
@@ -241,34 +241,78 @@ async function shootSettle(browser) {
   return {ok: true, files, moore, presaleFile, presaleError};
 }
 
+// 直读确认记录（/api/airdrop）：会话 cookie 只有 1 小时，等待中过期就用刷新令牌重新换，
+// 不再靠刷新页面找「已转账确认」文字——旧做法会话一过期页面就静默显示待转账，等到超时也不报错
+// （2026-12-28/29 两晚主人早已确认、截图却一直卡住，就是这个）。
+async function fetchAirdropState(ctx) {
+  const hdr = {Origin: BASE, Referer: BASE + '/airdrop.html', 'Sec-Fetch-Site': 'same-origin'};
+  let r = await ctx.request.get(BASE + '/api/airdrop', {headers: hdr});
+  if (r.status() === 401 || r.status() === 403) {
+    const lg = await loginPanel(ctx, BASE, PIPE_TOKEN);
+    if (!lg.ok) return {ok: false, status: r.status(), why: lg.why};
+    r = await ctx.request.get(BASE + '/api/airdrop', {headers: hdr});
+  }
+  if (!r.ok()) return {ok: false, status: r.status(), why: `确认记录读取失败（${r.status()}）`};
+  return {ok: true, state: airdropState(await r.json().catch(() => ({})), AIRDROP_DATE)};
+}
+
+// 截图发完写已发标记（刷新令牌鉴权）；写失败只记日志，下次补发可能重复一张，不挡本次。
+async function markAirdropShotSent() {
+  if (DRY || !PIPE_TOKEN) return;
+  try {
+    const r = await fetch(BASE + '/api/airdrop', {
+      method: 'POST',
+      headers: {'content-type': 'application/json', 'X-Pipeline-Token': PIPE_TOKEN},
+      body: JSON.stringify({date: AIRDROP_DATE, action: 'shot-sent'}),
+      signal: AbortSignal.timeout(15e3),
+    });
+    console.log(r.ok ? '空投：已发标记已写入' : `空投：已发标记写入失败（${r.status}）`);
+  } catch (e) { console.log('空投：已发标记写入失败：' + e.message); }
+}
+
 async function shootAirdrop(browser) {
   const ctx = await browser.newContext({viewport: {width: 1280, height: 900}, deviceScaleFactor: 2, locale: 'zh-CN', timezoneId: 'Asia/Shanghai', colorScheme: 'dark'});
   const page = await ctx.newPage();
   const lg = await loginPanel(ctx, BASE, PIPE_TOKEN);
   if (!lg.ok) { await ctx.close(); return {ok: false, why: lg.why}; }
+  const waitRaw = Number(process.env.WAIT_CONFIRM_MIN || 0);
+  // 自动等待至少 50 分钟（workflow 旧默认 30 分钟太短，主人晚确认就静默丢弃；新默认 300 分钟）。
+  // 手动填 0 = 不等直接截（补发用），保持不变。
+  const waitMin = waitRaw > 0 ? Math.max(waitRaw, 50) : 0;
+  if (waitMin > 0) {
+    const first = await fetchAirdropState(ctx);
+    if (first.ok && first.state.shotSent) {
+      console.log(`空投：${AIRDROP_DATE} 截图已发过，跳过（防重复）`);
+      await ctx.close(); return {ok: true, files: [], skipped: true};
+    }
+    let polls = 0;
+    const r = await waitAirdropConfirm({
+      timeoutMs: waitMin * 60e3,
+      pollMs: 20e3,
+      logFn: (m) => console.log(m),
+      check: async () => {
+        const s = await fetchAirdropState(ctx);
+        polls++;
+        if (!s.ok) throw new Error(s.why || `status ${s.status}`);
+        if (polls % 15 === 1) console.log(`空投：等待确认中（已查 ${polls} 次，确认=${s.state.confirmed ? '是' : '否'}）`);
+        return s.state.confirmed;
+      },
+    });
+    if (!r.confirmed) {
+      console.log(`空投：等了 ${waitMin} 分钟仍未确认，本轮不发送；下轮刷新会重新启动等待，确认后自动补发`);
+      try { await sendText(`⚠️ 空投确认截图还没发：等了 ${waitMin} 分钟还没看到 ${AIRDROP_DATE} 的确认。\n确认后系统会自动补发；如果确认了还没来，告诉我手动补发。`); } catch (e) { console.log('空投超时提醒也没发出：' + e.message); }
+      await ctx.close(); return {ok: true, files: [], skipped: true};
+    }
+    console.log(`空投：已确认（等了 ${Math.round(r.waitedMs / 1000)} 秒${r.errors ? `，等待中出错 ${r.errors} 次已跳过` : ''}）`);
+    // 长等待后会话 cookie 多半已过期，截图前重新换一张，页面才能读到确认状态。
+    const lg2 = await loginPanel(ctx, BASE, PIPE_TOKEN);
+    if (!lg2.ok) console.log('空投：截图前重新登录失败（' + lg2.why + '），照常截图');
+  }
   const ok = await openUntil(page, `${BASE}/airdrop.html`,
     (d) => { const s = document.querySelector('#day'); return !!s && [...s.options].some((o) => o.value === d); }, AIRDROP_DATE, Date.now() + WAIT_AIRDROP, '空投');
   if (!ok) { await ctx.close(); return {ok: false, why: `还没有 ${AIRDROP_DATE} 的空投快照`}; }
   await page.selectOption('#day', AIRDROP_DATE);
   await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 60e3});
-  const waitMin = Number(process.env.WAIT_CONFIRM_MIN || 0);
-  if (waitMin > 0) {
-    // 等主人在空投面板点「确认已完成」：每 30 秒刷新看一次，看到「已转账确认」就截图发送（2026-12-14 用户要求）。
-    // 检查/刷新抛错不退出、继续等到截止（2026-12-23 凌晨 #9 等待中抛错无 catch 整个失败，补发才成功）。
-    const r = await waitAirdropConfirm({
-      timeoutMs: waitMin * 60e3,
-      pollMs: 30e3,
-      logFn: (m) => console.log(m),
-      check: () => page.evaluate(() => document.body.innerText.includes('已转账确认')),
-      reload: async () => {
-        await page.reload({waitUntil: 'domcontentloaded', timeout: 60e3});
-        await page.selectOption('#day', AIRDROP_DATE).catch(() => {});
-        await page.waitForFunction((d) => { const c = document.querySelector('#cards'); return !!c && c.querySelectorAll('.c').length >= 4 && c.textContent.includes(d); }, AIRDROP_DATE, {timeout: 30e3}).catch(() => {});
-      },
-    });
-    if (!r.confirmed) { console.log(`空投：等了 ${waitMin} 分钟仍未确认，不发送（确认后可手动运行 Daily shots，only=airdrop）`); await ctx.close(); return {ok: true, files: [], skipped: true}; }
-    console.log(`空投：已确认（等了 ${Math.round(r.waitedMs / 1000)} 秒${r.errors ? `，等待中出错 ${r.errors} 次已跳过` : ''}）`);
-  }
   await page.waitForTimeout(800);
   await page.evaluate(() => window.scrollTo(0, 0));
   const aH = await page.evaluate(() => document.documentElement.scrollHeight);
@@ -325,6 +369,7 @@ try {
         const files = r.presaleFile ? [...r.files, r.presaleFile] : r.files;
         const caption = r.presaleFile ? `${cap} · 最后一张为预售理财独立附页（不计入结算）` : cap;
         await sendPhotos(files, caption); console.log(`${name}：已发送 ${files.length} 张`);
+        if (name === '空投') await markAirdropShotSent();
       }
       // Moore 全部展开图：单独一条消息，不和上面的合在一起（2026-12-13 用户要求，可随时用 ONLY=moore 单独重发）
       if (name === '结算' && r.moore) { await sendPhotos([r.moore], `Moore 团队 · 全部分支展开 · ${SETTLE_DATE}（北京时间）`); console.log('Moore 展开图：已单独发送'); }

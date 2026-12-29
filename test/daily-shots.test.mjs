@@ -76,3 +76,13 @@ test('空投等待：一直未确认到截止返回未确认，不抛错', async
   assert.equal(r.confirmed, false);
   assert.equal(r.waitedMs, 90e3);
 });
+
+import {airdropState} from '../lib/daily-shots.mjs';
+
+test('空投状态：确认与已发标记按日期读，缺字段不误报', () => {
+  const j = {days: {'2026-12-29': {at: 1}}, shots: {'2026-12-28': 2}};
+  assert.deepEqual(airdropState(j, '2026-12-29'), {confirmed: true, shotSent: false});
+  assert.deepEqual(airdropState(j, '2026-12-28'), {confirmed: false, shotSent: true});
+  assert.deepEqual(airdropState({}, '2026-12-29'), {confirmed: false, shotSent: false});
+  assert.deepEqual(airdropState(null, '2026-12-29'), {confirmed: false, shotSent: false});
+});

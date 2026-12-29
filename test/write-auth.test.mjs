@@ -23,6 +23,7 @@ const ADDR = '0x' + '1'.repeat(40);
 const kv = () => { const m = new Map(); return {m, get: async (k, o) => { const v = m.get(k); return v == null ? null : (o && o.type === 'json' ? JSON.parse(v) : v); }, put: async (k, v) => { m.set(k, v); }}; };
 const mkEnv = () => ({
   NOTES_EDIT_TOKEN: 'editTok', NOTES_READ_TOKEN: 'readTok',
+  RPC_PIPELINE_TOKEN: 'pipeTok',
   TOTP_SECRET: 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP',
   NOTES: kv(),
   ASSETS: {fetch: async () => new Response('not found', {status: 404})},
@@ -91,4 +92,12 @@ test('settle op=tick 需要 X-Pipeline-Token（无令牌/错令牌 401，正确 
   assert.equal((await tick()).status, 401);
   assert.equal((await tick({'X-Pipeline-Token': 'wrong'})).status, 401);
   assert.equal((await tick({'X-Pipeline-Token': 'pipeTok'})).status, 200);
+});
+
+test('空投截图已发标记：刷新令牌能写、只读 403、无令牌 401，且刷新令牌不能确认空投', async () => {
+  const body = {date: '2026-12-19', action: 'shot-sent'};
+  assert.equal((await post(airdrop, 'https://x.test/api/airdrop', body, {'X-Pipeline-Token': 'pipeTok'})).status, 200);
+  assert.equal((await post(airdrop, 'https://x.test/api/airdrop', body, READ)).status, 403);
+  assert.equal((await post(airdrop, 'https://x.test/api/airdrop', body)).status, 401);
+  assert.equal((await post(airdrop, 'https://x.test/api/airdrop', {date: '2026-12-19', action: 'confirm'}, {'X-Pipeline-Token': 'pipeTok'})).status, 401);
 });
