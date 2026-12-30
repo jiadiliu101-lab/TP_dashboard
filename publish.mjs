@@ -500,7 +500,11 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
   if (snapInfo.created.length) {
     console.log('frozen snapshots', snapInfo.created.join(','));
     const bt = JSON.parse(fs.readFileSync('data/block_times.json'));
-    await attachPendingToNewSnapshots(snapInfo.created, {blockTimes: bt});
+    // 定格文件已落盘；待领取附着是全量扫描，超时不拖部署，下一轮 sidecar 补。
+    try {
+      const {withDeadline} = await import('./lib/pending-refresh.mjs').catch(() => import('../lib/pending-refresh.mjs'));
+      await withDeadline(attachPendingToNewSnapshots(snapInfo.created, {blockTimes: bt}), 10 * 60 * 1000, 'attach pending');
+    } catch (e) { console.error('WARN attach pending 未完成，定格先行:', e?.message || e); }
   }
   const regionSnaps = writeSnapshotRegions();
   if (regionSnaps.length) console.log('region snapshots', regionSnaps.join(','));
