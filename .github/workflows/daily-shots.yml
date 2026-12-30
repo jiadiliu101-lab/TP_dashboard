@@ -27,6 +27,7 @@ on:
 concurrency:
   group: daily-shots
   cancel-in-progress: false
+  queue: max
 
 permissions:
   contents: read
