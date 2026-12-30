@@ -81,7 +81,7 @@ export function refreshV2({noIndex = false} = {}) {
   const args = ['publish.mjs', '--no-deploy'];
   if (noIndex) args.push('--no-index');
   console.log('v2: refreshing new-contract dataset');
-  const r = spawnSync(process.execPath, args, {cwd: V2_DIR, stdio: 'inherit', env: process.env, timeout: 20 * 60 * 1000});
+  const r = spawnSync(process.execPath, args, {cwd: V2_DIR, stdio: 'inherit', env: process.env, timeout: 45 * 60 * 1000});
   if (r.status !== 0) throw new Error(`v2 refresh failed (exit ${r.status}${r.error ? ', ' + r.error.message : ''})`);
   if (!fs.existsSync(path.join(V2_SITE, 'data.json'))) throw new Error('v2 refresh finished but ' + V2_SITE + '/data.json is missing');
   const s = v2Summary();
