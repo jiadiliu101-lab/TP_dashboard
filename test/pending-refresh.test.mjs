@@ -19,13 +19,14 @@ test('isNonZeroPending ignores claimed-only and empty rows', () => {
   assert.equal(isNonZeroPending(emptyPending()), false);
   assert.equal(isNonZeroPending({...emptyPending(), claimedGiftTp: 12}), false);
   assert.equal(isNonZeroPending({...emptyPending(), pendingUsdt: 1}), true);
-  assert.equal(isNonZeroPending({...emptyPending(), lockedGiftTp: 0.5}), true);
+  assert.equal(isNonZeroPending({...emptyPending(), lockedGiftTp: 0.5}), false); // locked-only: hourly check, not every round
 });
 
-test('pendingFullReason is cold, hourly, daily, or incremental', () => {
+test('pendingFullReason is cold, periodic (6h), daily, or incremental', () => {
   const now = Date.parse('2026-11-30T16:00:00Z'); // 23:00 UTC+7, 00:00 Beijing Dec 1
   assert.equal(pendingFullReason(null, {now}), 'cold');
-  assert.equal(pendingFullReason({byAddress: {}, block: 1, lastFullAt: Math.floor(now / 1000) - 3700}, {now}), 'hourly');
+  assert.equal(pendingFullReason({byAddress: {}, block: 1, lastFullAt: Math.floor(now / 1000) - 3700, lastFullDate: beijingDateFromMs(now)}, {now}), null); // 1h no longer forces full
+  assert.equal(pendingFullReason({byAddress: {}, block: 1, lastFullAt: Math.floor(now / 1000) - 6 * 3600 - 60, lastFullDate: beijingDateFromMs(now)}, {now}), 'periodic');
   // Last full was 40 minutes earlier, still on Beijing Nov 30; now is Beijing Dec 1 00:00 — daily, not hourly.
   const justBeforeMidnightBJ = Date.parse('2026-11-30T15:20:00Z'); // 22:20 UTC+7 / 23:20 Beijing Nov 30
   const live = {byAddress: {x: emptyPending()}, block: 10, lastFullAt: Math.floor(justBeforeMidnightBJ / 1000), lastFullDate: '2026-11-30'};
@@ -33,7 +34,7 @@ test('pendingFullReason is cold, hourly, daily, or incremental', () => {
   const recent = {byAddress: {x: emptyPending()}, block: 10, lastFullAt: Math.floor(now / 1000) - 600, lastFullDate: beijingDateFromMs(now)};
   assert.equal(pendingFullReason(recent, {now}), null);
   assert.equal(pendingFullReason(recent, {now, force: true}), 'force');
-  assert.ok(FULL_PENDING_MS === 3600000);
+  assert.ok(FULL_PENDING_MS === 6 * 3600000);
 });
 
 test('addressesFromLogs reads user topics after a cutoff block', () => {
@@ -63,6 +64,15 @@ test('selectPendingAddresses unions nonzero cache with new log addresses', () =>
   });
   assert.deepEqual(new Set(selected), new Set([addrs[0], addrs[2]]));
   assert.deepEqual(giftSelected, [addrs[0]]);
+});
+
+test('selectPendingAddresses includes locked-only only on the hourly locked check', () => {
+  const addrs = ['0xaaa0000000000000000000000000000000000001', '0xbbb0000000000000000000000000000000000002'];
+  const prev = {[addrs[0]]: {...emptyPending(), lockedGiftTp: 9}, [addrs[1]]: emptyPending()};
+  assert.deepEqual(selectPendingAddresses({addrs, prevByAddress: prev}).selected, []);
+  assert.deepEqual(selectPendingAddresses({addrs, prevByAddress: prev, includeLocked: true}).selected, [addrs[0]]);
+  // a new log touching the locked address always re-checks it immediately
+  assert.deepEqual(selectPendingAddresses({addrs, prevByAddress: prev, newLogAddrs: [addrs[0]]}).selected, [addrs[0]]);
 });
 
 test('mergePendingMaps keeps cached zeros and overlays fresh rows', () => {

@@ -108,7 +108,7 @@ function tag(block) {
 async function callMany(to, sel, addrs, blockTag, decode) {
   const out = {};
   const chunk = 80;
-  const inflight = 3;
+  const inflight = 2; // was 3, and fields ran in parallel: 9x80-call bursts tripped free-node rate limits -> paid flip
   let i = 0;
   async function runChunk(start) {
     const slice = addrs.slice(start, start + chunk);
@@ -175,14 +175,14 @@ export async function fetchPendingMap(addresses, {block = 'latest', giftAddresse
   const empty = emptyPending();
   const out = Object.fromEntries(addrs.map(a => [a, {...empty}]));
   if (!addrs.length) return {byAddress: out, block, blockTag};
-  const [usdt, tp, gift] = await Promise.all([
-    callMany(C.SUB, SEL.pendingUSDT, addrs, blockTag, r => asUnits(words(r)[0])),
-    callMany(C.SUB, SEL.pendingTP, addrs, blockTag, r => asUnits(words(r)[0])),
-    callMany(C.BIND, SEL.giftAccount, giftAddrs, blockTag, r => {
-      const w = words(r);
-      return {pendingGiftTp: asUnits(w[0]), lockedGiftTp: asUnits(w[1]), claimedGiftTp: asUnits(w[2])};
-    }),
-  ]);
+  // Sequential fields (was Promise.all): same results, ~1/3 the burst against free
+  // nodes, so fewer 429s and fewer whole-run flips to the paid node.
+  const usdt = await callMany(C.SUB, SEL.pendingUSDT, addrs, blockTag, r => asUnits(words(r)[0]));
+  const tp = await callMany(C.SUB, SEL.pendingTP, addrs, blockTag, r => asUnits(words(r)[0]));
+  const gift = await callMany(C.BIND, SEL.giftAccount, giftAddrs, blockTag, r => {
+    const w = words(r);
+    return {pendingGiftTp: asUnits(w[0]), lockedGiftTp: asUnits(w[1]), claimedGiftTp: asUnits(w[2])};
+  });
   for (const a of addrs) {
     const g = gift[a] || {};
     const pendingTpSub = tp[a] || 0;
