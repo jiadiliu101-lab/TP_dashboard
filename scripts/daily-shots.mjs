@@ -26,16 +26,28 @@ const NOTES_KEY = process.env.NOTES_READ_TOKEN || '';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 fs.mkdirSync(OUT, {recursive: true});
 
-async function tg(method, form) {
-  const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {method: 'POST', body: form});
-  const j = await r.json().catch(() => ({}));
-  if (!j.ok) throw new Error(`Telegram ${method} 失败：${j.error_code || r.status} ${j.description || ''}`.trim());
-  return j;
+// 发送自动重试（2026-12-31 凌晨 fetch failed 整套没发）：网络错误/429/5xx 退避重试 4 次，
+// 表单每轮重建（Blob 不能复用已消费的 body）；尺寸等 4xx 不重试，交给上层兜底。
+async function tg(method, makeForm) {
+  let last;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(`https://api.telegram.org/bot${TOKEN}/${method}`, {method: 'POST', body: makeForm()});
+      const j = await r.json().catch(() => ({}));
+      if (j.ok) return j;
+      last = new Error(`Telegram ${method} 失败：${j.error_code || r.status} ${j.description || ''}`.trim());
+      if (r.status < 500 && r.status !== 429) throw last;
+    } catch (e) {
+      if (e === last) throw e;
+      last = e;
+    }
+    if (i < 3) { console.log(`Telegram ${method} 第 ${i + 1} 次失败（${last.message}），${[2, 5, 10][i]} 秒后重试`); await sleep([2, 5, 10][i] * 1000); }
+  }
+  throw last;
 }
 async function sendText(text) {
   if (DRY || !TOKEN) return;
-  const f = new FormData(); f.append('chat_id', CHAT); f.append('text', text);
-  await tg('sendMessage', f);
+  await tg('sendMessage', () => { const f = new FormData(); f.append('chat_id', CHAT); f.append('text', text); return f; });
 }
 // Telegram sendPhoto 限制：宽+高 ≤ 10000、长宽比 ≤ 20，超限报 PHOTO_INVALID_DIMENSIONS
 // （结算图加预售理财附页/分支变多后变高会超限，同资金图兜底）：
@@ -48,11 +60,13 @@ function photoOk(buf) {
 async function sendOne(file, caption) {
   const buf = fs.readFileSync(file);
   const send = async (method) => {
-    const f = new FormData(); f.append('chat_id', CHAT);
-    if (caption) f.append('caption', caption);
-    f.append(method === 'sendPhoto' ? 'photo' : 'document',
-      new Blob([buf], {type: 'image/png'}), path.basename(file));
-    await tg(method, f);
+    await tg(method, () => {
+      const f = new FormData(); f.append('chat_id', CHAT);
+      if (caption) f.append('caption', caption);
+      f.append(method === 'sendPhoto' ? 'photo' : 'document',
+        new Blob([buf], {type: 'image/png'}), path.basename(file));
+      return f;
+    });
   };
   if (!photoOk(buf)) { console.log(`${path.basename(file)} 尺寸超 sendPhoto 限制，改 sendDocument 发送`); await send('sendDocument'); return; }
   try { await send('sendPhoto'); }
@@ -72,11 +86,15 @@ async function sendPhotos(files, caption) {
     for (let i = 0; i < files.length; i++) await sendOne(files[i], i === 0 ? caption : '');
     return;
   }
-  const f = new FormData(); f.append('chat_id', CHAT);
   const media = files.map((p, i) => ({type: 'photo', media: `attach://p${i}`, ...(i === 0 ? {caption} : {})}));
-  f.append('media', JSON.stringify(media));
-  files.forEach((p, i) => f.append(`p${i}`, new Blob([fs.readFileSync(p)], {type: 'image/png'}), path.basename(p)));
-  try { await tg('sendMediaGroup', f); }
+  try {
+    await tg('sendMediaGroup', () => {
+      const f = new FormData(); f.append('chat_id', CHAT);
+      f.append('media', JSON.stringify(media));
+      files.forEach((p, i) => f.append(`p${i}`, new Blob([fs.readFileSync(p)], {type: 'image/png'}), path.basename(p)));
+      return f;
+    });
+  }
   catch (e) {
     // 多图一次发送失败（网络层 fetch failed 或尺寸被拒）时，改成逐张发，第一张带说明
     console.log(`多图发送失败（${e.message}${e.cause ? '：' + (e.cause.code || e.cause.message) : ''}），改为逐张发送`);
