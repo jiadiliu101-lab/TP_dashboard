@@ -109,18 +109,29 @@ test('classify: pruned history is its own reason', () => {
   assert.equal(R.classify(new Error('{"code":-32602,"message":"Archive requests require a personal token"}')), 'old_state');
 });
 
-test('北京 00:00 日结时段也免费优先（And 2026-12-20 取消日结强制付费）', async () => {
+test('北京 00:00–00:30 日结窗口强制付费（And 2027-01-01 决定），窗口外免费优先', async () => {
   const bj = (h, m) => Date.UTC(2026, 11, 4, h, m) - 8 * 3600 * 1000;
-  const env = {RPC_PIPELINE_TOKEN: 'x'};
-  const r = await applyRpcMode({now: bj(0, 10), env, fetchFn: async () => resp(200, {mode: 'free', hist: []}), log: quiet});
-  assert.equal(r.effective, 'free');
+  const mk = () => async () => resp(200, {mode: 'free', hist: []});
+  for (const [h, m] of [[0, 0], [0, 10], [0, 29]]) {
+    const env = {RPC_PIPELINE_TOKEN: 'x'};
+    const r = await applyRpcMode({now: bj(h, m), env, fetchFn: mk(), log: quiet});
+    assert.equal(r.effective, 'paid', `Beijing ${h}:${m}`); assert.equal(env.TP_RPC_EFFECTIVE, 'paid');
+  }
+  for (const [h, m] of [[0, 30], [23, 59], [12, 0]]) {
+    const env = {RPC_PIPELINE_TOKEN: 'x'};
+    const r = await applyRpcMode({now: bj(h, m), env, fetchFn: mk(), log: quiet});
+    assert.equal(r.effective, 'free', `Beijing ${h}:${m}`);
+  }
 });
 
-test('日结时段 applyRpcMode 保持 free（2026-12-20 免费优先）', async () => {
-  const env = {RPC_PIPELINE_TOKEN: 't'};
-  const fetchFn = async () => ({ok: true, json: async () => ({mode: 'free', hist: []})});
-  const res = await applyRpcMode({env, fetchFn, log: () => {}, now: Date.UTC(2026, 11, 4, 16, 5)});
-  assert.equal(res.effective, 'free'); assert.equal(env.TP_RPC_EFFECTIVE, 'free');
+test('日结窗口面板 API 不通也付费；窗口外手动 paid 仍付费', async () => {
+  const bj = (h, m) => Date.UTC(2026, 11, 4, h, m) - 8 * 3600 * 1000;
+  const env = {};
+  const r = await applyRpcMode({now: bj(0, 5), env, fetchFn: async () => { throw new Error('down'); }, log: quiet});
+  assert.equal(r.effective, 'paid');
+  const env2 = {RPC_PIPELINE_TOKEN: 'x'};
+  const r2 = await applyRpcMode({now: bj(12, 0), env: env2, fetchFn: async () => resp(200, {mode: 'paid', hist: []}), log: quiet});
+  assert.equal(r2.effective, 'paid');
 });
 
 test('节点池：所有节点都在歇（限流过）时仍然再试一遍，不直接判失败', async () => {
