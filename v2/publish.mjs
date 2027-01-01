@@ -243,6 +243,8 @@ export async function publish({force = false, noIndex = false, noDeploy = false}
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = new Set(process.argv.slice(2));
   publish({force: args.has('--force'), noIndex: args.has('--no-index'), noDeploy: args.has('--no-deploy')})
-    .then(r => { if (r.deployErr) process.exit(1); })
+    // 做完就退出：超过预算被放弃的待领取扫描（withDeadline 只是不再等它）还会挂着网络请求，
+    // 不主动退出的话子进程会一直跑到父进程 45 分钟超时，整轮刷新判失败（2026-12-31、2027-01-01 凌晨）。
+    .then(r => process.exit(r.deployErr ? 1 : 0))
     .catch(e => { console.error(e); process.exit(1); });
 }
