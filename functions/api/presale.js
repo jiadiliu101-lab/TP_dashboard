@@ -2,8 +2,11 @@
 // - Auth: requires dashboard TOTP session cookie or read/edit token (lib/notes-auth.mjs).
 // - Upstream location & token live ONLY in Cloudflare Pages encrypted secrets:
 //   PRESALE_SOURCE_URL, PRESALE_SOURCE_TOKEN (never committed, never logged, never returned).
-// - Fails closed (503) if unconfigured; never writes presale data to static files or KV.
+// - Fails closed (503) if unconfigured; presale orders/addresses never written to static
+//   files or KV. Only day-start system/team aggregate baselines (no addresses) are kept
+//   in KV so the settlement appendix can diff by finance-tree caliber.
 import {authorized, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
+import {summarizePresale, presaleBaselineFromSummary} from '../../lib/presale-summary.mjs';
 
 const TIMEOUT_MS = 8000;
 const json = (o, status = 200) => new Response(JSON.stringify(o), {status, headers: DENY_HEADERS});
@@ -110,7 +113,7 @@ export async function onRequestGet({request, env}) {
     }
   }
 
-  return json({
+  const payload = {
     ok: true,
     updatedAt: data && data.updatedAt ? String(data.updatedAt) : null,
     summary: {
@@ -122,5 +125,37 @@ export async function onRequestGet({request, env}) {
     },
     items,
     byAddress,
-  });
+    baseline: null,
+  };
+
+  // 日初基线：北京时间 00:20 前首次调用时捕获当日体系累计（理财网体口径）存 KV，
+  // 供次日结算附页差分；?day=YYYY-MM-DD 返回该日基线（无则 null，附页明说暂未取到）。
+  // 捕获/读取失败不影响主数据返回。基线只含体系/大区合计，不含地址。
+  try {
+    const kv = env.NOTES;
+    if (kv && typeof kv.get === 'function') {
+      const bj = new Date(Date.now() + 8 * 3600 * 1000);
+      const today = bj.toISOString().slice(0, 10);
+      const minutes = bj.getUTCHours() * 60 + bj.getUTCMinutes();
+      const key = (d) => `presale:baseline:${d}`;
+      if (minutes < 20 && !(await kv.get(key(today)))) {
+        const regRes = await fetch(new URL('/all/regions.json', request.url));
+        if (regRes.ok) {
+          const reg = await regRes.json();
+          const summary = summarizePresale({presale: payload, regionRows: reg.rows, allRows: []});
+          const baseline = presaleBaselineFromSummary(summary, today);
+          await kv.put(key(today), JSON.stringify(baseline), {expirationTtl: 40 * 24 * 3600});
+        }
+      }
+      const day = new URL(request.url).searchParams.get('day') || '';
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+        const raw = await kv.get(key(day));
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && parsed.date === day) payload.baseline = parsed;
+      }
+    }
+  } catch {
+    // 基线失败保持 null，不编数、不挡主数据
+  }
+  return json(payload);
 }
