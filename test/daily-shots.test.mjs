@@ -86,3 +86,13 @@ test('空投状态：确认与已发标记按日期读，缺字段不误报', ()
   assert.deepEqual(airdropState({}, '2026-12-29'), {confirmed: false, shotSent: false});
   assert.deepEqual(airdropState(null, '2026-12-29'), {confirmed: false, shotSent: false});
 });
+
+import {presaleAppendixEnabled} from '../lib/daily-shots.mjs';
+
+test('理财结算附页默认停发，只有 PRESALE_APPENDIX=1 才启用', () => {
+  assert.equal(presaleAppendixEnabled({}), false);
+  assert.equal(presaleAppendixEnabled({PRESALE_APPENDIX: ''}), false);
+  assert.equal(presaleAppendixEnabled({PRESALE_APPENDIX: '0'}), false);
+  assert.equal(presaleAppendixEnabled({PRESALE_APPENDIX: 'true'}), false);
+  assert.equal(presaleAppendixEnabled({PRESALE_APPENDIX: '1'}), true);
+});
