@@ -2,6 +2,7 @@
 // 没配 TOTP_SECRET：fail-closed，拒绝发 cookie 并告警（503 + console.error），绝不静默放行。主站/预览/备用站三处都要配。
 import {sameOrigin, sessionCookie, validSession, pipelineRead, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
 import {totpVerify} from '../../lib/totp.mjs';
+import {ipBucket} from '../../lib/ip-bucket.mjs'; // IPv6 按 /64 计桶，防换地址轮换绕锁定
 
 const SESSION_TTL_TOTP = 24 * 3600; // 通过验证码后 cookie 24 小时有效
 const SESSION_TTL_PIPELINE = 3600; // 每日截图任务：带刷新密码 X-Pipeline-Token 换 1 小时 cookie（2026-12-19 起，不用验证码密钥）
@@ -33,7 +34,7 @@ export async function onRequestPost({request, env}) {
   if (!env.TOTP_SECRET) return totpMissing();
   let body; try { body = await request.json(); } catch { return json({error: 'bad json'}, 400); }
   const now = Date.now();
-  const ip = (request.headers.get('CF-Connecting-IP') || 'na').slice(0, 64);
+  const ip = ipBucket(request.headers.get('CF-Connecting-IP'));
   const lockKey = 'totp:lock:' + ip;
   const lock = (await kvJson(env, lockKey)) || {};
   if (lock.until && lock.until > now) return json({error: '输错次数过多，已锁定', retryAfterSec: Math.ceil((lock.until - now) / 1000)}, 429);

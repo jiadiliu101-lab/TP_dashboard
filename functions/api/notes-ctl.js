@@ -2,6 +2,7 @@
 // 没配 TOTP_SECRET 时 fail-closed：拒绝解锁/改密码并告警（503），不用编辑令牌兜底。
 import {sameOrigin, validSession, deny, DENY_HEADERS} from '../../lib/notes-auth.mjs';
 import {totpVerify} from '../../lib/totp.mjs';
+import {ipBucket} from '../../lib/ip-bucket.mjs'; // IPv6 按 /64 计桶，防换地址轮换绕锁定
 import {getCtl, putCtl, isLocked, makePw} from '../../lib/notes-ctl.mjs';
 
 const MAX_FAILS = 5, LOCK_MS = 15 * 60000;
@@ -12,7 +13,7 @@ const kv = async (env, k) => { try { return await env.NOTES.get(k, {type: 'json'
 
 async function verify(env, request, body) {
   const now = Date.now();
-  const ip = (request.headers.get('CF-Connecting-IP') || 'na').slice(0, 64);
+  const ip = ipBucket(request.headers.get('CF-Connecting-IP'));
   const lockKey = 'ctl:lock:' + ip;
   const lock = (await kv(env, lockKey)) || {};
   if (lock.until && lock.until > now) return {err: json({error: '输错次数过多，已锁定', retryAfterSec: Math.ceil((lock.until - now) / 1000)}, 429)};

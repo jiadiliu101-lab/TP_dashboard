@@ -118,3 +118,20 @@ test('测试站只读 403 不算令牌失败', async () => {
   assert.equal(res.status, 403);
   assert.equal(env.NOTES.puts.length, 0);
 });
+
+test('IPv6 同一 /64 换主机地址轮换也累计到同一桶，8 次后 429', async () => {
+  const env = {NOTES: fakeKv()};
+  // 同一 /64（2606:54c1:1:230::/64）内每次换不同主机地址，含压缩/展开/大写写法。
+  const hosts = ['::501:1c', '::1', '::ffff:1', ':0:0:0:2', '::abcd', '::1234:5678', '::9', '::a'];
+  for (const h of hosts) {
+    const ip = h.startsWith(':0') ? '2606:54c1:1:230' + h : '2606:54c1:1:230' + h;
+    assert.equal((await onRequest(ctx(env, {ip, headers: {'X-Edit-Token': 'guess'}}))).status, 401, ip);
+  }
+  assert.ok(env.NOTES.puts.every((p) => p.k === 'auth:fail:2606:54c1:1:230::/64'));
+  const ninth = ctx(env, {ip: '2606:54C1:0001:0230::dead', headers: {'X-Edit-Token': 'even-if-correct'}, status: 200});
+  assert.equal((await onRequest(ninth)).status, 429);
+  assert.equal(ninth.wasCalled(), false);
+  // 相邻 /64 不受影响。
+  const other = ctx(env, {ip: '2606:54c1:1:231::1', headers: {'X-Edit-Token': 'correct'}, status: 200});
+  assert.equal((await onRequest(other)).status, 200);
+});
