@@ -1,11 +1,12 @@
 // 每日截图：北京 00:00 定格后，把看板「每日结算」（前一天）和「空投发放」（当天快照）截成几张图，私聊发给主人。
 // 用无头浏览器打开正式站。2026-12-18 起面板要谷歌验证器验证码：仓库密钥 RPC_PIPELINE_TOKEN（刷新任务本来就有）放进 X-Pipeline-Token 换 1 小时会话 cookie；换不到就直接发提醒，不傻等；日志只打印日期、张数、尺寸，不打印名字和金额。
 // 环境变量：TG_BOT_TOKEN（必需，除非 DRY=1）、TG_CHAT_ID（默认主人私聊）、BASE_URL、OUT_DIR、NOTES_READ_TOKEN（可选，只读；不配则用面板会话 cookie 读预售理财）、
-//   ONLY（settle / airdrop / moore：只做其中一项，moore = 只重发 Moore 展开图）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）。
+//   ONLY（settle / airdrop / moore：只做其中一项，moore = 只重发 Moore 展开图）、SETTLE_DATE / AIRDROP_DATE（默认 北京昨天 / 今天）、WAIT_SETTLE_MIN（45）、WAIT_AIRDROP_MIN（100）、DRY=1（只截图不发送）、
+//   PRESALE_APPENDIX=1（理财结算附页，主人 2027-01-02 起默认停发；只有显式设 1 才生成发送，结算截图本身照常）。
 import {chromium} from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
-import {shotDates, settleClips, airdropClip, waitSentMarks, waitAirdropConfirm, airdropState} from '../lib/daily-shots.mjs';
+import {shotDates, settleClips, airdropClip, waitSentMarks, waitAirdropConfirm, airdropState, presaleAppendixEnabled} from '../lib/daily-shots.mjs';
 import {createHash} from 'node:crypto';
 import {loginPanel} from '../lib/daily-shots-login.mjs';
 import {summarizePresale} from '../lib/presale-summary.mjs';
@@ -124,7 +125,7 @@ async function openUntil(page, url, cond, arg, deadline, label) {
 const fmtU = (v) => Number(v || 0).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
 /**
- * 预售理财独立附页（主人 2026-12-24 要求：结算截图也要带理财，独立不混结算金额）。
+ * 预售理财独立附页（主人 2026-12-24 要求带理财；2027-01-02 起默认停发，PRESALE_APPENDIX=1 才调用本函数）。
  * 数据：/api/presale —— 配了 NOTES_READ_TOKEN 就带只读头直读；没配就用已登录面板的会话 cookie 同源读。
  * 归属/大区/体系拆分与资金图共用 lib/presale-summary.mjs；只列有数据体系行，全 0 体系不列（图太长看不清，主人 2026-12-25 要求），大区合计保留；对不上账抛错，调用方报警但不挡结算图。
  */
@@ -250,9 +251,10 @@ async function shootSettle(browser) {
       console.log(`Moore 全部展开图：${Math.round(clip.width)}×${Math.round(clip.height)}`);
     } else console.log('没找到 Moore 团队分组，跳过展开图');
   } catch (e) { console.log('展开图失败：' + e.message); }
-  // 预售理财独立附页：跟在结算图最后一张（ONLY=moore 单独重发时不带）；失败只报警，不挡结算图发送。
+  // 预售理财独立附页：主人 2027-01-02 起默认停发（PRESALE_APPENDIX=1 才生成发送，ONLY=moore 单独重发时不带）；
+  // 停发时不读理财接口、不生成图、不报警，结算图照常。启用时失败只报警，不挡结算图发送。
   let presaleFile = null, presaleError = '';
-  if (ONLY !== 'moore') {
+  if (ONLY !== 'moore' && presaleAppendixEnabled(process.env)) {
     try { presaleFile = await shootPresaleAppendix(ctx, page); }
     catch (e) { presaleError = e.message; console.log('预售理财附页失败：' + e.message); }
   }
