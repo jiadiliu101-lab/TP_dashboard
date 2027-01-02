@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizePresale} from '../lib/presale-summary.mjs';
+import {summarizePresale, presaleBaselineFromSummary} from '../lib/presale-summary.mjs';
 
 const A = (n) => '0x' + String(n).padStart(40, '0');
 // 一级体系：天总(id4,tp)、1949(id115,moore)、Moore1(id102,moore)、公司(id201,company)、新体系(id130,tp)
@@ -112,13 +112,44 @@ test('每个体系都列出，为 0 明说 0；新体系动态补列', () => {
   assert.equal(r.teams.moore.systems.find((s) => s.name === '商学院').amt, 0);
 });
 
-test('结算日金额按订单 date 拆大区与体系', () => {
-  const r = summarizePresale({presale, regionRows, allRows, day: '2026-12-24'});
-  assert.equal(r.dayTotal, 1650.5);
+test('结算日金额按日初基线差分（理财网体口径），不按订单链上归属', () => {
+  // 基线：天总 200、1949 50.50、Moore 合计 100、TP 合计 200、公司 0、未归属 0。
+  // 当前累计天总 1200、1949 350.50 => 结算日天总 1000、1949 300（订单链上归属
+  // 会把 9003 的 300.50 记 1949、9001 的 1000 记天总，差分口径以累计变化为准）。
+  const baseline = {
+    date: '2026-12-24', total: 300,
+    teams: {tp: 200, moore: 100}, company: 0, unassigned: 0,
+    systems: {'天总': 200, '1949': 50.5},
+  };
+  const r = summarizePresale({presale, regionRows, allRows, day: '2026-12-24', baseline});
+  assert.equal(r.dayTotal, 1650.5); // 当日订单总额仍按 date 统计
   assert.equal(r.dayOrders, 5);
   assert.equal(r.teams.tp.dayAmt, 1000);
-  assert.equal(r.teams.moore.dayAmt, 350.5);
+  assert.equal(r.teams.moore.dayAmt, 300.5);
   assert.equal(r.teams.tp.systems.find((s) => s.name === '天总').dayAmt, 1000);
+  assert.equal(r.teams.moore.systems.find((s) => s.name === '1949').dayAmt, 300);
+  assert.equal(r.teams.tp.dayN, null); // 体系当日笔数无理财网体口径
+});
+
+test('结算日基线缺失时 dayAmt 为 null，不退回链上归属编数', () => {
+  const r = summarizePresale({presale, regionRows, allRows, day: '2026-12-24'});
+  assert.equal(r.teams.tp.dayAmt, null);
+  assert.equal(r.teams.moore.systems.find((s) => s.name === '1949').dayAmt, null);
+  assert.equal(r.dayTotal, 1650.5);
+  const wrongDay = summarizePresale({
+    presale, regionRows, allRows, day: '2026-12-24',
+    baseline: {date: '2026-12-23', teams: {tp: 0, moore: 0}, systems: {}},
+  });
+  assert.equal(wrongDay.teams.tp.dayAmt, null);
+});
+
+test('presaleBaselineFromSummary 只含体系/大区合计', () => {
+  const r = summarizePresale({presale, regionRows, allRows});
+  const b = presaleBaselineFromSummary(r, '2026-12-24');
+  assert.equal(b.date, '2026-12-24');
+  assert.equal(b.teams.tp, 1200);
+  assert.equal(b.systems['1949'], 350.5);
+  assert.equal(b.company, 100);
 });
 
 test('全为 0 时大区与体系都是 0，不省略', () => {

@@ -131,24 +131,25 @@ const fmtU = (v) => Number(v || 0).toLocaleString('en-US', {minimumFractionDigit
 async function shootPresaleAppendix(ctx, page) {
   let presale;
   if (NOTES_KEY) {
-    const r = await fetch(`${BASE}/api/presale`, {headers: {'X-Notes-Key': NOTES_KEY}});
+    const r = await fetch(`${BASE}/api/presale?day=${SETTLE_DATE}`, {headers: {'X-Notes-Key': NOTES_KEY}});
     presale = await r.json().catch(() => ({}));
     if (!r.ok || !presale.ok) throw new Error(`预售理财读取失败 ${r.status}`);
   } else {
-    presale = await page.evaluate(async () => {
-      const r = await fetch('/api/presale');
+    presale = await page.evaluate(async (day) => {
+      const r = await fetch('/api/presale?day=' + day);
       const j = await r.json().catch(() => ({}));
       if (!r.ok || !j.ok) throw new Error(`预售理财读取失败 ${r.status}`);
       return j;
-    });
+    }, SETTLE_DATE);
   }
   const [reg, allRows] = await Promise.all([
     fetch(`${BASE}/all/regions.json`).then((r) => r.json()),
     fetch(`${BASE}/all/rows.json`).then((r) => r.json()),
   ]);
-  const pre = summarizePresale({presale, regionRows: reg.rows, allRows, day: SETTLE_DATE});
+  const pre = summarizePresale({presale, regionRows: reg.rows, allRows, day: SETTLE_DATE, baseline: presale.baseline || null});
+  const fmtDay = (v) => (v == null ? '暂未取到' : fmtU(v));
   const row = (name, v, cls = '') =>
-    `<tr class="${cls}"><td>${name}</td><td>${fmtU(v.amt)}</td><td>${v.n}</td><td>${fmtU(v.dayAmt)}</td><td>${v.dayN}</td></tr>`;
+    `<tr class="${cls}"><td>${name}</td><td>${fmtU(v.amt)}</td><td>${v.n}</td><td>${fmtDay(v.dayAmt)}</td><td>${v.dayN == null ? '—' : v.dayN}</td></tr>`;
   const hasData = (v) => !!(v.amt || v.n || v.dayAmt || v.dayN);
   const systemRows = (team) => team.systems.filter(hasData).map((x) => row(`　${x.name}`, x)).join('');
   const html = `<!doctype html><meta charset="utf-8"><style>
@@ -163,7 +164,7 @@ async function shootPresaleAppendix(ctx, page) {
     .colhead td{color:#9fc6c1;border-bottom:1px solid #145a60}
     tr.subtotal td{color:#2de6c8;font-weight:700}
   </style><div class="wrap"><h1>预售理财（独立统计）</h1>
-  <div class="sub">${SETTLE_DATE} 每日结算附页 · 单位 U<br>不计入每日结算金额与业绩总额；累计为截至截图时，结算日按订单日期 ${SETTLE_DATE} 计算</div>
+  <div class="sub">${SETTLE_DATE} 每日结算附页 · 单位 U<br>不计入每日结算金额与业绩总额；累计为截至截图时，结算日按理财网体日初基线差分（基线缺失显示暂未取到）</div>
   <div class="bar">累计 ${fmtU(pre.total)}（${pre.validOrders} 笔） | 结算日 ${fmtU(pre.dayTotal)}（${pre.dayOrders} 笔）</div>
   <table><tr class="colhead"><td>大区 / 体系</td><td>累计入金</td><td>笔数</td><td>结算日入金</td><td>笔数</td></tr>
   ${row('TP团队合计', pre.teams.tp, 'subtotal')}
