@@ -8,7 +8,8 @@ import path from 'node:path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'presale-'));
 const href = (p) => JSON.stringify(new URL(p, import.meta.url).href);
 const src = fs.readFileSync(new URL('../functions/api/presale.js', import.meta.url), 'utf8')
-  .replace("'../../lib/notes-auth.mjs'", href('../lib/notes-auth.mjs'));
+  .replace("'../../lib/notes-auth.mjs'", href('../lib/notes-auth.mjs'))
+  .replace("'../../lib/presale-summary.mjs'", href('../lib/presale-summary.mjs'));
 fs.writeFileSync(path.join(dir, 'presale.mjs'), src);
 const {onRequestGet} = await import(path.join(dir, 'presale.mjs'));
 
