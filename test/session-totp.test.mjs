@@ -10,7 +10,7 @@ import {totpAt} from '../lib/totp.mjs';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sess-'));
 const href = (p) => JSON.stringify(new URL(p, import.meta.url).href);
 const sessSrc = fs.readFileSync(new URL('../functions/api/session.js', import.meta.url), 'utf8')
-  .replace("'../../lib/notes-auth.mjs'", href('../lib/notes-auth.mjs')).replace("'../../lib/totp.mjs'", href('../lib/totp.mjs'));
+  .replace("'../../lib/notes-auth.mjs'", href('../lib/notes-auth.mjs')).replace("'../../lib/totp.mjs'", href('../lib/totp.mjs')).replace("'../../lib/ip-bucket.mjs'", href('../lib/ip-bucket.mjs'));
 fs.writeFileSync(path.join(dir, 'session.mjs'), sessSrc);
 const {onRequestGet, onRequestPost} = await import(path.join(dir, 'session.mjs'));
 const {onRequest: middleware} = await import('data:text/javascript,' + encodeURIComponent(fs.readFileSync(new URL('../functions/api/_middleware.js', import.meta.url), 'utf8')));
